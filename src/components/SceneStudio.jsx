@@ -32,7 +32,8 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
   const identityImages=(draft?.scene?.identity_asset_ids || []).map(id=>({id}));
   const identityRemoval=useImageRemoval(identityImages, removed=>{
     const ids=new Set(removed.map(item=>item.id));
-    changeScene({identity_asset_ids:current.current.scene.identity_asset_ids.filter(id=>!ids.has(id))});
+    const remaining=current.current.scene.identity_asset_ids.filter(id=>!ids.has(id));
+    changeScene({identity_asset_ids:remaining,...(!remaining.length ? {identity_conditioning:'off'} : {})});
   },{label:'scene identity references',scope:draft?.id,disabled:busy||runIsActive(execution)});
 
   function accept(value) {
@@ -154,8 +155,19 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
       return await api.planScene(current.current,input,signal);
     } finally {actionLock.current=false; setBusy(false);}
   }
-  const models = catalog?.providers.find(item => item.id === "local-sdxl");
+  async function uploadReferences(files) {
+    if (current.current.scene.identity_asset_ids.length + files.length > 8) throw new Error('Choose at most eight reference images.');
+    for (const file of files) {
+      const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))).map(value=>value.toString(16).padStart(2,'0')).join('');
+      accept(await api.upload(current.current,file));
+      changeScene({identity_asset_ids:[...new Set([...current.current.scene.identity_asset_ids,hash])],identity_conditioning:'ip_adapter'});
+      await persist();
+    }
+    setNotice('Reference images saved and enabled for generation. They stay attached as you continue from reviewed frames.');
+  }
   const scene = draft?.scene, state = scene?.state;
+  const referenceConditioned=scene?.identity_conditioning==='ip_adapter';
+  const models = catalog?.providers.find(item => item.id === (referenceConditioned ? 'local-sdxl-ip-adapter' : 'local-sdxl'));
   return <section className="image-workflows scene-studio" aria-label="Iterative scenes">
     <header className="workflow-heading"><div><p className="workflow-eyebrow">PERSISTENT SCENES · ONE FRAME AT A TIME</p><h1>Iterative scenes</h1></div><span className="workflow-badge">Review each result before continuing</span></header>
     {error && <p className="workflow-error" role="alert">{error}</p>}{notice && <p className="workflow-notice" role="status">{notice}</p>}
@@ -179,7 +191,14 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
 
         </section>
         {SCENE_FIELDS.map(([group, label, fields]) => <details className="workflow-card" key={group} open={group === "character" || group === "body"}><summary><strong>{label}</strong></summary>
-          {group === "character" && <><Field label="Character Face Bank"><select value={characterId} onChange={e => setCharacterId(e.target.value)}><option value="">Choose a saved character</option>{characters.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field><button disabled={!characterId} onClick={() => run(async () => { accept(await api.sceneIdentity(current.current, characterId)); setNotice("Selected identity references copied into this scene. Describe appearance below; base SDXL uses that text and the previous frame."); })}>Attach approved identity references</button>{identityRemoval.toolbar}<div className="scene-reference-strip">{identityImages.map((image,index) => <div key={image.id}><ImageThumbnail src={api.assetUrl(draft.id, image.id)} alt="Saved character reference" />{identityRemoval.controls(image, `scene reference ${index+1}`)}</div>)}</div></>}
+          {group === "character" && <>
+            <Field label="Upload reference photos"><FreshFileInput type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={busy||runIsActive(execution)} onChange={e=>{const files=[...e.target.files];e.target.value='';if(files.length)void run(()=>uploadReferences(files));}}/></Field>
+            <Field label="Add a saved scene image as reference"><select value="" disabled={identityImages.length>=8} onChange={e=>{if(e.target.value)changeScene({identity_asset_ids:[...scene.identity_asset_ids,e.target.value],identity_conditioning:'ip_adapter'});}}><option value="">Choose a scene image</option>{draft.assets.filter(item=>!scene.identity_asset_ids.includes(item.id)).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
+            <Field label="Character Face Bank"><select value={characterId} onChange={e => setCharacterId(e.target.value)}><option value="">Choose a saved character</option>{characters.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field><button disabled={!characterId} onClick={() => run(async () => { accept(await api.sceneIdentity(current.current, characterId)); setNotice('Selected identity references copied into this scene and enabled for generation.'); })}>Attach approved identity references</button>
+            {identityRemoval.toolbar}<div className="scene-reference-strip">{identityImages.map((image,index) => <div key={image.id}><ImageThumbnail src={api.assetUrl(draft.id, image.id)} alt="Saved character reference" />{identityRemoval.controls(image, `scene reference ${index+1}`)}</div>)}</div>
+            <Field label="Scene continuity"><select value={scene.identity_conditioning || 'off'} onChange={e=>changeScene({identity_conditioning:e.target.value})}><option value="off">Previous frame and scene description</option><option value="ip_adapter">Reference images and previous frame</option></select></Field>
+            {referenceConditioned ? <><Field label="Reference influence"><input type="number" min={0} max={1.5} step={.05} value={scene.reference_scale ?? .6} onChange={e=>changeScene({reference_scale:Number(e.target.value)})}/></Field><p className="workflow-muted">Each frame uses all selected references. Without a starting image, the first reference is also the initial source. Influence guides appearance; likeness and exact continuity still need review.</p></> : <p className="workflow-muted">Saved reference photos are not applied until reference continuity is enabled.</p>}
+          </>}
           {fields.map(([key, title]) => <Field key={key} label={title}><input maxLength={400} value={state[group][key]} onChange={e => changeState({[group]:{...state[group], [key]:e.target.value}})} /></Field>)}
         </details>)}
         <section className="workflow-card"><h2>Objects and contact</h2>
@@ -197,14 +216,16 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
         <fieldset className="workflow-card" disabled={busy}><h2>{scene.source_asset_id ? "Continue from a source" : "Create the first frame"}</h2>
           {scene.source_asset_id && <><ProtectedImage className="scene-source" src={api.assetUrl(draft.id, scene.source_asset_id)} alt="Source for next frame" /><button type="button" onClick={()=>changeScene({source_asset_id:null,parent_frame:null})}>Remove source image</button></>}
           <Field label="Starting image"><FreshFileInput type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) run(async () => { const saved = await api.upload(current.current, file); accept(saved); const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))).map(b => b.toString(16).padStart(2,"0")).join(""); changeScene({source_asset_id:hash, parent_frame:null}); await persist(); }); }} /></Field>
-          <Field label="Owned source image"><select value={scene.source_asset_id || ""} onChange={e => changeScene({source_asset_id:e.target.value || null, parent_frame:null})}><option value="">Text to image (no source)</option>{draft.assets.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
-          {scene.parent_frame && <p className="workflow-muted">Parent frame: {scene.parent_frame.output_id.slice(0, 8)}</p>}
+          <Field label="Owned source image"><select value={scene.source_asset_id || ""} onChange={e => changeScene({source_asset_id:e.target.value || null, parent_frame:null})}><option value="">{referenceConditioned ? 'Use first reference as starting image' : 'Text to image (no source)'}</option>{draft.assets.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
+          {scene.parent_frame && <p className="workflow-muted">Parent frame: {scene.parent_frame.output_id.slice(0, 8)}. Original references are retained; edit only the scene details that change.</p>}
           <Field label="Installed SDXL model"><select value={scene.model_id} onChange={e => changeScene({model_id:e.target.value})}><option value="">Choose a model</option>{scene.model_id && !models?.models.some(item => item.id === scene.model_id) && <option value={scene.model_id}>Unavailable: {scene.model_id}</option>}{models?.models.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
           <ImageGenerationSizing width={scene.width} height={scene.height} allowLongWait={scene.allow_long_wait} waitKey="allow_long_wait" limits={catalog?.providers?.find(provider=>provider.id==='local-sdxl')?.resolution_limits} onChange={changeScene} prefix="Scene " />
           <Field label="Denoising strength"><input type="number" min={0} max={1} step={.01} value={scene.denoise} onChange={e => changeScene({denoise:Number(e.target.value)})} /></Field>
           <div className="workflow-actions">{DENOISE_PRESETS.map(item => <button key={item.value} onClick={() => changeScene({denoise:item.value})}>{item.label}</button>)}</div>
 
           <div className="workflow-numbers">{[["seed", "Seed (−1 = random)",-1,4294967295,1],["steps","Steps",1,MAX_IMAGE_STEPS,1],["guidance","Guidance",0,MAX_IMAGE_GUIDANCE,.1]].map(([key,label,min,max,step]) => <Field label={label} key={key}><input type="number" min={min} max={max} step={step} value={draft.prompt_settings[key]} onChange={e => change({prompt_settings:{...draft.prompt_settings,[key]:Number(e.target.value)}})} /></Field>)}</div>
+          <Field label="Seed when continuing"><select value={scene.continuation_seed || 'advance'} onChange={e=>changeScene({continuation_seed:e.target.value})}><option value="advance">Advance seed for each new frame</option><option value="fixed">Keep the same seed</option></select></Field>
+          <p className="workflow-muted">Advancing helps avoid repeating texture artifacts. Restore inputs always restores the recorded seed. Neither choice guarantees exact continuity.</p>
           <Field label="Negative prompt"><textarea maxLength={12000} rows={2} value={draft.prompt_settings.negative_prompt} onChange={e => change({prompt_settings:{...draft.prompt_settings,negative_prompt:e.target.value}})} /></Field>
           <details><summary>Complete prompt for the next frame</summary><p className="workflow-result-text">{scenePrompt(state) || "Enter visible scene details above."}</p></details>
 

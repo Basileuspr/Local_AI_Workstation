@@ -84,7 +84,7 @@ def preflight(workflow):
                     from services.image_generation import prompt_token_status
                     tokens = prompt_token_status(stage.model_id, prompts.prompt, prompts.negative_prompt)
                     chunks = max(tokens["prompt"]["chunks_required"], tokens["negative_prompt"]["chunks_required"])
-                    limit = 1 if stage.operation in {'controlnet', 'multi_reference'} else 4
+                    limit = 1 if stage.operation == 'controlnet' else 4
                     if chunks > limit:
                         issue("prompt_too_long", f"Stage {number}: shorten the prompt to at most {limit} CLIP chunk(s) for this adapter.", stage.id)
                 except Exception as exc:

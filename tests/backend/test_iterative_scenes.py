@@ -59,21 +59,22 @@ def runtime(tmp_path, monkeypatch):
     gpu = GpuCoordinator()
     monkeypatch.setattr(runner, "queue", RequestQueue(gpu))
     monkeypatch.setattr(runner, "gpu_coordinator", gpu)
-    monkeypatch.setattr(runner, "provider_catalog", lambda: {"providers": [{"id":"local-sdxl", "available":True,
-        "operations":["txt2img", "img2img"], "models":[{"id":"local"}]}]})
+    monkeypatch.setattr(runner, "provider_catalog", lambda: {"providers": [
+        {"id":key, "available":True, "operations":operations, "models":[{"id":"local"}]}
+        for key, operations in (("local-sdxl", ["txt2img", "img2img"]), ("local-sdxl-ip-adapter", ["multi_reference"]))]})
     monkeypatch.setattr(image_generation, "prompt_token_status", lambda *args: {"prompt":{"chunks_required":1}, "negative_prompt":{"chunks_required":1}})
     async def prepare(kind): pass
     monkeypatch.setattr(runner, "prepare_runtime", prepare)
     requests = []
     class Provider:
-        operations = {"txt2img", "img2img"}
+        operations = {"txt2img", "img2img", "multi_reference"}
         async def execute(self, request, context):
             requests.append(request)
             image = Image.new("RGB", (request.stage.width, request.stage.height), "blue" if request.source is None else "red")
             path = context.output_dir / f"{uuid.uuid4().hex}.png"
             image.save(path)
             return StageResult((path,), metadata={"seed":request.prompt_settings.seed})
-    monkeypatch.setattr(runner, "provider_factory", lambda: {"local-sdxl":Provider()})
+    monkeypatch.setattr(runner, "provider_factory", lambda: {"local-sdxl":Provider(), "local-sdxl-ip-adapter":Provider()})
     workflow = store.create("Screwdriver scene", "scene")
     workflow.scene.state = initial_state()
     workflow.scene.model_id = "local"
@@ -103,6 +104,7 @@ def test_first_frame_continuation_restore_and_branch_preserve_snapshots(runtime,
         immutable = snapshot_path.read_bytes()
         current = scenes.choose_frame(workflow.id, SceneFrameRequest(revision=workflow.revision, frame=first, action="continue"))
         assert current.scene.parent_frame.model_dump() == first
+        assert current.prompt_settings.seed == 43
         current = scenes.patch(current.id, ScenePatchRequest(revision=current.revision, changes={"objects":[{"id":"screw", "progression":"70% inserted"}]}))
         assert current.scene.state.body.right_hand == "gripping screwdriver"
         second = await generate(current, manager)
@@ -156,6 +158,9 @@ def test_identity_references_are_owned_copies_and_do_not_rewrite_descriptions(ru
     copied, _ = store.asset_path(saved.id, saved.scene.identity_asset_ids[0])
     assert copied.read_bytes() == crop.read_bytes() and copied != crop
     assert saved.stages[0].reference_asset_ids == saved.scene.identity_asset_ids
+    assert saved.stages[0].provider_slot == 'local-sdxl-ip-adapter'
+    assert saved.stages[0].operation == 'multi_reference'
+    assert saved.stages[0].source.id == saved.scene.identity_asset_ids[0]
 
 
 def test_scene_routes_validate_state_and_keep_generated_prompt_authoritative(runtime):
@@ -174,3 +179,94 @@ def test_scene_routes_validate_state_and_keep_generated_prompt_authoritative(run
     invalid = client.patch(prefix + "/scene", json={"revision":saved["revision"], "changes":{"lighting":{"intensity":{}}}})
     assert invalid.status_code == 422
     assert client.get(prefix).json() == saved
+
+
+def with_references(workflow):
+    for color in ("green", "yellow"):
+        data = io.BytesIO()
+        Image.new("RGB", (48, 48), color).save(data, "PNG")
+        workflow = store.add_asset(workflow.id, workflow.revision, f"{color}.png", data.getvalue())
+    workflow.scene.identity_asset_ids = [asset.id for asset in workflow.assets]
+    workflow.scene.identity_conditioning = "ip_adapter"
+    workflow.scene.reference_scale = .7
+    return scenes.save(workflow)
+
+
+@pytest.mark.parametrize("seed_mode,expected_seeds", [("advance", [42,43,44]), ("fixed", [42,42,42])])
+def test_original_references_survive_continuation_and_independent_branch(runtime, seed_mode, expected_seeds):
+    workflow, manager, requests = runtime
+    workflow = with_references(workflow)
+    workflow.scene.continuation_seed = seed_mode
+    workflow = scenes.save(workflow)
+    reference_ids = workflow.scene.identity_asset_ids[:]
+    original_bytes = [store.asset_path(workflow.id, key)[0].read_bytes() for key in reference_ids]
+    async def scenario():
+        first = await generate(workflow, manager)
+        current = scenes.choose_frame(workflow.id, SceneFrameRequest(revision=workflow.revision, frame=first, action="continue"))
+        current = scenes.patch(current.id, ScenePatchRequest(revision=current.revision, changes={"current_action":"chin slightly raised"}))
+        second = await generate(current, manager)
+        branch = scenes.choose_frame(current.id, SceneFrameRequest(revision=current.revision, frame=second, action="branch"))
+        await generate(branch, manager)
+        assert requests[0].source == store.asset_path(workflow.id, reference_ids[0])[0]
+        assert requests[1].source != requests[0].source
+        for request, seed in zip(requests, expected_seeds):
+            assert request.stage.operation == "multi_reference"
+            assert request.stage.reference_scale == .7
+            assert request.prompt_settings.seed == seed
+            assert [p.read_bytes() for p in request.references] == original_bytes
+        assert branch.scene.identity_asset_ids == reference_ids
+        assert all(p.is_relative_to(store._directory(branch.id)) for p in requests[2].references)
+        assert [store.asset_path(workflow.id, key)[0].read_bytes() for key in reference_ids] == original_bytes
+    asyncio.run(scenario())
+
+
+def test_reference_mode_fails_closed_without_references_or_provider(runtime, monkeypatch):
+    workflow, manager, requests = runtime
+    workflow.scene.identity_conditioning = "ip_adapter"
+    workflow = scenes.save(workflow)
+    assert "references_required" in {issue["code"] for issue in runner.preflight(workflow)["issues"]}
+    workflow = with_references(workflow)
+    monkeypatch.setattr(runner, "provider_catalog", lambda: {"providers": []})
+    with pytest.raises(ValueError):
+        asyncio.run(manager.start(workflow.id, workflow.revision))
+    assert requests == []
+
+
+@pytest.mark.parametrize("chunks,ready", [(1, True), (4, True), (5, False)])
+def test_reference_scene_long_prompt_limit(runtime, monkeypatch, chunks, ready):
+    from services import image_generation
+    workflow = with_references(runtime[0])
+    monkeypatch.setattr(image_generation, "prompt_token_status", lambda *args: {"prompt":{"chunks_required":chunks}, "negative_prompt":{"chunks_required":1}})
+    report = runner.preflight(workflow)
+    assert report["ready"] is ready
+    assert ("prompt_too_long" in {item["code"] for item in report["issues"]}) is (not ready)
+
+
+def test_existing_scene_does_not_enable_reference_conditioning_implicitly(runtime):
+    from services.image_workflows.contracts import Workflow
+    workflow = with_references(runtime[0])
+    legacy = workflow.model_dump()
+    del legacy["scene"]["identity_conditioning"]
+    del legacy["scene"]["reference_scale"]
+    restored = Workflow.model_validate(legacy)
+    assert restored.scene.identity_conditioning == "off"
+    assert restored.stages[0].provider_slot == "local-sdxl"
+
+
+def test_continuation_seed_policy_can_change_after_generation_and_wraps(runtime):
+    workflow, manager, _ = runtime
+    workflow.prompt_settings.seed = 4294967295
+    workflow = scenes.save(workflow)
+    async def scenario():
+        frame = await generate(workflow, manager)
+        current = scenes.choose_frame(workflow.id, SceneFrameRequest(revision=workflow.revision, frame=frame, action="continue"))
+        assert current.prompt_settings.seed == 0
+        current.scene.continuation_seed = "fixed"
+        current = scenes.save(current)
+        current = scenes.choose_frame(current.id, SceneFrameRequest(revision=current.revision, frame=frame, action="continue"))
+        assert current.prompt_settings.seed == 4294967295
+        assert current.scene.continuation_seed == "fixed"
+        restored = scenes.choose_frame(current.id, SceneFrameRequest(revision=current.revision, frame=frame, action="restore"))
+        assert restored.prompt_settings.seed == 4294967295
+        assert restored.scene.continuation_seed == "advance"
+    asyncio.run(scenario())

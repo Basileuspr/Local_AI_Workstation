@@ -95,6 +95,9 @@ class Scene(Record):
     source_asset_id: AssetId | None = None
     parent_frame: FrameRef | None = None
     identity_asset_ids: list[AssetId] = Field(default_factory=list, max_length=8)
+    identity_conditioning: Literal["off", "ip_adapter"] = "off"
+    reference_scale: float = Field(default=0.6, ge=0, le=1.5)
+    continuation_seed: Literal["advance", "fixed"] = "advance"
     model_id: str = Field(default="", max_length=200)
     width: int = Field(default=512, ge=256, le=2048, multiple_of=8)
     height: int = Field(default=512, ge=256, le=2048, multiple_of=8)

@@ -36,4 +36,14 @@ describe('controls in scrolling panes',()=>{
     const offA=observeScrollToolbar(a),offB=observeScrollToolbar(b);
     expect(a.values['--toolbar-limit']).toBe('80px');expect(b.values['--toolbar-limit']).toBe('320px');offA();offB();
   });
+  it('coalesces resize writes outside the observer and cancels them on teardown',()=>{
+    const scheduled=[],cancel=vi.fn();
+    vi.stubGlobal('requestAnimationFrame',callback=>{scheduled.push(callback);return scheduled.length;});
+    vi.stubGlobal('cancelAnimationFrame',cancel);
+    const f=fixture(400),a=f.toolbar(1),off=observeScrollToolbar(a);
+    f.pane.clientHeight=200;f.resize();f.resize();
+    expect(scheduled).toHaveLength(1);expect(a.values['--toolbar-limit']).toBe('160px');
+    scheduled[0]();expect(a.values['--toolbar-limit']).toBe('80px');
+    f.resize();off();expect(cancel).toHaveBeenCalledWith(2);expect(f.pane.style.scrollPaddingTop).toBe('4px');
+  });
 });

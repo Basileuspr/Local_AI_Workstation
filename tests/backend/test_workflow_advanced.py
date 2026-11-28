@@ -158,9 +158,10 @@ def test_model_readiness_rejects_missing_changed_and_tampered_assets(tmp_path,mo
     with pytest.raises(ValueError): addon_models.require_assets('test',tmp_path)
 
 
-@pytest.mark.parametrize('operation',['controlnet','multi_reference'])
+@pytest.mark.parametrize('operation,reference_scale',[('controlnet',.6),('multi_reference',0),('multi_reference',.6)])
 @pytest.mark.parametrize('cancel',[False,True])
-def test_conditioning_passes_actual_inputs_and_cleans_on_cancel(tmp_path,monkeypatch,operation,cancel):
+@pytest.mark.parametrize('chunks',[1,2])
+def test_conditioning_passes_actual_inputs_and_cleans_on_cancel(tmp_path,monkeypatch,operation,reference_scale,cancel,chunks):
     import torch
     from services import image_generation
     from services.image_workflows import adapters
@@ -191,9 +192,11 @@ def test_conditioning_passes_actual_inputs_and_cleans_on_cancel(tmp_path,monkeyp
     monkeypatch.setattr(torch.cuda,'empty_cache',lambda:None)
     monkeypatch.setattr(torch,'Generator',lambda *a:SimpleNamespace(manual_seed=lambda s:s))
     monkeypatch.setattr(image_generation.manager,'_unload',lambda:None)
+    monkeypatch.setattr(image_generation,'prompt_token_status',lambda *a:{'prompt':{'chunks_required':chunks},'negative_prompt':{'chunks_required':1}})
+    monkeypatch.setattr(image_generation.manager,'_long_prompt_embeddings',lambda *a:{'prompt_embeds':'full scene','pooled_prompt_embeds':'pooled'})
     monkeypatch.setattr(adapters,'sdxl_models',lambda:[{'id':'test','path':str(tmp_path)}])
     monkeypatch.setattr(advanced,'require_assets',lambda *a,**k:tmp_path)
-    req=request(tmp_path,operation,control_input='source');ctx=context(tmp_path)
+    req=request(tmp_path,operation,control_input='source',reference_scale=reference_scale);ctx=context(tmp_path)
     ref2=tmp_path/'second.png';Image.new('RGB',(32,32),'green').save(ref2)
     req=PreparedStage(req.stage,req.prompt_settings,req.source,None,None,(req.source,ref2))
     monkeypatch.setattr(advanced,'canny_map',lambda *a:Image.new('RGB',(256,256),'white'))
@@ -204,11 +207,13 @@ def test_conditioning_passes_actual_inputs_and_cleans_on_cancel(tmp_path,monkeyp
     else:
         result=provider.generate(req,ctx)
         assert len(result.image_paths)==1
-        assert result.metadata['conditioning_applied'] is True
+        assert result.metadata['conditioning_applied'] is (operation=='controlnet' or reference_scale>0)
     args=next(c for c in calls if isinstance(c,dict))
     if operation=='multi_reference':
         assert len(args['ip_adapter_image'])==1 and len(args['ip_adapter_image'][0])==2
-        assert ('scale',.6) in calls
+        assert ('scale',reference_scale) in calls
+        if chunks>1:
+            assert args['prompt_embeds']=='full scene' and 'prompt' not in args
     else: assert args['controlnet_conditioning_scale']==1
     assert calls[-2:]==['free','remove']
 

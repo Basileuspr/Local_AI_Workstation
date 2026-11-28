@@ -24,9 +24,17 @@ export function observeScrollToolbar(toolbar) {
       }
       pane.style.scrollPaddingTop = visible.length ? `${top}px` : originalPadding;
     };
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
+    // Layout writes inside a ResizeObserver callback can immediately resize
+    // these same toolbars. Coalesce them into the next animation frame.
+    let frame = null;
+    const schedule = () => {
+      if (typeof requestAnimationFrame !== 'function') { update(); return; }
+      if (frame === null) frame = requestAnimationFrame(() => { frame = null; update(); });
+    };
+    const cancel = () => { if (frame !== null) { cancelAnimationFrame(frame); frame = null; } };
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
     observer?.observe(pane);
-    state = {controls, observer, update, originalPadding};
+    state = {controls, observer, update, cancel, originalPadding};
     panes.set(pane, state);
   }
   state.controls.add(toolbar);
@@ -38,6 +46,7 @@ export function observeScrollToolbar(toolbar) {
     if (state.controls.size) state.update();
     else {
       state.observer?.disconnect();
+      state.cancel();
       pane.style.scrollPaddingTop = state.originalPadding;
       panes.delete(pane);
     }

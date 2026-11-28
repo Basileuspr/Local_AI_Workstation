@@ -4,6 +4,41 @@ This is the consolidated evidence record, updated November 28, 2026.
 Current guides describe inspected source; dated tests below are not a certification
 of every feature, provider, installation or device.
 
+## November 28 reference-conditioned scenes
+
+Iterative scenes can explicitly apply uploaded or Face Bank reference images to
+every frame through local IP-Adapter Plus. The first reference is the initial
+source when no separate source is chosen. Missing inputs/providers block the run.
+Existing scenes keep source/text behavior until enabled. Long reference prompts
+use up to four CLIP chunks, and transient prompt encoders are released with the
+conditioning pipeline. Continuations advance the actual sampled seed by default;
+fixed-seed comparisons remain available, and restore uses the recorded seed.
+
+- Frontend: **1,724 passed, three skipped** across 216 files. A renderer check
+  exposed recursive toolbar resize writes; animation-frame scheduling fixes it.
+- Scene/workflow backend coverage passed across seven affected suites, including
+  owned references, three-frame lineage, branching, seed wraparound, post-run seed
+  policy changes, legacy scenes, unavailable providers, prompt limits and cleanup.
+- **Six isolated Chromium check groups passed** in
+  `scripts/qa-scene-continuity.cjs`, including uploads, current revisions,
+  edits-before-generation, settings reload and 430-pixel layout.
+- Real RTX 3070 acceptance used two explicitly supplied adult portrait photos,
+  local DreamShaper XL 1.0 and IP-Adapter Plus: three 512×512 frames, 24 configured
+  steps, strength 0.25, guidance 5, reference influence 0.55, two prompt chunks,
+  seeds 424242–424244. Each frame completed in about 20.3 seconds. Both original
+  references were recorded on every run; source files remained byte-identical.
+- A controlled repeated-seed sequence developed severe texture artifacts.
+  Repeating its first-frame inputs twice reproduced the same output hash;
+  advancing only the continuation seed removed the severe artifacts in the
+  comparison. This supports the new default for this tested case, not a guarantee
+  across models or scenes. Visual review found coherent clothing/room framing and
+  a developing smile, with residual phone, hair and background detail drift.
+- Personal photos and results remain outside Git. One supplied file had HEIF
+  content despite a JPEG filename; acceptance decoded a separate PNG copy using
+  the installed decoder. This does not add HEIF uploads to the application.
+- Validation used independent data and temporary builds. It did not restart or
+  activate changes in the already running application.
+
 ## November 28 contextual media navigation
 
 Generate viewers browse the current batch (including results arriving while open)

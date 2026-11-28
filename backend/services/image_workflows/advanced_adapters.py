@@ -156,9 +156,17 @@ class ConditioningProvider:
                     context.progress(phase='Applying image conditioning', step=step + 1, total_steps=total)
                     return values
                 args.update(image=source, width=stage.width, height=stage.height, strength=stage.strength,
-                    prompt=prompt.prompt, negative_prompt=prompt.negative_prompt or None,
                     num_inference_steps=prompt.steps, guidance_scale=prompt.guidance,
                     generator=torch.Generator('cpu').manual_seed(prompt.seed), callback_on_step_end=callback)
+                from services.image_generation import prompt_token_status
+                tokens = prompt_token_status(stage.model_id, prompt.prompt, prompt.negative_prompt)
+                chunks = max(tokens['prompt']['chunks_required'], tokens['negative_prompt']['chunks_required'])
+                if self.operation == 'multi_reference' and chunks > 1:
+                    if chunks > 4:
+                        raise ValueError('Reference conditioning supports at most four prompt chunks.')
+                    args.update(manager._long_prompt_embeddings(prompt.prompt, prompt.negative_prompt, pipeline))
+                else:
+                    args.update(prompt=prompt.prompt, negative_prompt=prompt.negative_prompt or None)
                 context.check_cancelled()
                 result = pipeline(**args)
                 context.check_cancelled()
@@ -167,10 +175,13 @@ class ConditioningProvider:
                     raise ValueError('Conditioning returned unexpected image dimensions.')
                 return save_result(image, context, {'provider': self.key, 'model_id': stage.model_id,
                     'seed': prompt.seed, 'steps': prompt.steps, 'strength': stage.strength,
-                    'conditioning_applied': True, 'control_input': stage.control_input if self.operation == 'controlnet' else None,
+                    'conditioning_applied': (stage.control_scale if self.operation == 'controlnet' else stage.reference_scale) > 0,
+                    'control_input': stage.control_input if self.operation == 'controlnet' else None,
                     'control_scale': stage.control_scale if self.operation == 'controlnet' else None,
                     'reference_count': len(request.references) if self.operation == 'multi_reference' else 0,
                     'reference_scale': stage.reference_scale if self.operation == 'multi_reference' else None,
+                    'identity_conditioning': 'IP-Adapter Plus pooled image references with source and text' if self.operation == 'multi_reference' else None,
+                    'prompt_chunks': chunks,
                     'reference_sha256': [hashlib.sha256(p.read_bytes()).hexdigest() for p in request.references],
                     'elapsed_seconds': round(time.monotonic() - started, 3)})
             finally:
@@ -180,6 +191,8 @@ class ConditioningProvider:
                     pipeline.maybe_free_model_hooks()
                     pipeline.remove_all_hooks()
                 pipeline = controlnet = encoder = None
+                # Long-prompt encoders belong to this transient pipeline too.
+                manager._unload()
                 gc.collect()
                 torch.cuda.empty_cache()
 

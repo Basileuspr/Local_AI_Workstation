@@ -106,11 +106,14 @@ class Draft(CreateRequest):
             self.scene = self.scene or Scene()
             scene = self.scene
             self.prompt_settings.prompt = build_prompt(scene.state)
-            self.stages = [Stage(id="0" * 32, operation="img2img" if scene.source_asset_id else "txt2img",
-                source=Source(kind="asset", id=scene.source_asset_id) if scene.source_asset_id else None,
-                provider_slot="local-sdxl", model_id=scene.model_id, width=scene.width, height=scene.height,
+            conditioned = scene.identity_conditioning == "ip_adapter"
+            source_id = scene.source_asset_id or (scene.identity_asset_ids[0] if conditioned and scene.identity_asset_ids else None)
+            self.stages = [Stage(id="0" * 32, operation="multi_reference" if conditioned else "img2img" if source_id else "txt2img",
+                source=Source(kind="asset", id=source_id) if source_id else None,
+                provider_slot="local-sdxl-ip-adapter" if conditioned else "local-sdxl", model_id=scene.model_id, width=scene.width, height=scene.height,
                 allow_long_wait=scene.allow_long_wait,
-                strength=scene.denoise, reference_asset_ids=scene.identity_asset_ids)]
+                strength=scene.denoise, reference_asset_ids=scene.identity_asset_ids,
+                reference_scale=scene.reference_scale)]
         elif self.scene is not None:
             raise ValueError("Scene state requires iterative scene mode")
         if self.mode == "stages":

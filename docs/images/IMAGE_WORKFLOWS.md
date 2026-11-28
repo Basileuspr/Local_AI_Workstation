@@ -67,8 +67,9 @@ and file-size check establishes installation readiness, not generation quality.
 | Outpaint / extend canvas | Choose the local SDXL outpainting provider, final canvas dimensions and four new border widths. The source is resized to the remaining interior. Generated borders are composited around that exact fitted source. New objects, seams and inconsistent surroundings are possible; review the result. |
 | Upscale | Select Real-ESRGAN trained upscale for tiled 4× neural reconstruction, optionally downsampled to 2× or 3×. Lanczos remains a separate CPU choice. Alpha is conventionally resized; sources stay unchanged. Trained texture is inferred, not proof of lost detail. |
 
-Conditioning prompts are limited to one CLIP chunk to avoid silent truncation;
-ordinary SDXL/outpainting retain their existing longer-prompt support. A zero
+ControlNet prompts are limited to one CLIP chunk to avoid silent truncation.
+IP-Adapter reference editing, ordinary SDXL and outpainting support up to four
+chunks; longer prompts are rejected before execution. A zero
 change strength preserves the resized source and does not apply conditioning.
 All adapters use the existing queue, cancellation, owned-input validation and
 immutable run records. Conditioning pipelines are unloaded after each run to
@@ -96,6 +97,24 @@ Full training-state resume remains separate from interrupted-job handling in
 Start from a reviewed frame and describe the next change. Image-to-image uses
 the previous frame with an editable strength; lower strength generally preserves
 more of the source but cannot guarantee continuity.
+
+In **Character**, upload up to eight reference photos, choose saved scene images,
+or attach approved Character Face Bank references. Uploading or attaching enables
+**Reference images and previous frame**. Each frame then uses the installed
+SDXL + IP-Adapter Plus provider with all those original references. Without a
+separate starting image, the first reference also supplies the source. Missing
+references or an unavailable provider block generation instead of silently
+falling back. Existing scenes retain their previous source/text behavior until
+reference continuity is explicitly enabled. Reference influence controls the
+image guidance; denoising strength separately controls source changes.
+
+**Use as next source** carries the chosen frame's scene description, references
+and generation settings. **Seed when continuing** advances the sampled seed by
+one by default, with wraparound at the maximum seed. Reusing identical noise on
+its own output can amplify texture artifacts. Choose **Keep the same seed** for
+a deliberate comparison. Restore inputs always restores the original sampled
+seed. Neither seed mode guarantees likeness, pose, expression or exact continuity;
+review each result before using it as the next source.
 
 An installed Ollama model can propose up to eight visible changes. Review and
 select a proposed change before applying it. Planning does not generate a frame.

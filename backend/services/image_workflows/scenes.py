@@ -78,7 +78,13 @@ def choose_frame(workflow_id, request):
         draft = current.model_copy(deep=True)
         draft.scene = snapshot.scene.model_copy(deep=True)
         draft.prompt_settings = snapshot.prompt_settings.model_copy(deep=True)
-        draft.prompt_settings.seed = run["seed"] if request.action == "restore" else -1
+        if request.action != "restore":
+            draft.scene.continuation_seed = current.scene.continuation_seed
+        # Reusing identical noise on its own output can compound texture artifacts.
+        # Advance deterministically by default; restore always reproduces the input.
+        seed = run["seed"]
+        draft.prompt_settings.seed = ((seed + 1) % (2 ** 32)
+            if request.action != "restore" and draft.scene.continuation_seed == "advance" else seed)
         if request.action == "branch":
             draft = store._create(Draft.model_validate({k: v for k, v in draft.model_dump().items() if k in Draft.model_fields}),
                 assets=[a.model_copy(deep=True) for a in current.assets], parent={"workflow_id": current.id, "revision": current.revision})
@@ -119,6 +125,7 @@ def attach_identity(workflow_id, request):
             ids.append(_add_copy(workflow, f"{bundle['name']} reference.png", content, {
                 "character_id": bundle["character_id"], "dataset_id": entry["dataset_id"], "face_id": entry["face_id"]}))
         scene.identity_asset_ids = list(dict.fromkeys(ids))
+        scene.identity_conditioning = "ip_adapter"
         scene.state.character.profile_id = bundle["character_id"]
         scene.state.character.name = bundle["name"]
         values = workflow.model_dump()

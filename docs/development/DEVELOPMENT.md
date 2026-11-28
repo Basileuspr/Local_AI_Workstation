@@ -46,6 +46,8 @@ Keep environments, models and runtime data local to each computer.
 | `node scripts/qa-gallery-live.cjs` | Verify live Gallery updates beside Generate/Chat, Qwen completion, collection navigation, disconnection recovery, drafts and narrow panes with synthetic APIs in isolated production Chromium |
 | `node scripts/qa-media-generation.cjs` | Verify Qwen reference uploads, Wan settings, cancellation and narrow layouts with synthetic jobs in isolated Chromium |
 | `node scripts/qa-media-navigation.cjs` | Verify editor drafts and undo history, live batch/Qwen groups, generated video decoding, filtered Media Manager order and fullscreen navigation with synthetic media in isolated Chromium |
+| `node scripts/qa-scene-continuity.cjs` | Verify reference uploads, saved continuity controls and edits-before-generation in isolated Chromium; no personal data or inference |
+| `venv\Scripts\python.exe scripts/qa-scene-photos.py --photos <photo1> <photo2> --output <outside-repository>` | Explicit real-GPU, three-frame acceptance with installed models and independent data; run only when other GPU work is idle, then visually review the outputs |
 | `node scripts/qa-workflow-advanced.cjs` | Verify Canny, multiple-reference, outpaint and trained-upscale controls with synthetic APIs in isolated Chromium |
 | `node scripts/qa-magic-edit.cjs` | Exercise actual Magic Edit controls, workflow API, native compositing and accept/export with isolated synthetic providers; `--real --photos <first.png> <second.png> --output <external-folder>` explicitly enables real-model acceptance |
 | `node scripts/qa-reverse-engineer.cjs` | Verify the full renderer's Reverse Engineer navigation, filtering, saved launchers, error handling and narrow layout with simulated desktop actions |
