@@ -52,6 +52,7 @@ Keep environments, models and runtime data local to each computer.
 | `venv\Scripts\python.exe scripts/qa-scene-photos.py --photos <photo1> <photo2> --output <outside-repository>` | Explicit real-GPU, three-frame acceptance with installed models and independent data; run only when other GPU work is idle, then visually review the outputs |
 | `node scripts/qa-workflow-advanced.cjs` | Verify Canny, multiple-reference, outpaint and trained-upscale controls with synthetic APIs in isolated Chromium |
 | `node scripts/qa-magic-edit.cjs` | Exercise actual Magic Edit controls, workflow API, native compositing and accept/export with isolated synthetic providers; `--real --photos <first.png> <second.png> --output <external-folder>` explicitly enables real-model acceptance |
+| `node scripts/qa-automatic-masks.cjs` | Exercise subject/background mask selection, brush correction, inversion, feathering, cancellation, source replacement and unchanged pixels through a hidden Chromium renderer with synthetic inputs |
 | `node scripts/qa-reverse-engineer.cjs` | Verify the full renderer's Reverse Engineer navigation, filtering, saved launchers, error handling and narrow layout with simulated desktop actions |
 | `node mobile-companion/scripts/qa-phone-workspace.cjs` | Verify Phone navigation, passive detection states, folder controls, Companion preservation and narrow layout with synthetic APIs in a disposable profile |
 | `npm run build:android` | Check, build and sign the APK with this PC's private signing identity |

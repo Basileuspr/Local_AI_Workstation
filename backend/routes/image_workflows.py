@@ -1,7 +1,7 @@
 """Revision-checked workflows, queued execution, cancellation and reviewed results."""
 
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile, Path, Request
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse, Response
 from services.image_thumbnails import path_response
 from starlette.concurrency import run_in_threadpool
 from starlette.background import BackgroundTask
@@ -48,7 +48,22 @@ def call(function, *args):
 
 @router.get("/capabilities")
 def capabilities():
-    return providers.catalog()
+    from services.automatic_masks import capability
+    return {**providers.catalog(), 'automatic_masks': capability()}
+
+
+@router.post('/automatic-mask')
+async def automatic_mask(file: UploadFile = File(...)):
+    from services.automatic_masks import subject_mask, MaskBusy
+    try:
+        result = await run_in_threadpool(subject_mask, file.file)
+        return Response(result, media_type='image/png', headers={'Cache-Control': 'no-store'})
+    except MaskBusy as error:
+        raise HTTPException(409, str(error)) from error
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    finally:
+        await file.close()
 
 
 @router.get("/images")

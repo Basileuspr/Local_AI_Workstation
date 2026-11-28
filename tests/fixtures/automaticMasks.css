@@ -1,0 +1,6 @@
+html,body,#root { position:static!important; height:auto!important; overflow:auto!important; }
+main { max-width:850px; margin:24px auto; padding:16px; }
+.ie-magic { display:block; }
+.ie-magic fieldset { display:grid; gap:10px; }
+.ie-magic label { display:grid; gap:5px; }
+.ie-mask-stage { width:100%; }

@@ -20,6 +20,15 @@ async function request(path = "", method = "GET", body, token, signal) {
 
 const path = id => `/${encodeURIComponent(id)}`;
 export const catalog = () => request("/capabilities");
+export async function automaticMask(file, signal) {
+  const body = new FormData(); body.append('file', file);
+  const response = await fetch(apiUrl('/image-workflows/automatic-mask'), {method:'POST', body, signal});
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(typeof data.detail === 'string' ? data.detail : `Automatic mask failed (${response.status}).`);
+  }
+  return response.blob();
+}
 export const list = () => request();
 export const remove = (workflows, token) => request("/delete", "POST", { workflows: workflows.map(({id, revision}) => ({id, revision})) }, token);
 export const create = (mode = "stages") => request("", "POST", { name: mode === "scene" ? "Untitled iterative scene" : "Untitled image workflow", mode });

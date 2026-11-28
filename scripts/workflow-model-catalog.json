@@ -1,4 +1,18 @@
 {
+  "u2net-mask": {
+    "repository": "danielgatis/rembg",
+    "revision": "v0.0.0",
+    "upstream": "https://github.com/xuebinqin/U-2-Net",
+    "license": "Apache-2.0",
+    "files": [
+      {
+        "file": "u2net.onnx",
+        "url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net.onnx",
+        "size": 175997641,
+        "sha256": "8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491"
+      }
+    ]
+  },
   "controlnet-canny-sdxl": {
     "repository": "diffusers/controlnet-canny-sdxl-1.0",
     "revision": "eb115a19a10d14909256db740ed109532ab1483c",

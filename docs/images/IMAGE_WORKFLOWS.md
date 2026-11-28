@@ -57,12 +57,20 @@ venv\Scripts\python.exe scripts/install-workflow-models.py --all
 ```
 
 Choose individual IDs instead of `--all`: `controlnet-canny-sdxl`,
-`ip-adapter-plus-sdxl`, or `realesrgan-x4plus`. Downloads use the pinned revisions,
+`ip-adapter-plus-sdxl`, `realesrgan-x4plus`, or `u2net-mask`. Downloads use the pinned revisions,
 sizes and SHA-256 values in `scripts/workflow-model-catalog.json`. Existing
 different files are preserved; interrupted downloads resume. Assets remain under
 the local models folder. Ordinary discovery and generation never download them.
 Restart the backend after installing packages and refresh providers. A receipt
 and file-size check establishes installation readiness, not generation quality.
+
+`u2net-mask` adds subject/background selection in
+[Magic Edit](IMAGE_EDITOR.md#magic-edit), using CPU ONNX Runtime. Its 176 MB ONNX
+file comes from [rembg's pinned release](https://github.com/danielgatis/rembg/releases/tag/v0.0.0)
+and matches the checksum recorded by its maintainer; the installer pins SHA-256.
+The underlying [U²-Net project](https://github.com/xuebinqin/U-2-Net) uses
+[Apache-2.0](https://github.com/xuebinqin/U-2-Net/blob/master/LICENSE).
+No rembg package, remote inference service or GPU session is required.
 
 | Stage | Controls and actual behavior |
 |---|---|
@@ -89,8 +97,8 @@ receipts. It is a GPU workload, not part of ordinary unit tests.
 
 ## Remaining extensions
 
-Depth/pose ControlNet, explicit workflow/Magic Edit LoRA selection, automatic
-subject masks, per-stage prompt recipes and trained relighting remain separate
+Depth/pose ControlNet, explicit workflow/Magic Edit LoRA selection,
+per-stage prompt recipes and trained relighting remain separate
 work. Qwen editing is available through its separate Generate provider, not this
 SDXL workflow adapter. ComfyUI, OneTrainer and IC-Light are not workflow providers.
 Full training-state resume remains separate from interrupted-job handling in

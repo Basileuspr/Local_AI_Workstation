@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import FreshFileInput from './FreshFileInput';
 import {useImageRemoval} from './ImageRemovalControls';
 import ImageGenerationSizing from './ImageGenerationSizing';
+import { decodeAutomaticMask, prepareAutomaticMaskInput } from '../imageMask';
 import * as api from '../imageWorkflowApi';
 import { openEditorImage } from '../imageEditorSession';
 import { combineMagicResult, combineMagicUpscale, combineMagicOutpaint, magicOutpaintLayout, magicEditStage, magicProvider, preferredMagicModel, preferredMagicVisionModel, MAGIC_MODES, MAGIC_DEFAULTS, magicSize, magicStage, maskBlob, paintMask, prepareMagicInput, REFERENCE_ROLES, uploadMagicAsset } from '../imageMagic';
@@ -14,6 +15,11 @@ export default function ImageMagic({session,imageSize,preview,getSource,onAccept
   const [borders,setBorders]=useState({left:32,right:32,top:32,bottom:32}),[factor,setFactor]=useState(2);
   const [cannyLow,setCannyLow]=useState(100),[cannyHigh,setCannyHigh]=useState(200),[controlFile,setControlFile]=useState(null),[controlInput,setControlInput]=useState('source');
   const [refs,setRefs]=useState([]),[scope,setScope]=useState('all'),[strokes,setStrokes]=useState([]),[radius,setRadius]=useState(5);
+  const [baseMask,setBaseMask]=useState(null),[inverted,setInverted]=useState(false),[feather,setFeather]=useState(0),[brushMode,setBrushMode]=useState('add');
+  const selection={baseMask,strokes,inverted,feather};
+  const maskRequest=useRef(null);
+  function clearMask(){setBaseMask(null);setStrokes([]);setInverted(false);setFeather(0);setBrushMode('add');}
+  useEffect(()=>{clearMask();},[preview]);
   const [busy,setBusy]=useState(false),[status,setStatus]=useState(''),[error,setError]=useState(''),[candidate,setCandidate]=useState(null);
   const [compare,setCompare]=useState(false),[progress,setProgress]=useState(null);
   useEffect(() => {onCandidate?.(!!candidate);}, [candidate, onCandidate]);
@@ -25,13 +31,13 @@ export default function ImageMagic({session,imageSize,preview,getSource,onAccept
   const [workingSize,setWorkingSize]=useState({width:1024,height:1024,allow_long_wait:false});
   useEffect(()=>{
     if(session)setWorkingSize({...magicSize(imageSize?.width || session.width,imageSize?.height || session.height),allow_long_wait:false});
-    setStrokes([]);setCandidate(null);
+    clearMask();setCandidate(null);
   },[session,imageSize?.width,imageSize?.height]);
   const canvas=useRef(),drawing=useRef(false),strokeRef=useRef([]),job=useRef(),cancelled=useRef(false),mounted=useRef(true),busyRef=useRef(false),refsRef=useRef([]);
   useEffect(()=>{refsRef.current=refs;},[refs]);
-  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;cancelled.current=true;if(job.current)api.stop(...job.current).catch(()=>{});refsRef.current.forEach(r=>URL.revokeObjectURL(r.url));};},[]);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;cancelled.current=true;maskRequest.current?.abort();if(job.current)api.stop(...job.current).catch(()=>{});refsRef.current.forEach(r=>URL.revokeObjectURL(r.url));};},[]);
   useEffect(()=>()=>{if(candidate){URL.revokeObjectURL(candidate.url);URL.revokeObjectURL(candidate.sourceUrl);}},[candidate]);
-  useEffect(()=>{strokeRef.current=strokes;if(canvas.current)paintMask(canvas.current,strokes,null,'rgba(65,210,255,.5)');},[strokes,scope,preview]);
+  useEffect(()=>{strokeRef.current=strokes;if(canvas.current)paintMask(canvas.current,selection,null,'rgba(65,210,255,.5)');},[strokes,baseMask,inverted,feather,scope,preview]);
   useEffect(()=>{
     if(!requestedEdit || busyRef.current)return;
     setPrompt(requestedEdit.prompt);setGuidance('');setMode('refine');setScope('paint');setCandidate(null);setError('');
@@ -60,6 +66,21 @@ export default function ImageMagic({session,imageSize,preview,getSource,onAccept
     }catch(e){setError(e.message);}
   }
   const ensureActive=()=>{if(cancelled.current || !mounted.current)throw new Error('Edit stopped. Your current image is unchanged.');};
+  async function selectAutomaticArea(background=false){
+    if(!session||busyRef.current||disabled)return;
+    busyRef.current=true;cancelled.current=false;setBusy(true);onBusy(true);setError('');setCandidate(null);
+    const controller=new AbortController();maskRequest.current=controller;
+    try{
+      setStatus('Finding the main subject locally…');
+      const source=await getSource();ensureActive();
+      const input=await prepareAutomaticMaskInput(source.blob);ensureActive();
+      const blob=await api.automaticMask(input,controller.signal);ensureActive();
+      const mask=await decodeAutomaticMask(blob);ensureActive();
+      setBaseMask(mask);setStrokes([]);setInverted(background);setFeather(0);setBrushMode('add');setScope('paint');
+      setStatus('Selection ready. Blue marks the area that will change. Correct the mask, then generate and review a candidate.');
+    }catch(e){if(mounted.current){if(controller.signal.aborted)setStatus('Mask stopped. Your current image is unchanged.');else setError(e.message);}}
+    finally{maskRequest.current=null;busyRef.current=false;if(mounted.current){setBusy(false);onBusy(false);}}
+  }
   async function waitRun(workflow){
     ensureActive();const started=await api.execute(workflow);job.current=[workflow.id,started.id];
     if(cancelled.current || !mounted.current){await api.stop(...job.current);ensureActive();}
@@ -77,12 +98,13 @@ export default function ImageMagic({session,imageSize,preview,getSource,onAccept
     try{
       if((kind==='guidance'||mode!=='upscale')&&!prompt.trim())throw new Error('Describe the image and the change you want.');
       if(kind==='edit'&&!imageProvider?.available)throw new Error(imageProvider?.unavailable_reason||'This Magic Edit provider is not installed.');
-      if(kind==='edit' && !changesSize && scope==='paint' && !strokes.length)throw new Error('Paint the area to edit, or select Whole image.');
+      if(kind==='edit' && !changesSize && scope==='paint' && !strokes.length && !baseMask && !inverted)throw new Error('Paint or select the area to edit, or select Whole image.');
       if(kind==='edit'&&mode==='references'&&!refs.length)throw new Error('Add at least one reference image.');
       if(kind==='edit'&&mode==='structure'&&controlInput==='map'&&!controlFile)throw new Error('Choose a Canny edge map or extract edges from the source.');
       const source=await getSource();ensureActive();setStatus('Preparing a copy of the current edited image…');
       const geometry=kind==='edit'&&mode==='outpaint'?magicOutpaintLayout(source.width,source.height,workingSize,borders):null;
       const working = kind === 'edit'&&mode!=='upscale' ? await prepareMagicInput(source.blob,geometry?.layout || workingSize) : null;
+      const selectedMask=kind==='edit'&&!changesSize&&scope==='paint'?await maskBlob(source.width,source.height,selection,working.layout):null;
       ensureActive();
       let workflow=await api.create();ensureActive();
       const uploaded=await uploadMagicAsset(workflow,new File([working?.blob || source.blob],working?'editor-working-copy.png':'editor-source.png',{type:'image/png'}));workflow=uploaded.workflow;
@@ -93,7 +115,7 @@ export default function ImageMagic({session,imageSize,preview,getSource,onAccept
         workflow={...workflow,name:'Image Editor · reference guidance',prompt_settings:{...workflow.prompt_settings,prompt},stages:[{...magicStage(sourceId,vision,magicSize(source.width,source.height)),operation:'describe',provider_slot:'ollama-vision',analysis_kind:'edit_guidance',reference_asset_ids:ids,reference_roles:roles}]};
       }else{
         let mask=null;
-        if(mode==='refine'&&scope==='paint'){const blob=await maskBlob(source.width,source.height,strokes,working.layout);ensureActive();const added=await uploadMagicAsset(workflow,new File([blob],'edit-mask.png',{type:'image/png'}));workflow=added.workflow;mask=added.id;}
+        if(mode==='refine'&&selectedMask){ensureActive();const added=await uploadMagicAsset(workflow,new File([selectedMask],'edit-mask.png',{type:'image/png'}));workflow=added.workflow;mask=added.id;}
         const ids=[];
         if(mode==='references')for(const ref of refs){ensureActive();const added=await uploadMagicAsset(workflow,ref.file);workflow=added.workflow;ids.push(added.id);}
         let controlId=null;
@@ -111,7 +133,7 @@ export default function ImageMagic({session,imageSize,preview,getSource,onAccept
         const response=await fetch(api.outputUrl(workflow.id,run.id,output.id));if(!response.ok)throw new Error('Could not load the edited candidate.');
         const raw=await response.blob();ensureActive();
         const extended=mode==='outpaint'?await combineMagicOutpaint(source.blob,raw,geometry):null;
-        const combined=extended?.blob || (mode==='upscale'?await combineMagicUpscale(source.blob,raw,factor,amount):await combineMagicResult(source.blob,raw,scope==='paint'?strokes:null,working.layout,amount));ensureActive();
+        const combined=extended?.blob || (mode==='upscale'?await combineMagicUpscale(source.blob,raw,factor,amount):await combineMagicResult(source.blob,raw,scope==='paint'?selection:null,working.layout,amount));ensureActive();
         const dimensions=await createImageBitmap(combined);const size=`${dimensions.width} × ${dimensions.height}`;dimensions.close();ensureActive();
         setCandidate({blob:combined,url:URL.createObjectURL(combined),sourceUrl:URL.createObjectURL(source.blob),size,mode});setCompare(false);setStatus('Candidate ready. Compare it with the current source, then accept or discard.');
       }
@@ -119,11 +141,11 @@ export default function ImageMagic({session,imageSize,preview,getSource,onAccept
     finally{busyRef.current=false;job.current=null;if(mounted.current){setBusy(false);setProgress(null);onBusy(false);}}
   }
   function gentleDefaults(){setStrength(MAGIC_DEFAULTS.strength);setAmount(MAGIC_DEFAULTS.amount);setControlScale(MAGIC_DEFAULTS.control_scale);setReferenceScale(MAGIC_DEFAULTS.reference_scale);setFactor(2);setBorders({left:32,right:32,top:32,bottom:32});setCannyLow(100);setCannyHigh(200);}
-  async function stop(){cancelled.current=true;setStatus('Stopping…');if(job.current)try{await api.stop(...job.current);}catch(e){setError(e.message);}}
+  async function stop(){cancelled.current=true;maskRequest.current?.abort();setStatus('Stopping…');if(job.current)try{await api.stop(...job.current);}catch(e){setError(e.message);}}
   function point(e){const box=e.currentTarget.getBoundingClientRect();return{x:Math.max(0,Math.min(1,(e.clientX-box.left)/box.width)),y:Math.max(0,Math.min(1,(e.clientY-box.top)/box.height))};}
   function draw(e,start=false){
     if(busy || disabled)return;
-    if(start){drawing.current=true;e.currentTarget.setPointerCapture(e.pointerId);strokeRef.current=[...strokeRef.current,{radius:radius/100,points:[point(e)]}];}
+    if(start){drawing.current=true;e.currentTarget.setPointerCapture(e.pointerId);strokeRef.current=[...strokeRef.current,{radius:radius/100,mode:((brushMode==='erase')!==inverted)?'erase':'add',points:[point(e)]}];}
     else if(drawing.current){const last=strokeRef.current.at(-1);last.points.push(point(e));}else return;
     setStrokes(strokeRef.current.map(s=>({...s,points:[...s.points]})));
   }
@@ -136,8 +158,20 @@ export default function ImageMagic({session,imageSize,preview,getSource,onAccept
       <button onClick={gentleDefaults}>Use gentle defaults</button>
       <label>Edit request<textarea aria-label="Magic edit request" rows="3" maxLength="6000" value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="Keep the current pose and lines. Use the reference background style and the character reference's skin tone."/></label>
       {mode!=='upscale'&&<button onClick={()=>{setPrompt(mode==='outpaint'?'Extend only the surrounding background naturally, matching the existing lighting and room. Keep the same subject and composition. No new people.':'Refine this photograph subtly. Preserve the same face, expression, pose, clothing, colors and composition. Natural realistic texture.');setStrength(.2);}}>Use detail refinement prompt</button>}
-      {!changesSize&&<label>Change area<select aria-label="Magic Edit change area" value={scope} onChange={e=>setScope(e.target.value)}><option value="all">Whole image</option><option value="paint">Paint an area</option></select></label>}
-      {!changesSize&&scope==='paint'&&<><div className="ie-mask-stage"><img src={preview} alt="Current image for marking the edit area" onLoad={e=>{if(canvas.current){canvas.current.width=e.currentTarget.naturalWidth;canvas.current.height=e.currentTarget.naturalHeight;paintMask(canvas.current,strokes,null,'rgba(65,210,255,.5)');}}}/><canvas ref={canvas} aria-label="Paint the image area to edit" onPointerDown={e=>draw(e,true)} onPointerMove={e=>draw(e)} onPointerUp={()=>{drawing.current=false;}} onPointerCancel={()=>{drawing.current=false;}}/></div><label>Brush radius: {radius}%<input type="range" min="1" max="25" value={radius} onChange={e=>setRadius(Number(e.target.value))}/></label><button onClick={()=>setStrokes(items=>items.slice(0,-1))}>Undo mask stroke</button><button onClick={()=>setStrokes([])}>Clear edit area</button>{mode!=='refine'&&<p>The model guides the whole working image; only the painted region is composited into your candidate.</p>}</>}
+      {!changesSize&&<>
+        <label>Change area<select aria-label="Magic Edit change area" value={scope} onChange={e=>setScope(e.target.value)}><option value="all">Whole image</option><option value="paint">Selected area</option></select></label>
+        <div className="ie-mask-actions"><button disabled={!catalog?.automatic_masks?.available} onClick={()=>selectAutomaticArea()}>Select subject automatically</button><button disabled={!catalog?.automatic_masks?.available} onClick={()=>selectAutomaticArea(true)}>Select background automatically</button><button onClick={()=>{clearMask();setScope('paint');}}>Paint an area manually</button></div>
+        {catalog?.automatic_masks&&!catalog.automatic_masks.available&&<p>{catalog.automatic_masks.unavailable_reason} Manual painting is available.</p>}
+      </>}
+      {!changesSize&&scope==='paint'&&<>
+        <p>Blue marks the area that will change. Automatic selection is an estimate; check hair, hands and objects before generating.</p>
+        <div className="ie-mask-stage"><img src={preview} alt="Current image for marking the edit area" onLoad={e=>{if(canvas.current){const scale=Math.min(1,1024/Math.max(e.currentTarget.naturalWidth,e.currentTarget.naturalHeight));canvas.current.width=Math.max(1,Math.round(e.currentTarget.naturalWidth*scale));canvas.current.height=Math.max(1,Math.round(e.currentTarget.naturalHeight*scale));paintMask(canvas.current,selection,null,'rgba(65,210,255,.5)');}}}/><canvas ref={canvas} aria-label="Paint the image area to edit" onPointerDown={e=>draw(e,true)} onPointerMove={e=>draw(e)} onPointerUp={()=>{drawing.current=false;}} onPointerCancel={()=>{drawing.current=false;}}/></div>
+        <label>Mask brush<select aria-label="Mask brush" value={brushMode} onChange={e=>setBrushMode(e.target.value)}><option value="add">Add to selection</option><option value="erase">Remove from selection</option></select></label>
+        <label>Brush radius: {radius}%<input aria-label="Mask brush radius" type="range" min="1" max="25" value={radius} onChange={e=>setRadius(Number(e.target.value))}/></label>
+        <label>Edge softness: {Math.round(feather*1000)/10}%<input aria-label="Mask edge softness" type="range" min="0" max="2" step=".1" value={feather*100} onChange={e=>setFeather(Number(e.target.value)/100)}/></label>
+        <div className="ie-mask-actions"><button disabled={!strokes.length} onClick={()=>setStrokes(items=>items.slice(0,-1))}>Undo mask stroke</button><button onClick={()=>setInverted(value=>!value)}>Invert edit area</button><button onClick={clearMask}>Clear edit area</button></div>
+        {mode!=='refine'&&<p>The model guides the whole working image; only the selected region is composited into your candidate.</p>}
+      </>}
       <details><summary>Reference roles · {refs.length} images</summary>
         <p>Up to eight images. Visual conditioning uses all attached references only in the IP-Adapter mode. Roles guide the optional vision description; they do not assign separate visual effects.</p>
         <label className="ie-import">Add reference image<FreshFileInput aria-label="Add Magic Edit reference" accept="image/png,image/jpeg,image/webp" disabled={busy||disabled||refs.length>=8} onChange={e=>{const f=e.target.files?.[0];e.target.value='';addReference(f);}}/></label>

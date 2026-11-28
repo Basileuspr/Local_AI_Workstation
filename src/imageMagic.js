@@ -1,4 +1,6 @@
 import * as workflows from './imageWorkflowApi';
+import { renderMask } from './imageMask';
+export { paintMask } from './imageMask';
 
 export const REFERENCE_ROLES = ['Background detail and art style', 'Character skin tone', 'Color palette', 'Lighting', 'Character appearance'];
 export const MAGIC_MODES = [
@@ -97,22 +99,16 @@ export async function uploadMagicAsset(workflow, file) {
   if(!asset)throw new Error('Uploaded image could not be identified. Reopen the image and try again.');
   return {workflow:updated,id:asset.id};
 }
-export function paintMask(canvas, strokes, background='black', foreground='white') {
-  const context=canvas.getContext('2d');context.clearRect(0,0,canvas.width,canvas.height);
-  if(background){context.fillStyle=background;context.fillRect(0,0,canvas.width,canvas.height);}
-  context.fillStyle=foreground;context.strokeStyle=foreground;context.lineCap='round';context.lineJoin='round';
-  for(const stroke of strokes){
-    context.lineWidth=stroke.radius*2*Math.min(canvas.width,canvas.height);
-    context.beginPath();stroke.points.forEach((p,i)=>i?context.lineTo(p.x*canvas.width,p.y*canvas.height):context.moveTo(p.x*canvas.width,p.y*canvas.height));context.stroke();
-    for(const p of [stroke.points[0],stroke.points.at(-1)].filter(Boolean)){context.beginPath();context.arc(p.x*canvas.width,p.y*canvas.height,context.lineWidth/2,0,Math.PI*2);context.fill();}
-  }
-}
 export async function maskBlob(width,height,strokes,layout=null) {
-  const canvas=new OffscreenCanvas(layout?.content.width || width,layout?.content.height || height);paintMask(canvas,strokes);
+  const canvas=renderMask(width,height,strokes);
+  const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+  let selected=false;
+  for(let i=0;i<pixels.length;i+=4)if(pixels[i]){selected=true;break;}
+  if(!selected)throw new Error('The edit area is empty. Add to the selection before generating.');
   if (!layout) return canvas.convertToBlob({type:'image/png'});
   const working = new OffscreenCanvas(layout.width, layout.height), context = working.getContext('2d');
   context.fillStyle = 'black'; context.fillRect(0, 0, working.width, working.height);
-  context.drawImage(canvas, layout.content.x, layout.content.y);
+  context.drawImage(canvas, layout.content.x, layout.content.y, layout.content.width, layout.content.height);
   return working.convertToBlob({type:'image/png'});
 }
 // Restore source dimensions and alpha, and guarantee untouched pixels outside the user's mask.
@@ -131,7 +127,7 @@ export async function combineMagicResult(sourceBlob, resultBlob, strokes=null, l
     } else context.drawImage(result,0,0,canvas.width,canvas.height);
     const edited=context.getImageData(0,0,canvas.width,canvas.height);
     let mask;
-    if(strokes){const maskCanvas=new OffscreenCanvas(canvas.width,canvas.height);paintMask(maskCanvas,strokes);mask=maskCanvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;}
+    if(strokes){const maskCanvas=renderMask(canvas.width,canvas.height,strokes);mask=maskCanvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;}
     for(let i=0;i<edited.data.length;i+=4){const blend=amount*(mask?mask[i]/255:1);for(let c=0;c<3;c++)edited.data[i+c]=original.data[i+c]+(edited.data[i+c]-original.data[i+c])*blend;edited.data[i+3]=original.data[i+3];}
     context.putImageData(edited,0,0);return canvas.convertToBlob({type:'image/png'});
   }finally{source.close();result.close();}

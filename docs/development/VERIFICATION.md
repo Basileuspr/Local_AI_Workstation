@@ -4,6 +4,33 @@ This is the consolidated evidence record, updated November 28, 2026.
 Current guides describe inspected source; dated tests below are not a certification
 of every feature, provider, installation or device.
 
+## November 28 automatic subject and background masks
+
+Magic Edit can create a reviewed local U²-Net mask, correct it with add/remove
+brush strokes, invert or soften it, and use it for both inpainting and final
+compositing. Source changes clear stale masks; empty selections cannot start a
+workflow. Mask requests use two CPU threads, one session at a time, and no GPU.
+The pinned model is explicitly installed and hash-checked before loading.
+
+- Full frontend suite: **1,752 passed, 3 skipped** across 221 files.
+- **93 backend cases passed** across automatic masks, workflow contracts,
+  adapters and execution, including invalid images/results, contention,
+  transient storage, no-store responses and CPU configuration.
+- Six new hidden Chromium check groups passed, including real mask pixels,
+  add/remove, undo/invert/softness, workflow submission, exact outside-pixel
+  preservation, source replacement and request cancellation.
+- Existing Magic Edit regression passed **7 synthetic cases and 7 check groups**
+  through the actual editor, isolated workflow API, preview, acceptance/export
+  and narrow layout. No generation ran against the production backend.
+- Real U²-Net inference on the two explicitly supplied owner photos took
+  **1.368 s and 1.170 s**, including model integrity checks/session construction.
+  Both selected the main person and held phone. The first omitted parts of the
+  ears; manual correction remains necessary. This is a two-photo check, not a
+  general segmentation quality benchmark. Private images and masks remain
+  outside the repository.
+- Documentation validation: 58 Markdown files, 306 local links and 92 relocation
+  entries passed. The running desktop was not restarted or replaced.
+
 ## November 28 generation receipts, hints and emoji controls
 
 Images, batch members, Qwen/Wan jobs, phone jobs and workflow runs show saved

@@ -78,11 +78,32 @@ The source and generated candidate remain separately available for comparison.
 The tested DreamShaper XL base is preferred if installed, while explicit model
 choices survive refresh. Other base models can still impose a strong style.
 
-Whole image or Paint an area applies to the first three modes. ControlNet and
+Whole image or Selected area applies to the first three modes. ControlNet and
 IP-Adapter guide the whole working image, then the final composite preserves
 everything outside the painted area. Ordinary masked editing also sends a mask
 to the SDXL inpainting model. Outpainting and enlargement operate on the whole
 canvas and keep their changed dimensions on acceptance/export.
+
+**Select subject automatically** and **Select background automatically** use
+the optional local U²-Net model. Blue marks the area that will change. Review
+hair, ears, hands and objects; the estimate can omit parts or include background.
+Use Add/Remove brush strokes, Undo mask stroke, Invert edit area and Edge softness
+to correct it. Clear edit area returns to a blank manual selection. Empty masks
+are rejected before creating a workflow. Changing the editor source clears stale
+masks. Automatic selection does not generate or accept an edit.
+
+The editor sends a 320 × 320 copy of the current edited image to the local
+backend. Inference uses two CPU threads, no GPU, and one request at a time. Model
+files are checked against the pinned SHA-256 before loading. The session is
+released after the request; source thumbnails and masks are not retained by the
+mask endpoint. Stop cancels the editor request and discards its result; a CPU
+inference already in progress finishes and releases its resources. Manual
+painting remains available when the model is absent.
+
+An accepted candidate restores source alpha and every pixel whose final mask is
+black. Soft edges intentionally blend the candidate into the source. The same
+selection supplies both the inpainting mask and final composite. The mask uploaded
+for an actual edit becomes part of that workflow's normal local run records.
 
 Generation needs the selected provider's installed runtime and assets. Optional
 models use the [workflow installation guide](IMAGE_WORKFLOWS.md#optional-conditioning-and-trained-upscaling).
@@ -106,8 +127,8 @@ The tested Qwen 3.5 9B is preferred when installed; an explicit choice is retain
 Using one photo for several roles combines those roles into one reference input.
 This optional text guidance is distinct from IP-Adapter's direct image inputs.
 Roles affect the vision description only. Reference images are sent as visual
-conditioning only in the IP-Adapter mode. ControlNet/IP-Adapter accept one CLIP
-text chunk: condense long reviewed guidance rather than relying on truncation.
+conditioning only in the IP-Adapter mode. ControlNet accepts one CLIP text chunk;
+IP-Adapter accepts up to four. Longer guidance is rejected instead of truncated.
 Workflow snapshots record the mode, result amount, scope and original dimensions;
 the workflow output is the raw model image, while the editor candidate includes
 the final blend/mask/dimension restoration. Workflow and Magic Edit SDXL modes
