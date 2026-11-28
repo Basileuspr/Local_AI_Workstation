@@ -41,7 +41,7 @@ export function ImageDestinationsProvider({ children }) {
       if (!currentPrivacy.current.ready || currentPrivacy.current.hashes.includes(digest)) throw new Error("Unlock this image before using it elsewhere.");
       return new File([blob], image.name || "Chat image.png", { type: blob.type });
   }
-  async function take(image, destination) {
+  async function take(image, destination, images = [image]) {
     if (lock.current) throw new Error("Wait for the current image to open.");
     lock.current = true;
     try {
@@ -64,7 +64,7 @@ export function ImageDestinationsProvider({ children }) {
       } else if (destination === "gif") {
         openGifMaker({ files: [file] });
       } else if (destination === "editor") {
-        setEditorInput({ file, id: crypto.randomUUID() });
+        setEditorInput({ file, image, images, id: crypto.randomUUID() });
         dispatch({ type: "SET_SIDEBAR_TAB", payload: "image-editor" });
       } else if (destination === "chat-edit") {
         setChatEdit({ image, file, sessionId: image.chat_session_id || image.session_id });

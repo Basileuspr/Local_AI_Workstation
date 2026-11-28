@@ -15,9 +15,11 @@ for (const duplicate of [false, true]) test(`${duplicate ? 'duplicate' : 'detail
   const previous=globalThis.document;globalThis.document=document;
   try {
     const dialog=document.querySelector('dialog'),video=dialog.querySelector('video');
-    video.currentTime=.25;video.duration=1;video.paused=true;
+    video.currentTime=.25;video.duration=1;video.paused=true;video.volume=.35;video.playbackRate=1.5;
     dialog.requestFullscreen=()=>{throw Error('Dialog elements are invalid');};
     attachPlayback({},duplicate ? video.parentElement : dialog,{});
+    assert.equal(dialog.querySelector('[aria-label="Video volume"]').value,'0.35');
+    assert.equal(dialog.querySelector('[aria-label="Playback speed"]').value,'1.5');
     const surface=dialog.querySelector('.mo-playback-surface'),button=dialog.querySelector('[data-fullscreen]');
     assert.equal(surface.localName,'div');assert.ok(surface.contains(video));assert.ok(surface.contains(button));
     surface.requestFullscreen=async()=>{document.fullscreenElement=surface;surface.onfullscreenchange();};

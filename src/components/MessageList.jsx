@@ -3,7 +3,7 @@ import ChatSpeak from './ChatSpeak';
 import {chatSpeech} from '../chatSpeech';
 import ProtectedImage from "../ImagePrivacy";
 import ImageItemActions from "./ImageItemActions";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useStore, useDispatch } from "../useStore.jsx";
 import MarkdownMessage from "./MarkdownMessage";
 import ChatMessageMarkdown from "./ChatMessageMarkdown";
@@ -16,7 +16,7 @@ import * as api from "../api";
 import { isStoredReference } from "../imageRefs";
 import ImageViewer from "./ImageViewer";
 import DocumentViewer, { DocumentAttachment } from "./DocumentViewer";
-import { chatImage } from "../chatImages";
+import { chatImage, markdownImages } from "../chatImages";
 import { ConvertedAttachment } from "./FileConverter";
 import WebImageReader from "./WebImageReader";
 import {ReplyInfluences} from './ChatInfluences';
@@ -118,6 +118,16 @@ export default function MessageList({ onNewChat, onSessionSaved }) {
     }
     return value;
   }
+
+  // Build the browsing group only while it is open; normal streaming retains
+  // the completed-message memoization and does not reparse image history.
+  const viewerImages = useMemo(() => !imagePreview ? [] : conversationHistory.flatMap((message, index) => {
+    const messageId = message.id || `legacy-${index}`;
+    return [...[...(message.imagePreviews || []), ...(message.generatedImages || [])].map((image, imageIndex) =>
+      chatImage(image, messageId, currentSessionId, imageIndex, imageSourceFor(image, messageId))),
+    ...markdownImages(message.content).map(image => ({...image, chat_session_id:currentSessionId, id:`${messageId}:inline:${image.url}`}))];
+  }), [!!imagePreview, conversationHistory, currentSessionId]);
+  useEffect(() => setImagePreview(null), [currentSessionId]);
 
   async function copyText(text) {
     try {
@@ -375,7 +385,7 @@ export default function MessageList({ onNewChat, onSessionSaved }) {
         accept=".txt,.md,.pdf,.docx,.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
         onChange={(e) => handleFiles(e.target.files)}
       />
-      <ImageViewer images={imagePreview ? [imagePreview] : []} selectedId={imagePreview?.id} onSelect={() => {}} onClose={() => setImagePreview(null)} active={["chats", "knowledge"].includes(state.activeSidebarTab)} />
+      <ImageViewer images={viewerImages} selectedId={imagePreview?.id} onSelect={id => setImagePreview(viewerImages.find(image => image.id === id))} onClose={() => setImagePreview(null)} active={["chats", "knowledge"].includes(state.activeSidebarTab)} />
       <DocumentViewer artifact={documentPreview} onClose={() => setDocumentPreview(null)} active={["chats", "knowledge"].includes(state.activeSidebarTab)} />
     </div>
     </>

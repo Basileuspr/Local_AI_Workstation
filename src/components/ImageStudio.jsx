@@ -31,7 +31,7 @@ export default function ImageStudio({ active = true }) {
   const refs = useRefs();
   const destinations = useImageDestinations();
   const { models, loras, runtime, catalogError, connectionError, loraError, isGenerating,
-    result, setResult, batch, requests, generate, generateBatch, removeImages, stop: handleStop, clear: clearGeneration,
+    result, setResult, generatedImages = [], batch, requests, generate, generateBatch, removeImages, stop: handleStop, clear: clearGeneration,
     referenceImage, setReferenceImage, referenceStrength, setReferenceStrength, referenceFit, setReferenceFit, isSubmitting, refreshModels } = useImageGeneration();
   const [promptTokens, setPromptTokens] = useState(null);
   const [editingRequest, setEditingRequest] = useState(false);
@@ -43,7 +43,8 @@ export default function ImageStudio({ active = true }) {
   const [readingReference, setReadingReference] = useState(false);
   const [clearVersion, setClearVersion] = useState(0);
   const submittingReference = isSubmitting || readingReference || openingEditor;
-  const viewerImages = generationViewerImages(batch ? batch.slots.filter(slot => slot.image).map(slot => slot.image) : result ? [result] : [], api.apiUrl);
+  const viewerImages = generationViewerImages(batch ? batch.slots.filter(slot => slot.image).map(slot => slot.image)
+    : generatedImages.length ? generatedImages : result ? [result] : [], api.apiUrl);
   const previewImage = result ? {
     id: result.url, url: imageSourceUrl(result.url), name: result.filename || "Generated image", seed: result.seed,
   } : null;
@@ -68,7 +69,7 @@ export default function ImageStudio({ active = true }) {
     if (!image || !destinations || openingEditor) return;
     setOpeningEditor(true);
     setEditError("");
-    try { await destinations.take(image, "editor"); }
+    try { await destinations.take(image, "editor", viewerImages); }
     catch (error) { setEditError(error.message); }
     finally { setOpeningEditor(false); }
   }
@@ -241,6 +242,9 @@ export default function ImageStudio({ active = true }) {
         </form>
         <div className="image-studio-output">
           <ImageGenerationStatus active={active} />
+          {viewerImages.length > 0 && <button type="button" onClick={() => setSelectedImageId(viewerImages.some(image => image.id === result?.url) ? result.url : viewerImages[0].id)}>
+            Browse {batch ? 'batch' : 'generation history'} ({viewerImages.length} images)
+          </button>}
           <div className={`image-studio-result${batch ? " has-batch" : ""}`} aria-label="Generated image preview">
           {batch ? <ImageBatchOutput batch={batch} requests={requests}
             onRemove={removeImages}

@@ -355,7 +355,7 @@ class UIHandler(BaseHTTPRequestHandler):
                 return
             assets = {"/": ("index.html", "text/html"), "/organizer.js": ("organizer.js", "text/javascript"),
                       "/organizer.css": ("organizer.css", "text/css"), "/adapter.js": ("adapter.js", "text/javascript"),
-                      "/library.js": ("library.js", "text/javascript"), "/actions.js": ("actions.js", "text/javascript"), "/image-tools.js": ("image-tools.js", "text/javascript"), "/playback.js": ("playback.js", "text/javascript"), "/folder-picker.js": ("folder-picker.js", "text/javascript"), "/captures.js": ("captures.js", "text/javascript")}
+                      "/library.js": ("library.js", "text/javascript"), "/actions.js": ("actions.js", "text/javascript"), "/image-tools.js": ("image-tools.js", "text/javascript"), "/playback.js": ("playback.js", "text/javascript"), "/folder-picker.js": ("folder-picker.js", "text/javascript"), "/captures.js": ("captures.js", "text/javascript"), "/navigation.js": ("navigation.js", "text/javascript")}
             if route.path not in assets:
                 if route.path in ('/review.js','/selection.js','/popup-dismissal.js'): assets[route.path]=(route.path[1:],'text/javascript')
             if route.path not in assets:

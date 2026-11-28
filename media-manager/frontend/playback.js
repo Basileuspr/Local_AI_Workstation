@@ -55,8 +55,14 @@ export function attachPlayback(owner, root, row) {
     controls.querySelector('output').textContent=`${clock(video.currentTime)} / ${clock(length)}`;
     const play=controls.querySelector('[data-play]');play.textContent=video.paused?'Play':'Pause';play.setAttribute('aria-label',video.paused?'Play video':'Pause video');
     const mute=controls.querySelector('[data-mute]');mute.textContent=video.muted?'Unmute':'Mute';mute.setAttribute('aria-label',video.muted?'Unmute video':'Mute video');
+    controls.querySelector('[aria-label="Video volume"]').value=String(video.volume);
+    const speed=controls.querySelector('[aria-label="Playback speed"]');
+    if(speed.value!==String(video.playbackRate)){
+      const option=Array.from(speed.options).find(item=>item.value===String(video.playbackRate));
+      if(option)option.selected=true;
+    }
   };
-  for(const name of ['timeupdate','durationchange','loadedmetadata','seeked','play','pause','ended','volumechange'])video.addEventListener(name,update);
+  for(const name of ['timeupdate','durationchange','loadedmetadata','seeked','play','pause','ended','volumechange','ratechange'])video.addEventListener(name,update);
   timeline.oninput=()=>{video.pause();video.currentTime=Number(timeline.value);};
   controls.querySelector('[data-play]').onclick=()=>video.paused?video.play().catch(e=>controls.querySelector('[data-capture-status]').textContent=e.message):video.pause();
   controls.querySelector('[data-mute]').onclick=()=>{video.muted=!video.muted;};

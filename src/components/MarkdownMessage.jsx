@@ -1,7 +1,7 @@
 import { Fragment, createContext, useContext, useState } from "react";
 import CodeBlock from './CodeBlock';
 import ProtectedImage from "../ImagePrivacy";
-import { localImageUrl } from "../chatImages";
+import { localImageUrl, markdownImages } from "../chatImages";
 import ImageViewer from "./ImageViewer";
 import { taskPattern, codeFence, closesFence } from "../markdownTasks";
 
@@ -154,6 +154,6 @@ export default function MarkdownMessage({ children, onImageClick, onTaskToggle, 
   }
 
   return <ImageClick.Provider value={onImageClick || setSelectedImage}><div className="message-markdown">{blocks}</div>
-    {!onImageClick && selectedImage && <ImageViewer images={[selectedImage]} selectedId={selectedImage.id} onSelect={() => {}} onClose={() => setSelectedImage(null)} />}
+    {!onImageClick && selectedImage && <ImageViewer images={markdownImages(children)} selectedId={selectedImage.id} onSelect={id => setSelectedImage(markdownImages(children).find(image => image.id === id))} onClose={() => setSelectedImage(null)} />}
   </ImageClick.Provider>;
 }

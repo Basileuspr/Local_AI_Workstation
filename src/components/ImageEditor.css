@@ -109,3 +109,7 @@
 .ie-crop-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:10px; }
 .ie-crop-actions output { margin-right:auto; color:var(--accent); }
 @media (max-width:550px) { .ie-crop-fields { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.ie-document-navigation { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px; }
+.ie-document-navigation label { display:flex; align-items:center; gap:8px; min-width:0; flex:1; }
+.ie-document-navigation select { min-width:0; width:100%; max-width:420px; }
+.ie-document-navigation span { font-size:12px; color:var(--text-dim); }

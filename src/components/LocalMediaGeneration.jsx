@@ -5,6 +5,8 @@ import {mediaJobsObserver} from '../appPolling';
 import {pendingJob} from '../pollingPolicies';
 import MediaGenerationProgress from './MediaGenerationProgress';
 import ProtectedImage from '../ImagePrivacy';
+import ImageViewer from './ImageViewer';
+import VideoViewer from './VideoViewer';
 import './LocalMediaGeneration.css';
 
 export async function mediaRequest(path, body) {
@@ -26,7 +28,10 @@ export default function LocalMediaGeneration({active = true}) {
   const [pollError, setPollError] = useState(''), [catalogError, setCatalogError] = useState('');
   const [receivedAt, setReceivedAt] = useState(0), [clock, setClock] = useState(Date.now());
   const [accepted, setAccepted] = useState(''), [stopping, setStopping] = useState([]);
+  const [selectedImage, setSelectedImage] = useState(null), [selectedVideo, setSelectedVideo] = useState(null);
   const pending = jobs.filter(pendingJob), history = jobs.filter(job => !pendingJob(job));
+  const completed = history.filter(job => job.status === 'completed' && job.url).map(job => ({...job, url: apiUrl(job.url),
+    caption: job.request.prompt, seed: job.request.seed, downloadUrl: apiUrl(job.url + '?download=true')}));
   const model = catalog?.models.find(item => item.id === modelId);
   const video = model?.kind === 'video';
   useEffect(() => {if (!active) section.current?.querySelectorAll('video').forEach(player => player.pause());}, [active]);
@@ -93,7 +98,8 @@ export default function LocalMediaGeneration({active = true}) {
         : <p role="status">{job.status} · {job.phase}{Number.isFinite(job.progress?.elapsed_seconds) ? ` · ${Math.round(job.progress.elapsed_seconds)}s elapsed` : ''}</p>}
       <p>Seed {job.request.seed}</p><p>{job.request.prompt}</p>{job.error && <p role="alert">{job.error}</p>}
       {pendingJob(job) && <button type="button" disabled={job.status === 'cancelling' || stopping.includes(job.id)} onClick={() => stop(job.id)}>{job.status === 'cancelling' || stopping.includes(job.id) ? 'Stopping…' : 'Stop'}</button>}
-      {job.url && <>{job.kind === 'video' ? <video controls preload="metadata" src={apiUrl(job.url)}/> : <ProtectedImage alt="Generated image" loading="lazy" src={apiUrl(job.url)}/>}
+      {job.url && <>{job.kind === 'video' ? <><video controls preload="metadata" src={apiUrl(job.url)}/><button type="button" onClick={() => {section.current?.querySelectorAll('video').forEach(player => player.pause()); setSelectedVideo(job.id);}}>Browse generated videos</button></>
+        : <button type="button" className="local-media-image-open" aria-label={`View ${job.name}`} onClick={() => setSelectedImage(job.id)}><ProtectedImage alt="Generated image" loading="lazy" src={apiUrl(job.url)}/></button>}
         <a href={apiUrl(job.url + '?download=true')} download>Save {job.kind}</a></>}
     </article>;
   }
@@ -130,5 +136,7 @@ export default function LocalMediaGeneration({active = true}) {
     <h2>Generation history</h2>
     {!history.length && <p>Completed images and videos will appear here.</p>}
     <div className="local-media-history">{history.map(jobCard)}</div>
+    <ImageViewer images={completed.filter(job => job.kind === 'image')} selectedId={selectedImage} onSelect={setSelectedImage} onClose={() => setSelectedImage(null)} active={active}/>
+    <VideoViewer videos={completed.filter(job => job.kind === 'video')} selectedId={selectedVideo} onSelect={setSelectedVideo} onClose={() => setSelectedVideo(null)} active={active}/>
   </section>;
 }

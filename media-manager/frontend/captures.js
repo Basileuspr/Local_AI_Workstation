@@ -1,3 +1,4 @@
+import {browseDirection, releaseVideo} from './navigation.js';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
@@ -57,10 +58,26 @@ export const captureTools={
       dialog.querySelector('[data-capture-switch]').onclick=()=>this.openCaptureGallery(kind==='snapshot'?'clip':'snapshot');
       dialog.querySelectorAll('[data-capture-reveal]').forEach(b=>b.onclick=()=>this.dialogAttempt(dialog,()=>this.adapter.revealCapture(b.dataset.captureReveal)));
       dialog.querySelectorAll('[data-capture-id]').forEach(b=>b.onclick=()=>{
-        const row=data.records.find(r=>r.id===b.dataset.captureId);
-        const viewer=document.createElement('dialog');viewer.className='mo-dialog mo-capture-lightbox';viewer.innerHTML=`<div class="mo-dialog-heading"><h2>${esc(row.sourceName)}</h2><button data-close>Close preview</button></div>${row.kind==='snapshot'?`<img src="${esc(this.adapter.captureUrl(row.id))}" alt="Enlarged snapshot">`:`<video src="${esc(this.adapter.captureUrl(row.id))}" controls autoplay></video>`}<button data-reveal>Open PC file location</button>`;
-        this.append(viewer);viewer.querySelector('[data-close]').onclick=()=>viewer.close();viewer.querySelector('[data-reveal]').onclick=()=>this.dialogAttempt(viewer,()=>this.adapter.revealCapture(row.id));viewer.onclose=()=>{viewer.querySelector('video')?.pause();viewer.remove();};viewer.showModal();
+        this.showCapture(data.records, b.dataset.captureId);
       });
     });
+  },
+  showCapture(records, selectedId) {
+    const viewer=document.createElement('dialog');viewer.className='mo-dialog mo-capture-lightbox';
+    const render=(id,focus)=>{
+      const index=records.findIndex(row=>row.id===id), row=records[index];if(!row)return;
+      releaseVideo(viewer.querySelector('video'));viewer.toolVersion=(viewer.toolVersion||0)+1;
+      const label=row.kind==='snapshot'?'image':'video';
+      viewer.innerHTML=`<div class="mo-dialog-heading"><h2>${esc(row.sourceName)}</h2><button data-close>Close preview</button></div><nav class="mo-video-navigation" aria-label="Capture group"><button data-previous ${index===0?'disabled':''}>Previous ${label}</button><span aria-live="polite">${index+1} of ${records.length}</span><button data-next ${index===records.length-1?'disabled':''}>Next ${label}</button></nav>${row.kind==='snapshot'?`<img src="${esc(this.adapter.captureUrl(row.id))}" alt="Enlarged snapshot">`:`<video src="${esc(this.adapter.captureUrl(row.id))}" controls autoplay></video>`}<p data-load-error role="status"></p><button data-reveal>Open PC file location</button>`;
+      const navigate=direction=>{if(records[index+direction])render(records[index+direction].id,true);};
+      viewer.querySelector('[data-close]').onclick=()=>viewer.close();
+      viewer.querySelector('[data-previous]').onclick=()=>navigate(-1);viewer.querySelector('[data-next]').onclick=()=>navigate(1);
+      viewer.onkeydown=event=>{const direction=browseDirection(event);if(direction){event.preventDefault();navigate(direction);}};
+      viewer.querySelector('img, video').onerror=()=>{viewer.querySelector('[data-load-error]').textContent='This file could not load. You can still browse the other captures.';};
+      viewer.querySelector('[data-reveal]').onclick=()=>this.dialogAttempt(viewer,()=>this.adapter.revealCapture(row.id));
+      if(focus)viewer.querySelector('[data-close]').focus();
+    };
+    render(selectedId);this.append(viewer);
+    viewer.onclose=()=>{releaseVideo(viewer.querySelector('video'));viewer.remove();};viewer.showModal();
   },
 };

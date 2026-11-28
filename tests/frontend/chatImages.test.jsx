@@ -1,11 +1,17 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { localImageUrl, chatImage } from "../../src/chatImages";
+import { localImageUrl, chatImage, markdownImages } from "../../src/chatImages";
 import { formatSoftwareSpecs } from "../../src/softwareSpecs";
 import MarkdownMessage from "../../src/components/MarkdownMessage";
 
 describe("inline chat images and destinations", () => {
+  it('browses rendered local Markdown images without code samples or remote trackers', () => {
+    expect(markdownImages('![A](/image-generation/outputs/a.png)\n`![Code](/image-generation/outputs/code.png)`\n```md\n![Fence](/image-generation/outputs/fence.png)\n```\n![B](/image-generation/outputs/b.png)\n![Remote](https://remote.example/a.png)\n![Again](/image-generation/outputs/a.png)').map(image => image.url.split('/').at(-1))).toEqual(['a.png','b.png']);
+    expect(localImageUrl('/media-generation/jobs/'+'a'.repeat(32)+'/output')).toContain('/output');
+    expect(localImageUrl('/media-generation/jobs/not-an-id/output')).toBeNull();
+    expect(localImageUrl('/media-generation/jobs/'+'a'.repeat(32)+'/cancel')).toBeNull();
+  });
   it("accepts local image references and blocks external and executable URLs", () => {
     expect(localImageUrl("/image-generation/outputs/test.png")).toContain("/image-generation/outputs/test.png");
     expect(localImageUrl('/faces/character-resources/files/'+'a'.repeat(64))).toContain('/faces/character-resources/files/');

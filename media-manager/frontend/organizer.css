@@ -443,3 +443,5 @@ media-organizer .mo-delete-review p { display: grid; gap: 6px; padding: 10px; bo
 .mo-review-dialog { width:min(960px,94vw); max-height:92vh; overflow:auto; }
 .mo-review-preview { width:100%; max-height:45vh; object-fit:contain; }
 .mo-review [role=alert],.mo-review-dialog [role=alert] { color:#f2a6a6; white-space:pre-line; }
+media-organizer .mo-video-navigation { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+media-organizer .mo-video-navigation span { flex:1; text-align:center; font-size:12px; }

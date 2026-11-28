@@ -2,6 +2,7 @@ import { captureTools } from './captures.js';
 import { mountReview } from './review.js';
 import {selectFileRange, selectionModifiers, hasSelectionModifier, preventSelectionText} from './selection.js';
 import { attachPlayback } from './playback.js';
+import {browseDirection, videoGroup, currentVideoGroup, releaseVideo} from './navigation.js';
 import { createLocalAdapter } from './adapter.js';
 import { mediaActions } from './actions.js';
 import { imageTools } from './image-tools.js';
@@ -290,7 +291,7 @@ export class MediaOrganizer extends HTMLElement {
     this.$('#mo-show-duplicates').addEventListener('click', () => { this.filters.showDuplicates = !this.filters.showDuplicates; this.limit = this.pageSize; this.renderLibrary(); });
     this.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => { this.view = button.dataset.view;try{localStorage.setItem('mo-view',this.view);}catch{} this.renderLibrary(); }));
     this.$('#mo-move').addEventListener('click', () => this.confirmMove());
-    this.$('#mo-detail').addEventListener('close', () => { this.$('#mo-detail').innerHTML = ''; });
+    this.$('#mo-detail').addEventListener('close', () => { const dialog=this.$('#mo-detail'); releaseVideo(dialog.querySelector('video')); dialog.innerHTML = ''; this.detailGroup=null; });
   }
   newScan() {
     this.libraryRequest = (this.libraryRequest || 0) + 1;
@@ -403,6 +404,7 @@ export class MediaOrganizer extends HTMLElement {
   renderLibrary() {
     this.renderDuplicates();
     this.syncDuplicateViewer();
+    this.syncDetailViewer();
     const records = availableRecords(this.data?.records || []);
     const scope = this.$('#mo-scope-description');
     scope.textContent = this.data?.aggregate ? `All videos across ${this.data.folderCount} scanned folders · ${this.data.scanCount} saved scans. Years use each video's resolved media date.${this.data.readErrors.length ? ` ${this.data.readErrors.length} saved scan(s) could not be read.` : ''}` : this.data ? `This saved scan: ${this.data.run.source_root}` : 'Scan folders to add their videos, then choose All videos to browse them together.';
@@ -770,8 +772,8 @@ export class MediaOrganizer extends HTMLElement {
     dialog.querySelector('[data-copy-previous]').onclick = () => navigate(-1, '[data-copy-previous]');
     dialog.querySelector('[data-copy-next]').onclick = () => navigate(1, '[data-copy-next]');
     dialog.onkeydown = event => {
-      if (event.target.closest('video') || event.altKey || event.ctrlKey || event.metaKey) return;
-      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); navigate(event.key === 'ArrowLeft' ? -1 : 1, '[data-viewer-close]'); }
+      const direction = browseDirection(event);
+      if (direction) { event.preventDefault(); navigate(direction, '[data-viewer-close]'); }
     };
     dialog.querySelector('[data-viewer-reveal]').onclick = () => this.dialogAttempt(dialog, () => this.adapter.reveal(runId, row.RecordId));
     dialog.querySelector('[data-viewer-play]').onclick = () => {
@@ -797,17 +799,60 @@ export class MediaOrganizer extends HTMLElement {
     const thumbnail = r.Available && this.adapter.thumbnailUrl ? this.adapter.thumbnailUrl(this.data.uiRunId, r.RecordId) : '';
     return `<article class="mo-media-card"><label class="mo-select-label" title="Select clip for a custom folder"><input type="checkbox" data-select-media="${escape(r.RecordId)}" aria-label="Select ${escape(r.OriginalFilename)}" ${this.selected.has(r.RecordId) ? 'checked' : ''} ${this.busy || !this.canSelect(r) ? 'disabled' : ''}></label><button class="mo-media-open" data-detail="${escape(r.RecordId)}" aria-label="Preview and view locations for ${escape(r.OriginalFilename)}"><div class="mo-thumbnail${thumbnail ? '' : ' mo-thumb-failed'}">${icon('film')}${thumbnail ? `<img data-rotation-record="${escape(r.RecordId)}" data-thumbnail-src="${escape(thumbnail)}" alt="" loading="lazy" decoding="async" width="320" height="180">` : ''}<em>Preview unavailable</em><span>${Math.floor(duration / 60)}:${String(Math.floor(duration % 60)).padStart(2, '0')}</span><b>${r.Width && r.Height ? `${r.Width} × ${r.Height}` : 'MP4'}</b></div><div class="mo-card-info"><h4 title="${escape(r.OriginalFilename)}">${escape(r.OriginalFilename)}</h4><p>${escape(r.Classification || 'Unknown')} · ${bytes(r.FileSize)}</p><div class="mo-card-tags">${this.identity(r)}<span class="${r.Moved ? 'mo-success' : ''}">${r.CustomFolderId ? 'In custom folder' : r.Moved ? 'Moved / renamed' : r.Available ? 'In source' : 'File unavailable'}</span>${needsReview(r) ? '<span class="mo-warning">Needs review</span>' : ''}${r.DuplicateGroup ? '<span>Duplicate</span>' : ''}</div></div></button>${this.itemActions(r)}<button class="mo-reveal" data-reveal="${escape(r.RecordId)}" ${!r.Available ? 'disabled' : ''}>${icon('external')} Show in folder</button></article>`;
   }
-  showDetail(id) {
-    const row = this.data.records.find(r => r.RecordId === id);
+  syncDetailViewer() {
     const dialog = this.$('#mo-detail');
-    dialog.innerHTML = `<div class="mo-dialog-heading"><div><span class="mo-eyebrow">FILE DETAILS</span><h2 id="mo-detail-title">${escape(row.OriginalFilename)}</h2></div><button data-close class="mo-icon-button" aria-label="Close file details">${icon('close')}</button></div>${row.Available ? `<div class="mo-video-frame"><video data-rotation-record="${escape(row.RecordId)}" controls preload="metadata" src="${escape(this.adapter.mediaUrl(this.data.uiRunId, id))}" aria-label="Preview ${escape(row.OriginalFilename)}"></video></div>` : '<p class="mo-warning">File unavailable. It may have been moved outside this app.</p>'}${this.identity(row)}${this.itemActions(row, true)}${row.OriginRunId ? `<div class="mo-location"><label>Saved scan · ${escape(row.ScanFinished)} · seen in ${row.SeenInScans.length} scan(s)</label><code>${escape(row.ScanSource)}</code><button id="mo-open-origin-scan">Open this saved scan</button></div>` : ''}<div class="mo-detail-facts"><span>${escape(mediaType(row))}</span><span>${Number(row.FrameRate)||'?'} FPS</span><span>${durationLabel(row.Duration)}</span><span>${escape(dateLabel(row))}</span><span>${escape(row.Classification)}</span><span>${bytes(row.FileSize)}</span></div><div class="mo-location"><label>Current file location</label><code>${escape(row.CurrentPath)}</code><button id="mo-detail-reveal" ${!row.Available ? 'disabled' : ''}>${icon('external')} Show in folder</button><button id="mo-copy-path">Copy path</button></div><div class="mo-location"><label>${row.Moved ? 'Actual archive location' : 'Planned destination · not moved yet'}</label><code>${escape(row.Moved ? row.ActualDestination : row.ProposedDestination || (this.data.run.destination_root || row.ScanDestination ? 'Stays in source; not eligible for this move.' : 'No destination selected; file stays in its current folder.'))}</code></div><details><summary>Date & classification evidence</summary><dl><dt>Date source</dt><dd>${escape(row.DateSource || 'Unknown')} · ${escape(row.DateConfidence)} confidence</dd><dt>Date notes</dt><dd>${escape(row.DateNotes || 'No additional notes.')}</dd><dt>Classification</dt><dd>${escape(row.ClassificationEvidence || 'No additional evidence.')} · ${escape(row.ClassificationConfidence)} confidence</dd><dt>Duplicate evidence</dt><dd>Compared using full-file SHA-256, never filename alone. Primary is the best-evidenced available scan copy, not a claim about which copy was created first.</dd><dt>SHA-256</dt><dd class="mo-path">${escape(row.SHA256 || 'Unavailable')}</dd><dt>Integrity</dt><dd>${escape(row.IntegrityStatus)} · ${escape(row.IntegrityNotes)}</dd><dt>Plan</dt><dd>${escape(row.OperationStatus)}</dd></dl></details>`;
+    if (!dialog?.open || !this.detailGroup) return;
+    const id=dialog.dataset.recordId, rows=currentVideoGroup(this.data,this.detailGroup,id), index=rows.findIndex(row=>row.RecordId===id);
+    const row=rows[index], available=row && row.Available !== false;
+    dialog.querySelector('[data-video-previous]').disabled=index<=0;
+    dialog.querySelector('[data-video-next]').disabled=index<0 || index>=rows.length-1;
+    dialog.querySelector('[data-video-position]').textContent=index<0 ? 'This video group is no longer available.' : `${index+1} of ${rows.length} matching videos`;
+    dialog.querySelector('[data-detail-status]').textContent=available ? '' : 'This file is unavailable. Browse another video or reopen the current library.';
+    dialog.querySelector('#mo-detail-reveal').disabled=!available;
+    const video=dialog.querySelector('video');
+    if (!available && video?.hasAttribute('src')) releaseVideo(video);
+    else if (available && video && (!video.hasAttribute('src') || dialog.dataset.currentPath!==row.CurrentPath)) {
+      video.src=this.adapter.mediaUrl(this.detailGroup.runId,id); video.load();
+    }
+    if (row) dialog.dataset.currentPath=row.CurrentPath;
+  }
+  showDetail(id, navigating = false, focusControl) {
+    const row = this.data.records.find(r => r.RecordId === id);
+    if (!row) return;
+    const dialog = this.$('#mo-detail');
+    if (!navigating || !this.detailGroup) {
+      this.detailGroup=videoGroup(this.data,this.filters,this.grouping);
+      if (!this.detailGroup.ids.includes(id)) this.detailGroup.ids=[id];
+    }
+    const previous=dialog.querySelector('video');
+    const playback=previous && {volume:previous.volume,muted:previous.muted,rate:previous.playbackRate,playing:!previous.paused};
+    releaseVideo(previous);
+    const runId=this.detailGroup.runId;
+    dialog.dataset.recordId=id; dialog.dataset.currentPath=row.CurrentPath;
+    dialog.toolVersion=(dialog.toolVersion || 0)+1;
+    // Preserve the fullscreen surface while replacing the current video.
+    const surface=dialog.querySelector(':scope > .mo-playback-surface') || dialog;
+    surface.innerHTML = `<div class="mo-dialog-heading"><div><span class="mo-eyebrow">FILE DETAILS</span><h2 id="mo-detail-title">${escape(row.OriginalFilename)}</h2></div><button data-close class="mo-icon-button" aria-label="Close file details">${icon('close')}</button></div>${row.Available ? `<div class="mo-video-frame"><video data-rotation-record="${escape(row.RecordId)}" controls preload="metadata" src="${escape(this.adapter.mediaUrl(this.data.uiRunId, id))}" aria-label="Preview ${escape(row.OriginalFilename)}"></video></div>` : '<p class="mo-warning">File unavailable. It may have been moved outside this app.</p>'}${this.identity(row)}${this.itemActions(row, true)}${row.OriginRunId ? `<div class="mo-location"><label>Saved scan · ${escape(row.ScanFinished)} · seen in ${row.SeenInScans.length} scan(s)</label><code>${escape(row.ScanSource)}</code><button id="mo-open-origin-scan">Open this saved scan</button></div>` : ''}<div class="mo-detail-facts"><span>${escape(mediaType(row))}</span><span>${Number(row.FrameRate)||'?'} FPS</span><span>${durationLabel(row.Duration)}</span><span>${escape(dateLabel(row))}</span><span>${escape(row.Classification)}</span><span>${bytes(row.FileSize)}</span></div><div class="mo-location"><label>Current file location</label><code>${escape(row.CurrentPath)}</code><button id="mo-detail-reveal" ${!row.Available ? 'disabled' : ''}>${icon('external')} Show in folder</button><button id="mo-copy-path">Copy path</button></div><div class="mo-location"><label>${row.Moved ? 'Actual archive location' : 'Planned destination · not moved yet'}</label><code>${escape(row.Moved ? row.ActualDestination : row.ProposedDestination || (this.data.run.destination_root || row.ScanDestination ? 'Stays in source; not eligible for this move.' : 'No destination selected; file stays in its current folder.'))}</code></div><details><summary>Date & classification evidence</summary><dl><dt>Date source</dt><dd>${escape(row.DateSource || 'Unknown')} · ${escape(row.DateConfidence)} confidence</dd><dt>Date notes</dt><dd>${escape(row.DateNotes || 'No additional notes.')}</dd><dt>Classification</dt><dd>${escape(row.ClassificationEvidence || 'No additional evidence.')} · ${escape(row.ClassificationConfidence)} confidence</dd><dt>Duplicate evidence</dt><dd>Compared using full-file SHA-256, never filename alone. Primary is the best-evidenced available scan copy, not a claim about which copy was created first.</dd><dt>SHA-256</dt><dd class="mo-path">${escape(row.SHA256 || 'Unavailable')}</dd><dt>Integrity</dt><dd>${escape(row.IntegrityStatus)} · ${escape(row.IntegrityNotes)}</dd><dt>Plan</dt><dd>${escape(row.OperationStatus)}</dd></dl></details>`;
+    surface.insertAdjacentHTML('afterbegin','<nav class="mo-video-navigation" aria-label="Video group"><button data-video-previous>Previous video</button><span data-video-position aria-live="polite"></span><button data-video-next>Next video</button></nav><p data-detail-status role="status"></p>');
+    const navigate=(direction,control)=>{
+      const rows=currentVideoGroup(this.data,this.detailGroup,id), index=rows.findIndex(item=>item.RecordId===id);
+      if(index>=0 && rows[index+direction])this.showDetail(rows[index+direction].RecordId,true,control);
+    };
+    dialog.querySelector('[data-video-previous]').onclick=()=>navigate(-1,'[data-video-previous]');
+    dialog.querySelector('[data-video-next]').onclick=()=>navigate(1,'[data-video-next]');
+    dialog.onkeydown=event=>{const direction=browseDirection(event);if(direction){event.preventDefault();navigate(direction,'[data-close]');}};
     dialog.querySelector('[data-close]').onclick = () => dialog.close();
     dialog.querySelector('#mo-open-origin-scan')?.addEventListener('click', () => { dialog.close(); this.attempt(() => this.load(row.OriginRunId)); });
-    dialog.querySelector('#mo-detail-reveal').onclick = () => this.dialogAttempt(dialog, () => this.adapter.reveal(this.data.uiRunId, id));
+    dialog.querySelector('#mo-detail-reveal').onclick = () => this.dialogAttempt(dialog, () => this.adapter.reveal(runId, id));
     dialog.querySelector('#mo-copy-path').onclick = () => this.dialogAttempt(dialog, async () => { await navigator.clipboard.writeText(row.CurrentPath); dialog.querySelector('#mo-copy-path').textContent = 'Copied'; });
     this.bindItemActions(dialog);
+    const video=dialog.querySelector('video');
+    if(video && playback){video.volume=playback.volume;video.muted=playback.muted;video.playbackRate=playback.rate;}
     attachPlayback(this, dialog, row);
-    dialog.showModal(); this.applyRotations(dialog);
+    if(video && playback?.playing)void video.play().catch(()=>{});
+    if (!dialog.open) dialog.showModal();
+    this.syncDetailViewer(); this.applyRotations(dialog);
+    if(focusControl){const control=dialog.querySelector(focusControl);(control && !control.disabled ? control : dialog.querySelector('[data-close]')).focus();}
   }
   async dialogAttempt(dialog, action) {
     const version = dialog.toolVersion;

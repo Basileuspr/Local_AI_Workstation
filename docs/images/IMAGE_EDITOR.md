@@ -8,6 +8,14 @@ scroll through adjustments. In an inline chat edit, the export action is **Send
 edited image to chat**. Controls scroll within their own bounded group when the
 pane is short; Tab also reaches each control. Apply or cancel a crop before exporting.
 
+Open or drop several images to create an editor group. Previous/Next and the image
+picker switch within that group; each image retains its adjustment recipe, crop,
+reference colors, zoom and undo/redo history while the workspace stays mounted.
+Gallery and Generate viewer handoffs carry their current browsing group. Remote
+images are checked again when opened, including their privacy/access status.
+Accept or discard a Magic Edit candidate before switching sources. These drafts
+are held in memory; export finished images before closing or restarting the app.
+
 Opening images no longer has a 40 MiB / 24-megapixel gate. The browser decoder,
 canvas dimensions and available memory remain practical limits; large adjustments
 can take longer. Gallery's **Save image as…** exports unchanged bytes without

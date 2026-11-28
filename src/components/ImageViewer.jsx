@@ -50,7 +50,7 @@ export default function ImageViewer({ images, selectedId, onSelect, onClose, onO
   function step(direction) { onSelect(adjacentImageId(images, selectedId, direction)); }
   async function take(destination) {
     setSending(true); setActionError("");
-    try { await destinations.take(image, destination); onClose(); }
+    try { await destinations.take(image, destination, images); onClose(); }
     catch (error) { setActionError(error.message); }
     finally { setSending(false); }
   }

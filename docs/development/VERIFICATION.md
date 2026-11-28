@@ -1,8 +1,27 @@
 # Verification record and open findings
 
-This is the consolidated evidence record, updated November 13, 2026.
+This is the consolidated evidence record, updated November 28, 2026.
 Current guides describe inspected source; dated tests below are not a certification
 of every feature, provider, installation or device.
+
+## November 28 contextual media navigation
+
+Generate viewers browse the current batch (including results arriving while open)
+or generation history. Qwen and Wan history opens separate image/video groups;
+chat previews browse their conversation. Image Editor carries viewer groups and
+keeps independent in-memory recipes and undo/redo history. Media Manager videos
+and captures retain their filtered order beyond the current page. Switching and
+closing release the previous video stream, and fullscreen navigation retains its
+surface. Input/slider/video arrow keys retain their normal behavior.
+
+- Frontend: **1,723 passed, three skipped** across 216 files.
+- Media Manager: **124 Python tests and 25 JavaScript tests passed**. The static
+  module-serving regression caught a missing navigation module route, now fixed.
+- **Six isolated Chromium check groups passed** in
+  `scripts/qa-media-navigation.cjs`; its build/profile contain only synthetic
+  inputs and do not replace deployed assets or read live library content.
+- This checkpoint does not establish real GPU quality or persistent editor
+  projects across application restarts.
 
 ## November 13 live Gallery and Qwen history
 

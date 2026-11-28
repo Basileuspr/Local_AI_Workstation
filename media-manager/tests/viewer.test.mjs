@@ -1,5 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {videoGroup, currentVideoGroup, browseDirection} from '../frontend/navigation.js';
+
+test('library navigation stays within the filtered group, includes later pages, and preserves displayed order',()=>{
+  const rows=[1,2,3,4].map(n=>({RecordId:String(n),OriginalFilename:`video-${n}.mp4`,CurrentPath:`video-${n}.mp4`,Available:true,
+    CustomFolderId:n===4?'other':'chosen',ResolvedDate:`2026-01-0${n}`,Duration:n}));
+  const data={uiRunId:'scan',records:rows};
+  const group=videoGroup(data,{folder:'chosen',order:'duration-desc'},'none');
+  assert.deepEqual(group.ids,['3','2','1']);
+  rows[1].Available=false;rows[0].Trashed=true;
+  assert.deepEqual(currentVideoGroup(data,group,'2').map(row=>row.RecordId),['3','2']);
+  assert.deepEqual(currentVideoGroup({...data,uiRunId:'other'},group,'2'),[]);
+});
+
+test('viewer arrow shortcuts leave typing, sliders, playback and modified keys alone',()=>{
+  const event={key:'ArrowRight',target:{closest:()=>null}};
+  assert.equal(browseDirection(event),1);
+  assert.equal(browseDirection({...event,key:'ArrowLeft'}),-1);
+  for(const property of ['altKey','ctrlKey','metaKey','shiftKey','defaultPrevented'])assert.equal(browseDirection({...event,[property]:true}),0);
+  assert.equal(browseDirection({...event,target:{closest:()=>({})}}),0);
+});
 
 globalThis.HTMLElement = class {};
 globalThis.customElements = {get:()=>true};

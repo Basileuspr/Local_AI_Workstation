@@ -12,6 +12,8 @@ import { openEditorImage } from "../imageEditorSession";
 import { downloadBlob } from "../downloadBlob";
 import "./ImageEditor.css";
 import { useImageDestinations } from "../ImageDestinations";
+import {editorFileGroup, editorImageGroup} from '../imageEditorDocuments';
+import {imageBrowseDirection} from './ImageBrowseControls';
 
 export default function ImageEditor({ inlineInput, onSave, onCancel }) {
   const destinations = useImageDestinations();
@@ -37,12 +39,19 @@ export default function ImageEditor({ inlineInput, onSave, onCancel }) {
   const [compare, setCompare] = useState(false), [zoom, setZoom] = useState("fit");
   const [loading, setLoading] = useState(false), [exporting, setExporting] = useState(false), [rendering, setRendering] = useState(false);
   const [magicBusy, setMagicBusy] = useState(false);
+  const [magicCandidate, setMagicCandidate] = useState(false);
+  const [documents, setDocuments] = useState([]), [documentId, setDocumentId] = useState(null);
+  const drafts = useRef(new Map()), handledInput = useRef(null);
+  const documentIndex = documents.findIndex(item => item.id === documentId);
   const [error, setError] = useState(""), [notice, setNotice] = useState("");
   const lock = useRef(false), mounted = useRef(true), editorRoot=useRef(null);
   useEffect(() => {
-    if (!pendingInput || lock.current) return;
-    void open(pendingInput.file).finally(() => { if (!inlineInput) destinations.consumed(pendingInput.id); });
-  }, [pendingInput, inlineInput ? false : loading, inlineInput ? false : exporting]);
+    if (!pendingInput || handledInput.current === pendingInput.id || lock.current || magicCandidate) return;
+    handledInput.current = pendingInput.id;
+    const group = pendingInput.image ? editorImageGroup(pendingInput.images || [], pendingInput.image) : editorFileGroup([pendingInput.file]);
+    const selected = pendingInput.image ? group.find(item => item.id === `image:${pendingInput.image.id || pendingInput.image.url}`) : group[0];
+    void openDocument(selected, group, pendingInput.file).finally(() => { if (!inlineInput) destinations.consumed(pendingInput.id); });
+  }, [pendingInput, loading, exporting, magicBusy, magicCandidate]);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; sessionRef.current?.close(); }; }, []);
   useEffect(() => () => { if (original) URL.revokeObjectURL(original); }, [original]);
   useEffect(() => () => { if (nativeOriginal) URL.revokeObjectURL(nativeOriginal); }, [nativeOriginal]);
@@ -68,19 +77,47 @@ export default function ImageEditor({ inlineInput, onSave, onCancel }) {
     return () => { cancelled = true; };
   }, [session, zoom === "fit"]);
 
-  async function open(file) {
-    if (!file || lock.current) return;
+  async function openDocument(entry, group = documents, suppliedFile) {
+    if (!entry || lock.current) return false;
     lock.current = true; setLoading(true); setError(""); setNotice("");
     try {
+      // Keep compressed sources and recipes; only the selected document owns a worker.
+      // Read remote sources again so unavailable/locked files cannot bypass access checks.
+      const file = suppliedFile || (entry.image ? await destinations.readImage(entry.image) : entry.file);
       const next = await openEditorImage(file);
-      if (!mounted.current) { next.close(); return; }
+      if (!mounted.current) { next.close(); return false; }
+      if (documentId) drafts.current.set(documentId, {edit, history, future, crop, zoom, compare, activeColorId,
+        reference: reference && {file:reference.file, name:reference.name}, editComment, colorMode, colorStrength, colorTolerance, brushSize, protectLines});
+      const saved = drafts.current.get(entry.id);
       sessionRef.current?.close(); sessionRef.current = next; setSession(next);
+      setDocuments(group); setDocumentId(entry.id);
       setOriginal(URL.createObjectURL(next.blob)); setPreview(URL.createObjectURL(next.blob));
       setNativeOriginal(""); setPreviewSize({width:next.width,height:next.height});
-      setEdit(newEditState(inlineInput?.settings)); setCrop(null); setActiveColorId("sample-1"); setColorArmed(false); setMagicRequest(null); setHistory([]); setFuture([]); setCompare(false); setZoom("fit");
-      setNotice("Image ready. Edits apply to a copy; your original stays unchanged.");
+      setEdit(saved?.edit || newEditState(inlineInput?.settings)); setCrop(saved?.crop || null); setActiveColorId(saved?.activeColorId || 'sample-1');
+      setColorArmed(false); setMagicRequest(null); setMagicCandidate(false); setHistory(saved?.history || []); setFuture(saved?.future || []);
+      setCompare(saved?.compare || false); setZoom(saved?.zoom || 'fit'); setEditComment(saved?.editComment || '');
+      setReference(saved?.reference ? {...saved.reference, url:URL.createObjectURL(saved.reference.file)} : null);
+      setColorMode(saved?.colorMode || 'fill'); setColorStrength(saved?.colorStrength ?? 100); setColorTolerance(saved?.colorTolerance ?? 18);
+      setBrushSize(saved?.brushSize ?? 3); setProtectLines(saved?.protectLines ?? true);
+      setNotice(saved ? 'Draft restored. Each image keeps its own edits and undo history.' : 'Image ready. Edits apply to a copy; your original stays unchanged.');
+      return true;
     } catch (failure) { if (mounted.current) setError(failure.message); }
     finally { lock.current = false; if (mounted.current) setLoading(false); }
+    return false;
+  }
+  async function openFiles(files) {
+    if (!files?.length || magicCandidate) return;
+    const added = editorFileGroup(files);
+    await openDocument(added[0], inlineInput ? added.slice(0, 1) : [...documents, ...added]);
+  }
+  async function open(file) {
+    const added = editorFileGroup([file]);
+    // Accepted Magic Edit results are another image in the same browsing group.
+    return openDocument(added[0], inlineInput ? added : [...documents, ...added]);
+  }
+  function browse(direction) {
+    if (busy || magicCandidate || documents.length < 2) return;
+    void openDocument(documents[documentIndex < 0 ? (direction > 0 ? 0 : documents.length - 1) : (documentIndex + direction + documents.length) % documents.length]);
   }
   function change(value) {
     setHistory(items => [...items.slice(-39), edit]); setFuture([]);
@@ -164,18 +201,28 @@ export default function ImageEditor({ inlineInput, onSave, onCancel }) {
   const busy = loading || exporting || referenceBusy || magicBusy;
   const removal = useImageRemoval([...(session ? [{id:'source'}] : []), ...(reference ? [{id:'reference'}] : [])], removed => {
     if (removed.some(item => item.id === 'source')) {
+      const remaining = documents.filter(item => item.id !== documentId);
+      drafts.current.delete(documentId); setDocuments(remaining); setDocumentId(null);
       sessionRef.current?.close(); sessionRef.current=null; setSession(null);
       setOriginal(''); setPreview(''); setNativeOriginal(''); setPreviewSize(null);
       setCrop(null); setHistory([]); setFuture([]); setMagicRequest(null); setCompare(false);
     }
     if (removed.some(item => item.id === 'reference')) {setReference(null); setColorArmed(false);}
     setNotice('Removed from the editor. Original files are unchanged.');
-  }, {label:'editor images', disabled:busy});
-  return <section ref={editorRoot} className={`image-editor ${inlineInput ? "chat-inline-editor" : ""}`} aria-label={inlineInput ? "Edit image in chat" : "Image Editor"} onKeyDown={event=>{if(event.key==='Escape'&&crop&&!busy){event.preventDefault();event.stopPropagation();setCrop(null);return;}if(busy||event.target.closest('input,textarea,select,[contenteditable=true]')||!(event.ctrlKey||event.metaKey))return;const key=event.key.toLowerCase();if(key==='z'||key==='y'){event.preventDefault();if(key==='y'||event.shiftKey)redo();else undo();}}}>
+  }, {label:'editor images', disabled:busy || magicCandidate});
+  return <section ref={editorRoot} className={`image-editor ${inlineInput ? "chat-inline-editor" : ""}`} aria-label={inlineInput ? "Edit image in chat" : "Image Editor"} onKeyDown={event=>{if(event.key==='Escape'&&crop&&!busy){event.preventDefault();event.stopPropagation();setCrop(null);return;}const direction=imageBrowseDirection(event);if(!inlineInput && direction && !busy && !magicCandidate && documents.length>1){event.preventDefault();browse(direction);return;}if(busy||event.target.closest('input,textarea,select,[contenteditable=true]')||!(event.ctrlKey||event.metaKey))return;const key=event.key.toLowerCase();if(key==='z'||key==='y'){event.preventDefault();if(key==='y'||event.shiftKey)redo();else undo();}}}>
     <header className="ie-header"><div><span className="ie-eyebrow">Color &amp; tone</span><h1>Image Editor</h1></div>
       <button type="button" disabled={busy || !!crop || !destinations} onClick={makeGif}>GIF Maker</button>
-      {inlineInput ? <button disabled={busy} onClick={onCancel}>Cancel edit</button> : <label className="ie-import">{loading ? "Opening…" : session ? "Open another image" : "Open image"}<FreshFileInput aria-label="Open image for editing" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; open(file); }} /></label>}
+      {inlineInput ? <button disabled={busy} onClick={onCancel}>Cancel edit</button> : <label className="ie-import">{loading ? "Opening…" : session ? "Open more images" : "Open images"}<FreshFileInput aria-label="Open image for editing" accept="image/png,image/jpeg,image/webp" multiple disabled={busy || magicCandidate} onChange={event => { const files = [...event.target.files]; event.target.value = ""; void openFiles(files); }} /></label>}
     </header>
+    {!inlineInput && documents.length > 0 && <nav className="ie-document-navigation" aria-label="Editor image group">
+      <button type="button" disabled={busy || magicCandidate || documents.length < 2} onClick={() => browse(-1)} aria-label="Previous image">← Previous image</button>
+      <label>Image<select aria-label="Current editor image" value={documentId || ''} disabled={busy || magicCandidate} onChange={event => void openDocument(documents.find(item => item.id === event.target.value))}>
+        {!documentId && <option value="">Choose image</option>}{documents.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select></label><span aria-live="polite">{documentIndex + 1} of {documents.length}</span>
+      <button type="button" disabled={busy || magicCandidate || documents.length < 2} onClick={() => browse(1)} aria-label="Next image">Next image →</button>
+    </nav>}
+    {magicCandidate && <p className="ie-notice">Accept or discard the Magic Edit candidate before changing images.</p>}
     {error && <p className="ie-error" role="alert">{error}</p>}{notice && <p className="ie-notice" role="status">{notice}</p>}
     {removal.toolbar}
     {session && removal.controls({id:'source'}, 'editor source image')}
@@ -200,13 +247,13 @@ export default function ImageEditor({ inlineInput, onSave, onCancel }) {
         <fieldset disabled={busy || rendering} className="ie-crop-fields"><legend className="ie-sr-only">Crop pixel bounds</legend>{[['x','Left'],['y','Top'],['width','Width'],['height','Height']].map(([key,label])=><label key={key}>{label}<input type="number" aria-label={`Crop ${label.toLowerCase()}`} min={key==='width'||key==='height'?1:0} max={key==='x'||key==='width'?editedSize.width:editedSize.height} step="1" value={selectedCrop?.[key] ?? ''} onChange={event=>{if(event.target.value!=='')cropField(key,Number(event.target.value));}} /></label>)}</fieldset>
         <div className="ie-crop-actions"><output>{selectedCrop ? `${selectedCrop.width} × ${selectedCrop.height} pixels` : 'Select at least one pixel in each direction.'}</output><button disabled={busy || rendering || !cropChangesImage || !cropFitsStages} onClick={applyCrop}>Apply crop</button><button disabled={busy} onClick={()=>setCrop(null)}>Cancel crop</button></div>
       </div>}
-      <div className={`ie-stage ${zoom === "fit" ? "fit" : "zoomed"}`} onDragOver={event => { event.preventDefault(); }} onDrop={event => { event.preventDefault(); if (!busy) open(event.dataTransfer.files?.[0]); }}>
+      <div className={`ie-stage ${zoom === "fit" ? "fit" : "zoomed"}`} onDragOver={event => { event.preventDefault(); }} onDrop={event => { event.preventDefault(); if (!busy) void openFiles([...event.dataTransfer.files]); }}>
         {session ? <img ref={previewImage} onClick={recolor} className={colorArmed && !compare ? "ie-color-target" : ""} src={compare ? (zoom !== "fit" && nativeOriginal || original) : preview} alt={`${compare ? "Original" : "Edited"} preview of ${session.name}`} style={zoom !== "fit" ? { width: `${Math.round((compare ? session.width : previewSize?.width || session.width) * Number(zoom) / 100)}px`, imageRendering: zoom === "200" ? "pixelated" : "auto" } : undefined} />
           : <div className="ie-empty"><span aria-hidden="true">◈</span><h2>Bring an image into focus</h2></div>}
         {crop && <ImageCropOverlay imageRef={previewImage} box={crop} onChange={setCrop} disabled={busy || rendering} />}
       </div>
       {session && <p className="ie-file">{session.name} · Edited {editedSize.width} × {editedSize.height} · Original {session.width} × {session.height}</p>}
-      <ImageMagic key={original || 'empty'} session={session} imageSize={editedSize} preview={preview} reference={reference} requestedEdit={magicRequest} disabled={loading||exporting||referenceBusy||!!crop} getSource={()=>session.request("export",editRecipe(edit))} onAccept={open} onBusy={value=>{lock.current=value;setMagicBusy(value);}}/>
+      <ImageMagic key={original || 'empty'} session={session} imageSize={editedSize} preview={preview} reference={reference} requestedEdit={magicRequest} disabled={loading||exporting||referenceBusy||!!crop} getSource={()=>session.request("export",editRecipe(edit))} onAccept={async file => {if (!await open(file)) throw new Error('Could not open the edited candidate. Your current image is retained.');}} onCandidate={setMagicCandidate} onBusy={value=>{lock.current=value;setMagicBusy(value);}}/>
       </div>
       <aside className="ie-controls" aria-label="Image adjustments"><h2>Adjustments</h2><span>{edit.stages.length} locked stages</span>
         <div className="ie-lock-controls"><button disabled={!session || busy || !!crop || !hasCurrentPass(edit) || edit.stages.length>=16} onClick={()=>{change(lockEditStage(edit));setNotice("Change locked. The markers stay at these positions; further slider movement edits the locked result.");}}>Lock current change</button>

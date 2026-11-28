@@ -6,7 +6,7 @@ import * as api from '../imageWorkflowApi';
 import { openEditorImage } from '../imageEditorSession';
 import { combineMagicResult, combineMagicUpscale, combineMagicOutpaint, magicOutpaintLayout, magicEditStage, magicProvider, preferredMagicModel, preferredMagicVisionModel, MAGIC_MODES, MAGIC_DEFAULTS, magicSize, magicStage, maskBlob, paintMask, prepareMagicInput, REFERENCE_ROLES, uploadMagicAsset } from '../imageMagic';
 
-export default function ImageMagic({session,imageSize,preview,getSource,onAccept,onBusy,reference,disabled,requestedEdit}) {
+export default function ImageMagic({session,imageSize,preview,getSource,onAccept,onBusy,onCandidate,reference,disabled,requestedEdit}) {
   const [catalog,setCatalog]=useState(null),[model,setModel]=useState(''),[vision,setVision]=useState('');
   const [prompt,setPrompt]=useState(''),[guidance,setGuidance]=useState(''),[strength,setStrength]=useState(MAGIC_DEFAULTS.strength);
   const [mode,setMode]=useState('refine'),[amount,setAmount]=useState(MAGIC_DEFAULTS.amount);
@@ -16,6 +16,7 @@ export default function ImageMagic({session,imageSize,preview,getSource,onAccept
   const [refs,setRefs]=useState([]),[scope,setScope]=useState('all'),[strokes,setStrokes]=useState([]),[radius,setRadius]=useState(5);
   const [busy,setBusy]=useState(false),[status,setStatus]=useState(''),[error,setError]=useState(''),[candidate,setCandidate]=useState(null);
   const [compare,setCompare]=useState(false),[progress,setProgress]=useState(null);
+  useEffect(() => {onCandidate?.(!!candidate);}, [candidate, onCandidate]);
   const removal=useImageRemoval(refs, removed=>{
     const ids=new Set(removed.map(item=>item.id));
     removed.forEach(item=>URL.revokeObjectURL(item.url));
