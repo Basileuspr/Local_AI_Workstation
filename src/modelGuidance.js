@@ -29,6 +29,14 @@ export function workflowGuidance(stage) {
   return byId[providerIds[stage.provider_slot]]||guidanceFor(stage.model_id,'image');
 }
 
+export function applyWorkflowGuidance(workflow,stageId,values) {
+  const {steps,guidance_scale,seed,negative_prompt,...stageValues}=values;
+  return {...workflow,stages:workflow.stages.map(stage=>stage.id===stageId?{...stage,...stageValues}:stage),
+    prompt_settings:{...workflow.prompt_settings,...(steps!==undefined?{steps}:{}),
+      ...(guidance_scale!==undefined?{guidance:guidance_scale}:{}),...(seed!==undefined?{seed}:{}),
+      ...(negative_prompt!==undefined?{negative_prompt}:{})}};
+}
+
 const numeric=value=>typeof value==='number'?value:typeof value==='string'&&/^\d+(?:\.\d+)?(?: per expert|×)?$/.test(value)?parseFloat(value):null;
 const thinkingValue={Off:false,On:true,Low:'low',Medium:'medium',High:'high'};
 

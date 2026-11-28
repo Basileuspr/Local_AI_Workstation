@@ -36,6 +36,15 @@ if(!process.versions.electron){
     assert.equal(stages[1].reference_scale,.8);assert.equal(stages[1].reference_asset_ids.length,2);
     assert.equal(stages[2].outpaint_left,96);assert.equal(stages[2].outpaint_bottom,32);
     assert.equal(stages[3].provider_slot,'local-realesrgan');assert.equal(stages[3].upscale_factor,3);
+    await js("document.querySelectorAll('.workflow-stage .model-guidance')[1].open=true");
+    await js("(()=>{const e=document.querySelectorAll('.workflow-stage .model-guidance select')[1];e.value='1';e.dispatchEvent(new Event('change',{bubbles:true}));})()");await sleep(60);
+    await js("document.querySelectorAll('.workflow-stage .model-guidance')[1].querySelector('button').click()");await sleep(60);
+    await button('Validate inputs');await until('window.workflowQA.saves.length===2 && !document.querySelector(".workflow-editor").disabled');
+    const applied=await js('window.workflowQA.saves[1]');
+    assert.equal(applied.prompt_settings.steps,30);assert.equal(applied.prompt_settings.guidance,5.5);
+    assert.equal(applied.stages[1].strength,.3);assert.equal(applied.stages[1].reference_scale,.6);
+    assert.equal(applied.stages[1].reference_asset_ids.length,2);
+    for(const stage of applied.stages)for(const key of ['steps','guidance_scale','seed','negative_prompt'])assert(!(key in stage),'shared prompt controls must not enter a stage');
     await until('document.querySelectorAll(".workflow-stage").length===4 && !document.querySelector(".workflow-editor").disabled');
     await js('document.querySelector(".workflow-stage").scrollIntoView()');win.setSize(1352,1000);await sleep(1000);
     fs.writeFileSync(path.join(work,'desktop.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());

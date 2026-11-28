@@ -1,7 +1,7 @@
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {expect,it} from 'vitest';
-import {guidanceFor,guidancePatch,modelGuides,workflowGuidance} from '../../src/modelGuidance';
+import {guidanceFor,guidancePatch,modelGuides,workflowGuidance,applyWorkflowGuidance} from '../../src/modelGuidance';
 import ModelGuidance,{ModelGuideLibrary} from '../../src/components/ModelGuidance';
 import {reducer} from '../../src/useStore';
 import {modelProfileKey} from '../../src/modelProfiles';
@@ -70,6 +70,12 @@ it('maps workflow influence independently and leaves all asset identities intact
   const entry=workflowGuidance({provider_slot:'local-sdxl-ip-adapter'});
   const result=guidancePatch(entry,entry.presets[1],{kind:'workflow'});
   expect(result.changes).toEqual({steps:30,guidance_scale:5.5,strength:.3,reference_scale:.6});
+  const workflow={prompt_settings:{prompt:'Keep',steps:10,guidance:3,seed:9},stages:[{id:'first',reference_asset_ids:['owned']},{id:'second'}]};
+  const applied=applyWorkflowGuidance(workflow,'first',result.changes);
+  expect(applied.prompt_settings).toEqual({prompt:'Keep',steps:30,guidance:5.5,seed:9});
+  expect(applied.stages[0]).toEqual({id:'first',reference_asset_ids:['owned'],strength:.3,reference_scale:.6});
+  expect(applied.stages[1]).toBe(workflow.stages[1]);
+  expect(workflow.prompt_settings.steps).toBe(10);
   const upscale=workflowGuidance({provider_slot:'local-realesrgan'});
   expect(guidancePatch(upscale,upscale.presets[1],{kind:'workflow'}).changes).toEqual({upscale_factor:4});
 });

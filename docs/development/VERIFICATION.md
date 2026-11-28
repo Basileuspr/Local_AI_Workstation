@@ -19,6 +19,9 @@ negative prompt. Settings also provides a read-only guide library.
   and Qwen/Wan controls, immutable prompts and absence of generation requests.
 - Scene Chromium checks passed application of reference-preserving settings
   before generation, alongside the existing six scene check groups.
+- Advanced-workflow Chromium checks also passed the saved payload: shared
+  steps/guidance update `prompt_settings`, while influence/strength remain on the
+  chosen stage. The guide states this shared scope before Apply.
 - Companion HTTPS Chromium checks passed per-model guide preview/application,
   Qwen's explicit blank negative prompt, retained profiles, generated WebM
   decoding/download, updates, drafts and pairing privacy.

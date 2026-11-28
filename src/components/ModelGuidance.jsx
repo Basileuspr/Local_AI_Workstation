@@ -10,7 +10,7 @@ function GuideEvidence({entry,preset}) {
   </>;
 }
 
-export default function ModelGuidance({model,kind='chat',entry:specified,current,resolutionLimits,onApply,disabled=false}) {
+export default function ModelGuidance({model,kind='chat',entry:specified,current,resolutionLimits,onApply,disabled=false,applicationNote}) {
   const entry=specified||guidanceFor(model,kind),id=useId();
   const [choice,setChoice]=useState(null),[applied,setApplied]=useState(null);
   if(!entry)return null;
@@ -19,6 +19,7 @@ export default function ModelGuidance({model,kind='chat',entry:specified,current
   const fields=Object.entries(changes);
   return <details className="model-guidance"><summary>Model settings guide · {entry.name}</summary>
     <p>{entry.purpose}</p><p className="model-guide-scope">Starting recipes, not a measured optimum. Previewing keeps your settings; Apply changes only the listed controls.</p>
+    {applicationNote&&<p>{applicationNote}</p>}
     <label htmlFor={id}>Preset<select id={id} aria-label={`${entry.name} preset`} value={index} onChange={event=>{setChoice({id:entry.id,index:Number(event.target.value)});setApplied(null);}}>{entry.presets.map((item,i)=><option key={item.label} value={i}>{item.label}</option>)}</select></label>
     <GuideEvidence entry={entry} preset={preset}/>
     {!!fields.length&&<><p><strong>Apply will set:</strong></p><dl className="model-guide-changes">{fields.map(([key,value])=><div key={key}><dt>{settingLabel(key)}</dt><dd>{settingValue(value)}</dd></div>)}</dl></>}
