@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { shuffledCards, readMatchBest } from '../memoryMatch';
 import FaceHelp from './FaceHelp';
 import MiniPiano from './MiniPiano';
 import './Learning.css';
 import './BreakRoom.css';
+const AtariArcade=lazy(()=>import('./AtariArcade'));
 
 export default function BreakRoom({ active = true }) {
+  const [arcadeOpen,setArcadeOpen]=useState(false),[arcadeVisited,setArcadeVisited]=useState(false);
   const [cards, setCards] = useState(shuffledCards), [flipped, setFlipped] = useState([]), [matched, setMatched] = useState([]);
   const [moves, setMoves] = useState(0), [best, setBest] = useState(readMatchBest), [error, setError] = useState('');
   const [paused, setPaused] = useState(false);
@@ -33,6 +35,7 @@ export default function BreakRoom({ active = true }) {
   }
   function restart() { pairLock.current = false; setCards(shuffledCards()); setFlipped([]); setMatched([]); setMoves(0); setPaused(false); setError(''); }
   return <section className="learning-workspace break-room" aria-label="Break Room">
+    <details className="break-room-arcade" onToggle={event=>{const open=event.currentTarget.open;setArcadeOpen(open);if(open)setArcadeVisited(true);}}><summary>Atari 2600 arcade</summary>{arcadeVisited&&<Suspense fallback={<p>Loading arcade…</p>}><AtariArcade active={active&&arcadeOpen}/></Suspense>}</details>
     <MiniPiano active={active} />
     <FaceHelp active={active} />
     <header className="learning-heading"><div><span className="learning-eyebrow">TAKE A SHORT BREAK</span><h1>Memory Match</h1><p>Turn over two cards and find all eight pairs. Use the fewest moves you can.</p></div></header>

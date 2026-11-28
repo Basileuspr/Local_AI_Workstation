@@ -238,6 +238,32 @@ catalogs/data owners. Review the owning tool before deleting a file or record.
 [Mobile companion](../../mobile-companion/docs/SETUP.md) each have separate connection
 and persistence boundaries.
 
+## Break Room: Atari 2600 arcade
+
+Expand **Atari 2600 arcade**, choose a local `.a26`, `.bin` or `.rom` cartridge,
+then press **Play**. No games are bundled or downloaded. Cartridge format is
+detected automatically; close the cartridge to choose a format explicitly if
+detection fails. Common formats are supported, not every cartridge or peripheral.
+
+Click the screen for keyboard control: player one uses arrows/Space; player two
+uses W A S D/F. F1 selects, F2 resets and Escape pauses. Two gamepads can use the
+D-pad/left stick and face buttons, with Back/Start for Select/Reset. On-screen
+buttons control player one. Optional paddles use the first two players' left/right
+controls. Physical controller compatibility still depends on the operating system.
+
+Three save slots are kept per cartridge content hash. Saving or loading pauses
+the game. Reopen the same cartridge after restarting the app to load a slot;
+clearing app browser storage removes these saves. ROM files are never changed or
+stored in the slots. **Power cycle** restarts the console without deleting slots.
+
+Changing workspaces, hiding or collapsing the arcade, moving focus outside it or
+leaving the window pauses play. Resuming is always explicit. Sound starts disabled;
+enable it under console settings and press Play. It uses the app's Audio mixer
+channel and selected output. Emulation runs in a worker only while playing;
+paused games retain state without continuously ticking. See the dated
+[verification](../development/VERIFICATION.md#november-28-atari-2600-arcade) for the
+limited AI-generation performance measurement and untested hardware cases.
+
 ## Review and publication
 
 Use [development](../development/DEVELOPMENT.md) for source synchronization,

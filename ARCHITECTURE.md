@@ -39,6 +39,13 @@ controls do not impose a new file-size limit.
 
 ## Boundaries to preserve
 
+Break Room lazy-loads the local Atari arcade. `src/arcade/controller.js` owns
+worker requests, manual playback and cancellation; `worker.js` owns CPU emulation
+and offscreen rendering. `machine.js` adapts the pinned MIT core under
+`src/vendor/atari2600`, while `state.js` validates snapshots before restoration
+and owns per-cartridge IndexedDB slots. `audio.js` uses the shared app mixer.
+No game download, backend route or recurring paused-worker timer is involved.
+
 - Normal desktop API access is loopback-bound and uses a session credential.
   [PC bridge](docs/setup/PC_BRIDGE.md) is a separate, explicitly enabled service.
   [Mobile companion](mobile-companion/docs/SETUP.md) has its own HTTPS/browser

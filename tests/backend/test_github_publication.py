@@ -92,6 +92,17 @@ def test_source_snapshot_keeps_bundled_asset_licenses(repositories):
     assert (capture / 'src/fonts/LICENSE').read_text() == 'Copyright and redistribution notice.\n'
 
 
+def test_source_snapshot_keeps_typescript_core(repositories):
+    source, _, _, storage, _ = repositories
+    name = 'src/vendor/atari2600/src/atari2600.ts'
+    target = source / name
+    target.parent.mkdir(parents=True)
+    target.write_text('export const source = 1;\n')
+    result = publisher.prepare(source, storage)
+    assert name in {item['path'] for item in result['preview']['changes']}
+    assert (Path(result['folder']) / 'capture' / name).read_text() == target.read_text()
+
+
 def test_verified_bundled_binary_is_preserved_and_tampering_is_blocked(repositories, monkeypatch):
     source, _, remote, storage, _ = repositories
     name = 'src/assets/piano-model/basic-pitch.bin'

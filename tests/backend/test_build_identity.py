@@ -114,6 +114,11 @@ def test_capture_tracks_relocated_documentation(name):
     assert capture.included(name)
 
 
+@pytest.mark.parametrize("name", ["src/vendor/atari2600/src/atari2600.ts", "src/vendor/atari2600/LICENSE"])
+def test_capture_tracks_emulator_source_and_license(name):
+    assert capture.included(name)
+
+
 @pytest.mark.parametrize("name", [
     "docs/archive/SESSION_HANDOFF.md", "docs/archive/ARCHITECTURE_CURRENT.md",
     "docs/archive/ROADMAP_ORIGINAL_7_SEGMENTS.md", "docs/application-review/AUDIT.md",

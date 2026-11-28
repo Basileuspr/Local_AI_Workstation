@@ -1,4 +1,6 @@
 .break-room { display: flex; flex-direction: column; align-items: center; }
+.break-room-arcade { width:min(100%,900px); padding:20px; border:1px solid var(--border-active); border-radius:12px; background:var(--bg-card); margin-bottom:28px; }
+.break-room-arcade>summary { cursor:pointer; font-weight:600; color:var(--accent); }.break-room-arcade[open]>summary { margin-bottom:20px; }
 .break-room .learning-heading { width: min(100%, 650px); }
 .match-status { margin: 4px 0 20px; line-height: 1.6; color: var(--text-dim); }
 .match-board { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; width: min(100%, 440px); }

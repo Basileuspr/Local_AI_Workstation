@@ -4,6 +4,38 @@ This is the consolidated evidence record, updated November 28, 2026.
 Current guides describe inspected source; dated tests below are not a certification
 of every feature, provider, installation or device.
 
+## November 28 Atari 2600 arcade
+
+Break Room now loads a local cartridge into an isolated emulator worker with
+two-player input, three per-cartridge save slots, explicit resume and shared-mixer
+audio. The pinned MIT source has 33 verified provenance hashes; no game ROMs,
+network loader, upstream UI or new runtime package dependencies were bundled.
+The emulator license is included in the built interface and source publisher.
+
+- Full frontend: **1,838 passed, three skipped** across 224 files, including
+  **77 retained upstream emulator cases** and nine integration/lifecycle cases.
+  Save restoration checks CPU, RAM, timing and partial-frame pixels, and rejects
+  malformed, wrong-cartridge or incompatible records before mutation.
+- **65 backend build-identity, source-publication and documentation cases passed**.
+  TypeScript and license files are now included in source capture/publication.
+- Seven isolated Chromium groups passed: actual emulation/rendering, keyboard
+  and simulated gamepads, IndexedDB restart/restore, manual resume after blur,
+  hidden-document/workspace/collapse events, real audio-worklet shutdown, narrow
+  layout and no external requests. The cartridge is an original synthetic test.
+- Full renderer build passed into a separate folder with its worker and MIT
+  license present. Existing dependency/chunk warnings remain. The emulator
+  worker is **53,321 bytes** minified; the lazy interface is about **15.7 KB**.
+- A warm local DreamShaper XL benchmark at 512×512, 24 steps and fixed seed used
+  three paused and three playing samples in balanced order after warmup.
+  Median generation time was **5.3223 s paused / 5.4275 s playing (+1.98%)**;
+  every output had identical pixels. Median/p95 emulator worker tick times were
+  **0.8/1.1 ms**, with no continuous paused ticks. GPU leases were released.
+  This small run used a synthetic cartridge, muted audio and CPU canvas rendering;
+  it does not establish impact on other games, AI models or workloads.
+- Physical controllers, audible hardware output and commercial-cartridge
+  compatibility were not tested. The live desktop and deployed build were not
+  replaced or restarted.
+
 ## November 28 automatic subject and background masks
 
 Magic Edit can create a reviewed local U²-Net mask, correct it with add/remove

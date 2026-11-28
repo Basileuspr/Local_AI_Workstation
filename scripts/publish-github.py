@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parents[1]
 ROOT_FILES = {'.gitignore', 'LICENSE', 'package.json', 'package-lock.json', 'vite.config.mjs', 'vitest.config.mjs', 'pytest.ini'}
-EXTENSIONS = {'.py', '.js', '.jsx', '.mjs', '.cjs', '.css', '.html', '.md', '.json', '.txt', '.ps1', '.svg', '.ini', '.toml'}
+EXTENSIONS = {'.py', '.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.css', '.html', '.md', '.json', '.txt', '.ps1', '.svg', '.ini', '.toml'}
 PRIVATE_PARTS = {'data', 'models', 'logs', 'exports', 'backups', 'reports', 'artifacts', 'node_modules', 'venv', '.venv', '.git', '.codex', '.claude', 'runs', 'test-work', '__pycache__', 'dist', 'captures'}
 GENERATED_DOCS = {'docs/application-review/index.html', 'docs/application-review/HISTORY.md', 'docs/application-review/AUDIT.md', 'build-info.json'}
 # Public, licensed dependency asset required by the offline piano converter.

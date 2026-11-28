@@ -20,7 +20,7 @@ from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs" / "application-review"
-EXTENSIONS = {".py", ".js", ".jsx", ".cjs", ".mjs", ".css", ".html", ".json", ".ps1", ".txt", ".md", ".ini", ".toml", ".svg"}
+EXTENSIONS = {".py", ".js", ".jsx", ".ts", ".tsx", ".cjs", ".mjs", ".css", ".html", ".json", ".ps1", ".txt", ".md", ".ini", ".toml", ".svg"}
 ROOT_FILES = {"package.json", "package-lock.json", "vite.config.mjs", "vitest.config.mjs", "pytest.ini", "README.md", "ARCHITECTURE.md", "docs/application-review/README.md", "docs/application-review/review.json", "docs/application-review/reader-template.html", "docs/development/document-moves.json"}
 ROOT_FILES.update({"docs/application-review/benchmarks/session-metadata.json", ".gitignore"})
 ROOT_FILES.update({"mobile-companion/web/public/manifest.webmanifest", "mobile-companion/web/public/icon-192.png", "mobile-companion/web/public/icon-512.png"})
@@ -71,7 +71,7 @@ def included(name):
         return False
     if any(part in {"data", "models", "venv", ".venv", "node_modules", "dist", "__pycache__", ".pytest_cache", "captures", ".git"} for part in path.parts):
         return False
-    if path.suffix.lower() not in EXTENSIONS and name not in ROOT_FILES:
+    if path.suffix.lower() not in EXTENSIONS and name not in ROOT_FILES and path.name not in {"LICENSE", "NOTICE"}:
         return False
     # Guides now live under docs/. Keep generated review records and private
     # local handoffs out of this additional source-document inventory.

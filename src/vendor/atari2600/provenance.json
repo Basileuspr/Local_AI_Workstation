@@ -1,0 +1,141 @@
+{
+  "license": "MIT",
+  "revision": "9374aef2bc4bbed097b1cc884645f1a879f8d1ac",
+  "files": [
+    {
+      "file": "LICENSE",
+      "sha256": "d8239c563518f3c2422cca21b5553fac581038eb5762b8e6857827dc41ea25fa"
+    },
+    {
+      "file": "src/atari2600.ts",
+      "sha256": "1cbb63a765e23fed86f3d2905dd231b650df447b78d94c215f54cf0ce063ad6d"
+    },
+    {
+      "file": "src/emulator.ts",
+      "sha256": "6682d1040ecfce922390e718dd3912cd77fa6662e08febee64578d5ea42b8341"
+    },
+    {
+      "file": "src/cpu/cpu6507.ts",
+      "sha256": "e8cb7e6011f2d58e58cd4cf42f7a2081c862abcc6d6d0c6c6e81136e37324780"
+    },
+    {
+      "file": "src/tia/tia.ts",
+      "sha256": "7646762ffcc4f97db4642b075dae884c0fe407024f06a21a079aece9074ddf87"
+    },
+    {
+      "file": "src/tia/audio.ts",
+      "sha256": "73bb402af500df10f24674e6974c028d4bea3a1457f283df49c1e6b569ab9832"
+    },
+    {
+      "file": "src/tia/objects.ts",
+      "sha256": "db6ca930526a106fdfde433a8bb4c3829ab04204a09e65407e875b73a401c090"
+    },
+    {
+      "file": "src/riot/riot6532.ts",
+      "sha256": "47735cb0d8155ed26ca40271a09b4be9e835f9ce8129a3bee84abf1fbb5f2392"
+    },
+    {
+      "file": "src/cart/cartridge.ts",
+      "sha256": "5ab2c6b24d7691f4ccb981ccd5120cd600dc81a1410cdc53ed828e8f01a7b4fd"
+    },
+    {
+      "file": "src/cart/detect.ts",
+      "sha256": "563e0459d04067d99d54bcd78b77e4c1d9e06d05807ddc2aaa0fbe4734ac18fa"
+    },
+    {
+      "file": "src/cart/schemes/atari.ts",
+      "sha256": "1983deaac056a3e3f8ae9d66e575782976ba7bfb987d77a97d9635f8bd6322cb"
+    },
+    {
+      "file": "src/cart/schemes/plain.ts",
+      "sha256": "f5de295389815a3acadcc7b01d7cf84cab173c23fbda4917a6779edf7f68d147"
+    },
+    {
+      "file": "src/cart/schemes/segmented.ts",
+      "sha256": "7164a6b65ade5623a0fcf32c5fd55c6238b8aa925394b9ff0658b513d635fd86"
+    },
+    {
+      "file": "src/cart/schemes/snooping.ts",
+      "sha256": "4698ef9bc614559d7da8840a52e6bd6ca0c72c459f762ccb2a5e58a4eecde022"
+    },
+    {
+      "file": "src/state/snapshot.ts",
+      "sha256": "90ee054dd2ae0a65e83cfca281d837491dc2764fa950a41e7eb70b8e18d890e5"
+    },
+    {
+      "file": "src/io/player-input.ts",
+      "sha256": "45497a348c1d7148d4cada378980ab5cb2a93d8af9aeb8940006a31efeeb98a0"
+    },
+    {
+      "file": "src/io/controllers/ports.ts",
+      "sha256": "4d3a16492fe5bb5d60a2d1f4733e90d5a0d825f9c9a0866f49c14b6047189a92"
+    },
+    {
+      "file": "src/io/controllers/types.ts",
+      "sha256": "ee4af336b681a14a9ac4d40747b0279ec9ae46b977efd88b573a35fa1db746f3"
+    },
+    {
+      "file": "src/render/frame-window.ts",
+      "sha256": "ad6da82e9f9074dd2216359fd46b84cb848f1c96c8708bbb6cc7b9daf696f37d"
+    },
+    {
+      "file": "src/render/palette.ts",
+      "sha256": "28b2b72806e99a30b0e6718ddeb3d061053190192e3dd450d58ec8edc42c5dcf"
+    },
+    {
+      "file": "src/render/screen.ts",
+      "sha256": "052a26f52284b713eb8bf171efe91a63dcfc7d6696af3481ca08814984bae051"
+    },
+    {
+      "file": "src/audio/tia-worklet.ts",
+      "sha256": "fd1848dd4af5248bab834bef4674f1f1347b75e68ab9763927324708b3786902",
+      "modified_sha256": "efdd0cd6650e9bdceb44d42bc6997a0a0f22291b5c8c36bbc6a5883ab474d8bf",
+      "modification": "Stop the audio processor permanently when its arcade is paused or closed."
+    },
+    {
+      "file": "tests/cpu.test.ts",
+      "sha256": "93817dbf9d937f05508db6322a86964bbb7cfa3c53ffeeb5ec6c237e6182bb3e"
+    },
+    {
+      "file": "tests/tia.test.ts",
+      "sha256": "9a37ef8d1e4e5739772b84e9563dbd22d634804da684ece7d82c14dbfd9e5d75"
+    },
+    {
+      "file": "tests/riot.test.ts",
+      "sha256": "98e58e260f81ffd1c1dc0d31ce24caadffa919979a59a090d96a8bdd1a437055"
+    },
+    {
+      "file": "tests/cartridge.test.ts",
+      "sha256": "f69b01d3665d83d79defc8184393e7b5d22b874119a664aeee377c8f173b1f77"
+    },
+    {
+      "file": "tests/audio.test.ts",
+      "sha256": "ca7855c3b54022b5ec796c124ef95dd3444a2743de76ec13928eb2f9e27e59dc"
+    },
+    {
+      "file": "tests/controllers.test.ts",
+      "sha256": "71062a78f8a51da502af299a223ac8eb490a4b715b45c94d1d86ae744053124e"
+    },
+    {
+      "file": "tests/render.test.ts",
+      "sha256": "e18606874ee33a29576039cfbc5ef10331c177a1b6fc4c5906e93b4b6b1230b0"
+    },
+    {
+      "file": "tests/helpers/flat-bus.ts",
+      "sha256": "49be388a40679dc48b889a43606395f1eb2c4e86e88711fce705b69a7e0bb5d1"
+    },
+    {
+      "file": "tests/helpers/asm.ts",
+      "sha256": "330c3f71fdf724368be837857370ca3b8e5489b41e08de99b7dea301ddb952ff"
+    },
+    {
+      "file": "tests/helpers/machine.ts",
+      "sha256": "7aee94c21dd584023e41201e755831d2de12b8427f1f43e1f42e50f66d2b3494"
+    },
+    {
+      "file": "src/io/controllers/detect.ts",
+      "sha256": "1be5667741b3aa3d2221210d1d9bd76a0a46c1732314826e587e6e65c4ef6ffa"
+    }
+  ],
+  "repository": "https://github.com/mohrt/atari2600"
+}

@@ -53,6 +53,7 @@ Keep environments, models and runtime data local to each computer.
 | `node scripts/qa-workflow-advanced.cjs` | Verify Canny, multiple-reference, outpaint and trained-upscale controls with synthetic APIs in isolated Chromium |
 | `node scripts/qa-magic-edit.cjs` | Exercise actual Magic Edit controls, workflow API, native compositing and accept/export with isolated synthetic providers; `--real --photos <first.png> <second.png> --output <external-folder>` explicitly enables real-model acceptance |
 | `node scripts/qa-automatic-masks.cjs` | Exercise subject/background mask selection, brush correction, inversion, feathering, cancellation, source replacement and unchanged pixels through a hidden Chromium renderer with synthetic inputs |
+| `node scripts/qa-atari-arcade.cjs` | Verify the real emulator worker, synthetic cartridge, controls, save slots, automatic pause, shared audio mixer and narrow layout in isolated Chromium; add `--benchmark` only when GPU work is idle to measure an installed local SDXL model with arcade paused/playing |
 | `node scripts/qa-reverse-engineer.cjs` | Verify the full renderer's Reverse Engineer navigation, filtering, saved launchers, error handling and narrow layout with simulated desktop actions |
 | `node mobile-companion/scripts/qa-phone-workspace.cjs` | Verify Phone navigation, passive detection states, folder controls, Companion preservation and narrow layout with synthetic APIs in a disposable profile |
 | `npm run build:android` | Check, build and sign the APK with this PC's private signing identity |
