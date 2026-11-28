@@ -78,6 +78,15 @@ at a time on the same input, and keep only changes that help your task.
 
 ## Attachments and context
 
+The emoji button stays beside the chat composer. For other text fields, drag the
+floating launcher or focus it and use arrow keys to move it. Collapse it to a
+small emoji button when it covers a control. Inside the picker, **Move** also
+supports dragging and arrow keys; hold Shift for smaller movements. **Collapse
+picker** returns to the field without changing its selection. Reopen it to insert
+an emoji at that selection. **Expand launcher** restores the larger launcher.
+Placement and collapsed state are remembered locally and kept within the window
+when it resizes. Text, search terms and selections are not stored with placement.
+
 Attach supported documents or images using the composer. An attachment saved
 during navigation belongs to the chat selected when its upload began. A vision
 model is needed to interpret image pixels; attaching an image to a text-only model

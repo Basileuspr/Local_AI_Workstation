@@ -6,6 +6,7 @@ import WorkflowExportControls from "./WorkflowExportControls";
 import {useState} from 'react';
 import {useImageRemoval} from './ImageRemovalControls';
 import { REFERENCE_FIELDS } from '../generationReference';
+import {WorkflowReceipts} from './GenerationReceipt';
 
 export default function WorkflowRunPanel({ record, busy, onStop, onKeep, onUseText, onKeepStitched }) {
   const [removed,setRemoved] = useState([]);
@@ -19,6 +20,7 @@ export default function WorkflowRunPanel({ record, busy, onStop, onKeep, onUseTe
     <p role="status">{record.phase}{record.stage_number > 0 ? ` · stage ${record.stage_number} of ${record.stage_count}` : ""}</p>
     {record.total_steps > 0 && <><progress aria-label="Current stage progress" value={record.step} max={record.total_steps} /><p>{record.step} / {record.total_steps} steps</p></>}
     <p className="workflow-muted">Run seed: {record.seed}. Later stages use successive seeds.</p>
+    <WorkflowReceipts record={record}/>
     {record.error && <p className="workflow-error" role="alert">{record.error}</p>}
     {active && <button type="button" disabled={record.status === "cancelling"} onClick={onStop}>{record.status === "cancelling" ? "Stopping safely…" : "Stop workflow"}</button>}
     {!active && (record.outputs.length > 0 || record.stage_results.length > 0) && <>

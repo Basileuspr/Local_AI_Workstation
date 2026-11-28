@@ -5,6 +5,7 @@ import uuid
 from services import image_library, session_store
 from services.generation_reference import store_reference
 from services.bridge_store import TERMINAL
+from services.generation_receipts import generation_receipt
 from .mobile_jobs import progress_details
 
 
@@ -64,6 +65,7 @@ async def run_media(jobs, job):
         progress.update(detail=(record.get('progress') or {}).get('phase') or record.get('phase') or 'Waiting for desktop queue',
             percent=100 if status=='completed' else min(100,100*progress.get('step',0)/total) if total else None)
         jobs.store.update('incoming',identifier,status=status,media_kind=record.get('kind','image'),progress=progress,
+            submitted_settings=generation_receipt(record.get('request') or body),
             error='Desktop generation failed. Check the desktop model and logs.' if status=='failed' else None)
         if status in TERMINAL:
             jobs.changed();return

@@ -20,6 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from services import session_store
 from services.bridge_store import BridgeStore, TERMINAL
 from services.image_generation_limits import MAX_IMAGE_GUIDANCE, MAX_IMAGE_STEPS, validate_dimensions
+from services.generation_receipts import generation_receipt
 
 logger = logging.getLogger(__name__)
 
@@ -107,13 +108,15 @@ class MobileJobs:
             saved = (self.store.job("incoming", job["id"]).get("result") or {}) if any(
                 member["status"] == "completed" for member in members) else {}
             for index, member in enumerate(members):
+                variants = spec.get('image_variants') or [{}]
+                receipt = generation_receipt({**spec, **variants[min(index, len(variants)-1)], 'model_id':spec.get('model')})
                 status = member["status"] if job["status"] != "interrupted" or member["status"] in TERMINAL else "interrupted"
                 tasks.append(dict(request_id=member["id"], session_id=spec["session_id"],
                     prompt=spec["prompt"], label=f"Phone · {index + 1}/{len(members)}" if len(members) > 1 else "Phone",
                     batch_id=job["id"] if len(members) > 1 else None, batch_index=index, batch_count=len(members),
                     status="failed" if status == "interrupted" else status,
                     result=saved.get("images", {}).get(member["id"], saved.get("image")),
-                    error=member.get("error"), progress=member.get("desktop_progress")))
+                    error=member.get("error"), progress=member.get("desktop_progress"), submitted_settings=receipt))
         return {"tasks": tasks, "backend_id": self.snapshot_id, "snapshot_sequence": time.monotonic_ns() // 1000}
 
     def client(self):
@@ -142,11 +145,16 @@ class MobileJobs:
         value = {key: job.get(key) for key in ("id", "status", "created", "updated", "error", "progress")}
         value.update({key: spec.get(key) for key in ("kind", "session_id", "model", "prompt")})
         value["started"] = job.get("started", False)
+        if spec.get('kind') in ('image', 'media'):
+            value['submitted_settings'] = generation_receipt(job.get('submitted_settings') or {**spec, 'model_id':spec.get('model')})
         if spec.get("kind") == "image":
             value["batch_count"] = len(spec.get("image_variants") or [None])
             value["members"] = [{**{key: member.get(key) for key in ("id", "status", "progress", "error")},
                 **({"status": job["status"]} if job["status"] in TERMINAL and member["status"] not in TERMINAL else {})}
                 for member in job.get("members", [])]
+            variants = spec.get('image_variants') or [{}]
+            for index, member in enumerate(value['members']):
+                member['submitted_settings'] = generation_receipt({**spec, **variants[min(index, len(variants)-1)], 'model_id':spec.get('model')})
         if (job.get("result") or {}).get("response_usage"):
             value["response_usage"] = job["result"]["response_usage"]
         if spec.get('kind') == 'media' and job['status'] == 'completed' and job.get('desktop_job_id'):

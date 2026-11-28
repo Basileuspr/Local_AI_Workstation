@@ -1,5 +1,6 @@
 import ScrollToolbar from './ScrollToolbar';
 import ModelGuidance from './ModelGuidance';
+import SettingHint from './SettingHint';
 import {workflowGuidance,applyWorkflowGuidance} from '../modelGuidance';
 import {confirmAction} from '../confirmAction';
 import ImageThumbnail from "./ImageThumbnail";
@@ -21,7 +22,7 @@ import { useDispatch, useStore } from "../useStore";
 import { MAX_IMAGE_STEPS, MAX_IMAGE_GUIDANCE } from "../imageGenerationLimits";
 
 function Field({ label, children }) {
-  return <label className="workflow-field"><span>{label}</span>{children}</label>;
+  return <label className="workflow-field"><span>{label}</span>{children}<SettingHint setting={label}/></label>;
 }
 
 export default function ImageWorkflows({ active }) {

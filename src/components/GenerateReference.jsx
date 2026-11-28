@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { readReferenceImage, REFERENCE_PRESETS, refinementSteps } from '../generationReference';
 import ImageViewer from './ImageViewer';
 import ReferenceAnalysis from './ReferenceAnalysis';
+import SettingHint from './SettingHint';
 
 export default function GenerateReference({ reference, onChange, strength, onStrength, fit, onFit, steps, onBusyChange, active = true, onSettings, prompt = '', onPrompt }) {
   const input = useRef(null), serial = useRef(0);
@@ -49,6 +50,7 @@ export default function GenerateReference({ reference, onChange, strength, onStr
       </div>}
       <label>Change amount · {Math.round(strength * 100)}%
         <input aria-label="Change amount" type="range" min="0.05" max="1" step="0.05" value={strength} onChange={event => onStrength(Number(event.target.value))} />
+        <SettingHint setting="Change strength"/>
       </label>
 
       <label>Fit reference to output<select value={fit} onChange={event => onFit(event.target.value)}>

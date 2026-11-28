@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import useFreshResource from './useFreshResource';
 import {mediaUrl} from './api';
+import SettingHint from '../../../src/components/SettingHint';
 import ModelGuidance from '../../../src/components/ModelGuidance';
 
 export const defaultMediaSettings={modelId:'',prompt:'',negativePrompt:'',width:512,height:512,steps:20,guidance:5,seed:'',frames:17,fps:16,referenceIds:[]};
@@ -44,7 +45,7 @@ export default function MediaGenerationForm({settings,onChange,catalog,disabled,
         <div className="media-reference-grid">{images.map(item=><label key={item.id}><input type="checkbox" checked={settings.referenceIds.includes(item.id)} disabled={!settings.referenceIds.includes(item.id)&&settings.referenceIds.length>=maxRefs} onChange={e=>onChange({referenceIds:e.target.checked?[...settings.referenceIds,item.id]:settings.referenceIds.filter(id=>id!==item.id)})}/><img loading="lazy" src={mediaUrl(item.url)+'?thumbnail=true'} alt=""/><span>{item.name}</span></label>)}</div>
         {!!settings.referenceIds.length&&<button type="button" onClick={()=>onChange({referenceIds:[]})}>Clear references</button>}
       </details>
-      <div className="image-settings-grid">{[['width','Width',256,1536,model?.kind==='video'?16:32],['height','Height',256,1536,model?.kind==='video'?16:32],['steps','Steps',1,100,1],['guidance','Guidance',1,20,.1],['seed','Seed',0,2147483647,1],...(model?.kind==='video'?[['frames','Frames',9,81,model.family==='wan2.2-5b'?8:4],['fps','Frames per second',8,30,1]]:[])].map(([key,label,min,max,step])=><label key={key}>{label}<input aria-label={`Media ${label.toLowerCase()}`} type="number" min={min} max={max} step={step} disabled={key==='steps'&&!!model?.fixed_steps} value={settings[key]} onChange={e=>onChange({[key]:e.target.value})}/></label>)}</div>
+      <div className="image-settings-grid">{[['width','Width',256,1536,model?.kind==='video'?16:32],['height','Height',256,1536,model?.kind==='video'?16:32],['steps','Steps',1,100,1],['guidance','Guidance',1,20,.1],['seed','Seed',0,2147483647,1],...(model?.kind==='video'?[['frames','Frames',9,81,model.family==='wan2.2-5b'?8:4],['fps','Frames per second',8,30,1]]:[])].map(([key,label,min,max,step])=><label key={key}>{label}<input aria-label={`Media ${label.toLowerCase()}`} type="number" min={min} max={max} step={step} disabled={key==='steps'&&!!model?.fixed_steps} value={settings[key]} onChange={e=>onChange({[key]:e.target.value})}/><SettingHint setting={label} model={model}/></label>)}</div>
       <p className="muted">A blank seed chooses a new seed. Larger videos can take substantially longer. Leaving the page does not stop an accepted job.</p>
       {error&&<p className="error" role="alert">{error}</p>}
       <button className="primary" disabled={!model?.ready||!catalog.ready||!settings.prompt.trim()||missing}>Generate {model?.kind==='video'?'video':'reference image'}</button>

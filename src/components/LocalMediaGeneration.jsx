@@ -7,7 +7,9 @@ import MediaGenerationProgress from './MediaGenerationProgress';
 import ProtectedImage from '../ImagePrivacy';
 import ImageViewer from './ImageViewer';
 import VideoViewer from './VideoViewer';
+import SettingHint from './SettingHint';
 import ModelGuidance from './ModelGuidance';
+import GenerationReceipt from './GenerationReceipt';
 import './LocalMediaGeneration.css';
 
 export async function mediaRequest(path, body) {
@@ -98,6 +100,7 @@ export default function LocalMediaGeneration({active = true}) {
       {pendingJob(job) ? <MediaGenerationProgress job={job} unavailable={Boolean(pollError)} age={Math.max(0, clock - receivedAt) / 1000}/>
         : <p role="status">{job.status} · {job.phase}{Number.isFinite(job.progress?.elapsed_seconds) ? ` · ${Math.round(job.progress.elapsed_seconds)}s elapsed` : ''}</p>}
       <p>Seed {job.request.seed}</p><p>{job.request.prompt}</p>{job.error && <p role="alert">{job.error}</p>}
+      <GenerationReceipt value={job} kind={job.kind}/>
       {pendingJob(job) && <button type="button" disabled={job.status === 'cancelling' || stopping.includes(job.id)} onClick={() => stop(job.id)}>{job.status === 'cancelling' || stopping.includes(job.id) ? 'Stopping…' : 'Stop'}</button>}
       {job.url && <>{job.kind === 'video' ? <><video controls preload="metadata" src={apiUrl(job.url)}/><button type="button" onClick={() => {section.current?.querySelectorAll('video').forEach(player => player.pause()); setSelectedVideo(job.id);}}>Browse generated videos</button></>
         : <button type="button" className="local-media-image-open" aria-label={`View ${job.name}`} onClick={() => setSelectedImage(job.id)}><ProtectedImage alt="Generated image" loading="lazy" src={apiUrl(job.url)}/></button>}
@@ -128,13 +131,13 @@ export default function LocalMediaGeneration({active = true}) {
       <ul>{references.map((item, index) => <li key={`${item.reference}-${index}`}>{item.name || `Reference ${index+1}`} <button type="button" disabled={busy} onClick={() => setReferences(previous => previous.filter((_, i) => i !== index))}>Remove</button></li>)}</ul>
       {model?.kind === 'image' && <p>Describe what to change and what to preserve. Reference images are used in the listed order; exact identity is not guaranteed.</p>}
       <div className="local-media-options">
-        <label>Width<input type="number" min={128} max={video ? 832 : 1536} step={video ? 16 : 32} value={width} onChange={e => setWidth(e.target.value)}/></label>
-        <label>Height<input type="number" min={128} max={video ? 832 : 1536} step={video ? 16 : 32} value={height} onChange={e => setHeight(e.target.value)}/></label>
-        <label>{model?.family === 'wan2.2-14b' ? 'Steps per expert' : 'Steps'}<input type="number" min={1} max={100} value={steps} disabled={Boolean(model?.fixed_steps)} onChange={e => setSteps(e.target.value)}/></label>
-        <label>Guidance<input type="number" min={1} max={20} step={0.5} value={guidance} onChange={e => setGuidance(e.target.value)}/></label>
-        <label>Seed (blank = random)<input type="number" min={0} max={2147483647} value={seed} onChange={e => setSeed(e.target.value)}/></label>
-        {video && <><label>Frames<select value={frames} onChange={e => setFrames(e.target.value)}>{[9,17,33,49,65,81].map(value => <option key={value}>{value}</option>)}</select></label>
-          <label>Frames per second<input type="number" min={8} max={30} value={fps} onChange={e => setFps(e.target.value)}/></label></>}
+        <label>Width<input type="number" min={128} max={video ? 832 : 1536} step={video ? 16 : 32} value={width} onChange={e => setWidth(e.target.value)}/><SettingHint setting="Resolution" model={model}/></label>
+        <label>Height<input type="number" min={128} max={video ? 832 : 1536} step={video ? 16 : 32} value={height} onChange={e => setHeight(e.target.value)}/><SettingHint setting="Resolution" model={model}/></label>
+        <label>{model?.family === 'wan2.2-14b' ? 'Steps per expert' : 'Steps'}<input type="number" min={1} max={100} value={steps} disabled={Boolean(model?.fixed_steps)} onChange={e => setSteps(e.target.value)}/><SettingHint setting="steps" model={model}/></label>
+        <label>Guidance<input type="number" min={1} max={20} step={0.5} value={guidance} onChange={e => setGuidance(e.target.value)}/><SettingHint setting="guidance" model={model}/></label>
+        <label>Seed (blank = random)<input type="number" min={0} max={2147483647} value={seed} onChange={e => setSeed(e.target.value)}/><SettingHint setting="seed" model={model}/></label>
+        {video && <><label>Frames<select value={frames} onChange={e => setFrames(e.target.value)}>{[9,17,33,49,65,81].map(value => <option key={value}>{value}</option>)}</select><SettingHint setting="frames" model={model}/></label>
+          <label>Frames per second<input type="number" min={8} max={30} value={fps} onChange={e => setFps(e.target.value)}/><SettingHint setting="fps" model={model}/></label></>}
       </div>
       <button disabled={busy || !model?.ready || !catalog?.runtime_ready || model?.reference_mode === 'required' && !references.length} type="submit">{busy ? 'Preparing…' : video ? 'Generate video' : 'Generate image'}</button>
     </form>

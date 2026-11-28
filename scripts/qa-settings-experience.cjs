@@ -1,0 +1,81 @@
+// Isolated Chromium: saved receipts, tooltips, caret-safe emoji movement/collapse.
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
+if(!process.versions.electron){
+  const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;
+  const child=require('node:child_process').spawn(require('electron'),[__filename],{env,windowsHide:true,stdio:'inherit'});
+  child.on('error',error=>{console.error(error);process.exitCode=1;});child.on('exit',code=>{process.exitCode=code;});
+}else{
+  const {app,BrowserWindow,protocol}=require('electron'),{appAsset,APP_HEADERS}=require('../electron/security');
+  const root=path.resolve(__dirname,'..'),work=fs.mkdtempSync(path.join(os.tmpdir(),'law-settings-experience-'));
+  app.setPath('userData',path.join(work,'profile'));app.disableHardwareAcceleration();
+  protocol.registerSchemesAsPrivileged([{scheme:'app',privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
+  let win;const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  const timer=setTimeout(()=>{console.error('Settings experience QA timed out',work);app.exit(1);},90000);
+  app.whenReady().then(async()=>{
+    const {build}=await import('vite'),react=(await import('@vitejs/plugin-react')).default;
+    await build({configFile:false,root,base:'./',plugins:[react()],logLevel:'error',build:{outDir:path.join(work,'dist'),rollupOptions:{input:path.join(root,'tests/fixtures/settingsExperience.html')}}});
+    protocol.handle('app',request=>{const file=appAsset(path.join(work,'dist'),request.url);return new Response(fs.readFileSync(file),{headers:{...APP_HEADERS,'Content-Type':({'.html':'text/html','.js':'text/javascript','.css':'text/css'}[path.extname(file)]||'application/octet-stream')}});});
+    win=new BrowserWindow({show:false,width:1080,height:900,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false,offscreen:true}});
+    win.webContents.session.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_details,callback)=>callback({cancel:true}));
+    const js=code=>win.webContents.executeJavaScript(code,true);
+    const until=async code=>{for(let i=0;i<160;i++){if(await js(code))return;await sleep(50);}console.log(await js("JSON.stringify({errors:receiptQA.errors,active:document.activeElement.outerHTML.slice(0,300),hints:[...document.querySelectorAll('.setting-hint-button')].map(e=>[e.getAttribute('aria-label'),e.getBoundingClientRect().width]),tooltip:document.querySelector('[role=tooltip]')?.outerHTML})"));throw Error('Timed out: '+code);};
+    const click=selector=>js(`document.querySelector(${JSON.stringify(selector)}).click()`);
+    const button=text=>js(`[...document.querySelectorAll('button')].find(e=>e.textContent.trim()===${JSON.stringify(text)}).click()`);
+    const field=(selector,value)=>js(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    const box=selector=>js(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};})()`);
+    // Offscreen Chromium has no OS focus message; deliver focusin after setting
+    // the actual DOM focus so React and the document listener receive it.
+    const focus=selector=>js(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.focus();if(!document.hasFocus())e.dispatchEvent(new FocusEvent('focusin',{bubbles:true}));})()`);
+    const focusText=async()=>{await focus('[aria-label="Fixture text"]');await js("document.querySelector('[aria-label=\"Fixture text\"]').setSelectionRange(6,11)");};
+    await win.loadURL('app://local/tests/fixtures/settingsExperience.html');win.webContents.focus();await until('!!window.receiptQA?.saved');
+    await field('[aria-label="Steps"]','80');
+    assert.equal(await js('receiptQA.settings.steps'),'80');
+    assert((await js("document.querySelector('#receipt').textContent")).includes('25 steps'));
+    await js("document.querySelector('.image-batch').open=true");await button('Queue batch (4)');
+    await until('receiptQA.batch.length===4');assert.deepEqual(await js('receiptQA.batch.map(item=>item.seed)'),[0,1,2,3]);
+    await field('[aria-label="Steps"]','90');assert(await js("[...document.querySelectorAll('#batch summary')].every(e=>e.textContent.includes('80 steps'))"));
+    assert((await js("document.querySelector('#video').textContent")).includes('1.06 s (frames ÷ FPS)'));
+    await focus('[aria-label="About Steps"]');await until("!!document.querySelector('[role=tooltip]')");
+    win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Escape'});
+    await until("!document.querySelector('[role=tooltip]')");
+    await focusText();await until('!!document.querySelector(".emoji-dock")');
+    const start=await box('.emoji-dock .emoji-launch');
+    win.webContents.sendInputEvent({type:'mouseDown',x:Math.round(start.x+20),y:Math.round(start.y+20),button:'left',clickCount:1});
+    win.webContents.sendInputEvent({type:'mouseMove',x:Math.round(start.x-180),y:Math.round(start.y-130),button:'left'});
+    win.webContents.sendInputEvent({type:'mouseUp',x:Math.round(start.x-180),y:Math.round(start.y-130),button:'left',clickCount:1});await sleep(100);
+    const moved=await box('.emoji-dock');assert(moved.x<start.x-100,'launcher pointer drag moves');assert(!(await js("document.querySelector('.emoji-dialog').open")),'drag does not open picker');
+    await click('[aria-label="Collapse emoji launcher"]');await until("document.querySelector('.emoji-dock').classList.contains('is-collapsed')");
+    await click('[aria-label="Open emoji picker"]');await until("document.querySelector('.emoji-grid button')&&document.querySelector('.emoji-dialog').open");
+    const panel=await box('.emoji-dialog');
+    await js("document.querySelector('[aria-label=\"Move emoji picker\"]').focus()");
+    win.webContents.sendInputEvent({type:'keyDown',keyCode:'Left'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Left'});await sleep(80);
+    assert((await box('.emoji-dialog')).x<panel.x,'keyboard movement works');
+    await button('Collapse picker');await until("!document.querySelector('.emoji-dialog').open");
+    assert.deepEqual(await js("[document.activeElement.getAttribute('aria-label'),document.activeElement.selectionStart,document.activeElement.selectionEnd]"),['Fixture text',6,11]);
+    await click('[aria-label="Open emoji picker"]');await until("document.querySelector('.emoji-dialog').open");
+    const emoji=await js("document.querySelector('.emoji-grid button').textContent");await click('.emoji-grid button');
+    await until('receiptQA.value!=="Hello world"');assert.equal(await js('receiptQA.value'),'Hello '+emoji);
+    const persisted=await js("JSON.parse(localStorage.getItem('law-emoji-launch-position-v1'))");assert(persisted.x<start.x-100);
+    await js('window.onbeforeunload=null');await new Promise(resolve=>{win.webContents.once('did-finish-load',resolve);win.reload();});await until('!!window.receiptQA?.saved');await focusText();
+    await until("document.querySelector('.emoji-dock')?.classList.contains('is-collapsed')");assert(Math.abs((await box('.emoji-dock')).x-persisted.x)<2);
+    win.setSize(390,900);await sleep(150);const narrow=await box('.emoji-dock');assert(narrow.x>=0&&narrow.x+narrow.width<=390);
+    await button('Open fixture dialog');await until("document.querySelector('.fixture-dialog').open");
+    await focus('[aria-label="Dialog text"]');await click('[aria-label="Open emoji picker"]');await until("document.querySelector('.emoji-dialog').open");
+    await button('Close emoji picker');await until("!document.querySelector('.emoji-dialog').open");
+    assert(await js("document.querySelector('.fixture-dialog').open"),'closing emoji retains parent dialog');
+    await focus('.fixture-dialog [aria-label="About Guidance"]');await until("!!document.querySelector('[role=tooltip]')");
+    const hint=await box('[role=tooltip]');assert(hint.x>=0&&hint.x+hint.width<=390&&hint.y>=0&&hint.y+hint.height<=900);
+    win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Escape'});await until("!document.querySelector('[role=tooltip]')");
+    assert(await js("document.querySelector('.fixture-dialog').open"),'hint Escape does not close parent');
+    await button('Close fixture dialog');await focusText();await click('[aria-label="Open emoji picker"]');await until("document.querySelector('.emoji-dialog').open");
+    await js("document.querySelector('.emoji-grid').scrollTop=0");win.setSize(391,900);await sleep(150);win.setSize(390,900);await sleep(150);
+    assert(await js("document.querySelector('.emoji-dialog').open"),'rapid reopen remains open after prior close event');
+    assert(await js("document.querySelector('.emoji-grid').scrollWidth<=document.querySelector('.emoji-grid').clientWidth"),'emoji grid fits narrow dialog');
+    assert(await js("document.querySelector('.emoji-dialog').getBoundingClientRect().right<=document.documentElement.clientWidth"),'dialog stays clear of scrollbar');
+    fs.writeFileSync(path.join(work,'emoji-phone.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+    await button('Close emoji picker');await js("document.querySelector('#video details').open=true");await sleep(80);await js("document.querySelector('#video').scrollIntoView()");await sleep(150);
+    fs.writeFileSync(path.join(work,'receipts-phone.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+    assert.deepEqual(await js('receiptQA.errors'),[]);assert(await js('document.documentElement.scrollWidth<=innerWidth'));
+    console.log(JSON.stringify({ok:true,checks:11,artifacts:work}));
+  }).catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>{clearTimeout(timer);win?.destroy();app.exit(process.exitCode||0);});
+}

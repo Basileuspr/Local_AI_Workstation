@@ -55,7 +55,11 @@ def test_chain_snapshot_review_and_lineage(runtime):
     async def scenario():
         record = await manager.start(workflow.id, workflow.revision)
         snapshot = store.get_job(workflow.id, record["id"])
+        assert len(record['submitted_settings']) == 2
+        assert record['submitted_settings'][0]['operation'] == 'upscale'
+        assert record['submitted_settings'][0]['upscale_factor'] == 2
         completed = await finish(manager, workflow, record)
+        assert completed['submitted_settings'] == record['submitted_settings']
         assert completed["status"] == "completed", completed["error"]
         assert [(o["width"], o["height"]) for o in completed["outputs"]] == [(64, 48), (128, 96)]
         assert [r["effective_seed"] for r in completed["stage_results"]] == [42, 43]

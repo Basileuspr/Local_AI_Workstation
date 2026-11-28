@@ -9,6 +9,7 @@ from pathlib import Path
 
 from services.gpu_coordination import gpu_coordinator
 from services.image_generation_limits import MAX_IMAGE_STEPS
+from services.generation_receipts import workflow_receipts
 from services.request_queue import queue, QueueCancelled, prepare_runtime
 from . import store, providers
 from .adapters import get_providers
@@ -214,6 +215,7 @@ class Runner:
             record = RunRecord(id=job_id, workflow_id=workflow_id, request_id=job_id, status="queued",
                                created_at=store._now(), updated_at=store._now(), seed=secrets.randbits(32) if seed == -1 else seed,
                                stage_count=len(snapshot["snapshot"]["stages"]))
+            record.submitted_settings = workflow_receipts(snapshot['snapshot'], record.seed)
             store._write(_job_dir(workflow_id, job_id) / "run.json", record.model_dump())
             job = queue.enqueue("workflow", snapshot["snapshot"]["name"], job_id, owner=f"workflow:{job_id}", project_id=workflow_id)
             active = ActiveRun(job)

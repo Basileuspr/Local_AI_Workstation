@@ -4,6 +4,7 @@ import { usePromptQueue, QueueTimeSummary } from "./PromptQueue";
 import { activeImageRequests } from "../imageProgress";
 import ImageGenerationProgress from "./ImageGenerationProgress";
 import ImageRequests from "./ImageRequests";
+import GenerationReceipt from './GenerationReceipt';
 
 export default function ImageGenerationStatus({ active = true }) {
   const { requests, stop, generatedImages, batch } = useImageGeneration();
@@ -21,6 +22,7 @@ export default function ImageGenerationStatus({ active = true }) {
       <button type="button" onClick={() => stop(current.id)}>{current.status === "queued" ? "Cancel image" : "Stop image"}</button>
     </div>
     <ImageGenerationProgress key={current.id} requestId={current.id} reportedProgress={current.progress} status={current.status} />
+    <GenerationReceipt value={current}/>
     <QueueTimeSummary images/>
     {requests.length > 1 && <details onToggle={event => setExpanded(event.currentTarget.open)}>
       <summary>All image requests ({requests.length})</summary>

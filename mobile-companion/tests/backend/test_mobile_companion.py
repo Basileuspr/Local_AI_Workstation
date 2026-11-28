@@ -84,6 +84,9 @@ def test_batch_admission_is_atomic_bounded_and_retry_safe(tmp_path, monkeypatch)
         job_id = str(uuid.uuid4())
         accepted = await jobs.submit('phone', job_id, payload)
         assert accepted['batch_count'] == 32 and len(accepted['members']) == 32
+        assert [member['submitted_settings']['seed'] for member in accepted['members']] == list(range(32))
+        assert all(member['submitted_settings']['steps'] == 1 for member in accepted['members'])
+        assert [task['submitted_settings']['seed'] for task in jobs.image_snapshot()['tasks']] == list(range(32))
         assert len(jobs.list('phone')) == 1
         assert await jobs.submit('phone', job_id, payload) == accepted
         rejected = str(uuid.uuid4())
@@ -983,6 +986,9 @@ def test_media_receipt_preserves_identity_settings_progress_and_cancel_race(tmp_
         assert receipt['status']==('cancelled' if cancel_on_accept else 'completed')
         assert receipt['progress']['elapsed_seconds']==12 and receipt['progress']['step']==8
         assert not {'private_path','waiting_seconds','last_activity_seconds'} & receipt['progress'].keys()
+        assert receipt['submitted_settings'] == {'model_id':'wan-fixture','width':512,'height':512,
+            'steps':8,'guidance':1,'seed':None,'frames':17,'fps':16}
+        assert 'references' not in receipt['submitted_settings']
         if not cancel_on_accept:
             assert receipt['media']=={'url':f'/api/media/generation/{identifier}','kind':'video','name':'Phone generation.webm'}
         assert session_store.get_session(session['id'])['messages']==[]

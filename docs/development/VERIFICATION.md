@@ -4,6 +4,36 @@ This is the consolidated evidence record, updated November 28, 2026.
 Current guides describe inspected source; dated tests below are not a certification
 of every feature, provider, installation or device.
 
+## November 28 generation receipts, hints and emoji controls
+
+Images, batch members, Qwen/Wan jobs, phone jobs and workflow runs show saved
+settings independently of editable controls. Compact receipts contain approved
+model/numeric fields and omit prompts, output paths and reference identities.
+Stopped/failed batch receipts survive reconnects. Old missing values remain
+unrecorded. Workflow recipes retain shared sampling values and stage seed offsets;
+video duration is explicitly a frames/FPS calculation, not measured playback.
+
+- Full frontend: **1,752 passed, three skipped** across 221 files.
+- **157 affected backend cases passed** across image tasks, workflow execution,
+  receipt contracts and the Companion backend. Three extended phone batch/media
+  cases passed again with explicit receipt/privacy assertions.
+- **11 isolated Chromium check groups passed** for immutable receipts, actual
+  batch increment values, keyboard/tap hints, Escape within a parent dialog,
+  emoji pointer/keyboard movement, collapse, text selection, insertion, saved
+  placement and resize. Visual inspection caught and corrected narrow emoji-grid
+  overflow and scrollbar overlap. Rapid reopen retains the new dialog when an
+  earlier close event arrives. Offscreen screenshot checks dispatch focus events
+  because that renderer has no operating-system focus message.
+- Existing Qwen/Wan Chromium (10 groups), scenes (six groups), advanced workflows
+  and full Companion HTTPS/update checks passed. Video decoding/download remains
+  a synthetic fixture; no new GPU generation was used for this UI change.
+- Documentation links/anchors passed. The live desktop, deployed assets,
+  private job data and running services were not restarted or replaced.
+
+Emoji storage contains only coordinates and collapsed state. The text selection
+stays in memory; stale or unavailable fields reject insertion. The launcher in
+the chat composer retains its existing position.
+
 ## November 28 model settings guides
 
 Shared contextual guides expose 27 reviewed model entries and 63 starting recipes.

@@ -1,6 +1,7 @@
 import ImageResolutionControls from "./ImageResolutionControls";
 import { imageSizeLimits } from "../imageGenerationLimits";
 import { fitDimensions } from "../imageDimensions";
+import SettingHint from './SettingHint';
 
 export default function ImageGenerationSizing({ width, height, allowLongWait = false, waitKey = "allowLongWait", limits, onChange, ...props }) {
   const bounds = imageSizeLimits(allowLongWait, limits);
@@ -10,7 +11,7 @@ export default function ImageGenerationSizing({ width, height, allowLongWait = f
     onChange({ ...size, [waitKey]: enabled });
   }
   return <div className="image-generation-sizing">
-    <label className="image-ratio-lock"><input type="checkbox" checked={allowLongWait} onChange={event => toggle(event.target.checked)} />Allow longer waits for larger images</label>
+    <label className="image-ratio-lock"><input type="checkbox" checked={allowLongWait} onChange={event => toggle(event.target.checked)} />Allow longer waits for larger images<SettingHint setting="Longer waits"/></label>
     <ImageResolutionControls {...props} width={width} height={height} onChange={onChange} {...bounds} />
 
   </div>;

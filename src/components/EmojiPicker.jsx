@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import useEmojiPosition from './useEmojiPosition';
+import './EmojiPicker.css';
 
 export function insertEmoji(target, emoji, start, end) {
   if (!target?.isConnected || target.disabled || target.readOnly) return false;
@@ -20,12 +22,22 @@ export default function EmojiPicker() {
   const [category, setCategory] = useState("");
   const [limit, setLimit] = useState(120);
   const [error, setError] = useState("");
+  const [collapsed,setCollapsed]=useState(()=>{try{return localStorage.getItem('law-emoji-collapsed-v1')==='true';}catch{return false;}});
   const selection = useRef({ start: 0, end: 0 });
   const dialog = useRef(null);
+  const dock=useRef(null);
+  const visibleTarget = target?.isConnected && !target.disabled && !target.readOnly && target.getClientRects().length > 0;
+  const chatSlot = target?.closest(".chat-input-row")?.querySelector(".chat-emoji-slot");
+  const launcher=useEmojiPosition('law-emoji-launch-position-v1',dock,visibleTarget&&!chatSlot);
+  const panel=useEmojiPosition('law-emoji-panel-position-v1',dialog,open);
+  function collapse(value){setCollapsed(value);try{localStorage.setItem('law-emoji-collapsed-v1',String(value));}catch{}}
+  function restoreFocus(){
+    if(target?.isConnected&&!target.disabled&&!target.readOnly){target.focus();if(target.value===selection.current.value)target.setSelectionRange(selection.current.start,selection.current.end);}
+  }
   useEffect(() => {
     const focus = event => {
       const node = event.target;
-      if (node.closest?.(".emoji-dialog, .emoji-launch")) return;
+      if (node.closest?.(".emoji-dialog, .emoji-launch, .emoji-dock")) return;
       if ((node.tagName === "TEXTAREA" || (node.tagName === "INPUT" && ["text", ""].includes(node.type))) && !node.disabled && !node.readOnly && !node.dataset.noEmoji) setTarget(node);
     };
     document.addEventListener("focusin", focus);
@@ -34,25 +46,31 @@ export default function EmojiPicker() {
   useEffect(() => {
     if (!open) { dialog.current?.close(); return; }
     dialog.current?.showModal();
+    panel.reposition();
     import("../emojiCatalog.json").then(module => setData(module.default)).catch(() => setError("Could not load the emoji list."));
   }, [open]);
-  const visibleTarget = target?.isConnected && !target.disabled && !target.readOnly && target.getClientRects().length > 0;
-  const chatSlot = target?.closest(".chat-input-row")?.querySelector(".chat-emoji-slot");
   function launch() {
-    selection.current = { start: target.selectionStart ?? target.value.length, end: target.selectionEnd ?? target.value.length };
+    if(!visibleTarget)return;
+    selection.current = { start: target.selectionStart ?? target.value.length, end: target.selectionEnd ?? target.value.length,value:target.value };
     setError(""); setOpen(true);
   }
   const matches = data.filter(item => (!category || item.group === category) && `${item.name} ${item.keywords}`.toLowerCase().includes(query.toLowerCase()));
   return <>
-    {visibleTarget && createPortal(<button className="emoji-launch" type="button" aria-label="Open emoji picker" title="Insert emoji into the last text field" onMouseDown={event => event.preventDefault()} onClick={launch}>{chatSlot ? "😀" : "😀 Emoji"}</button>, chatSlot || target.closest("dialog") || document.body)}
-    <dialog ref={dialog} className="emoji-dialog" aria-label="Emoji picker" onClose={() => setOpen(false)}>
-      <header><h2>Emoji</h2><button type="button" onClick={() => setOpen(false)}>Close emoji picker</button></header>
+    {visibleTarget && createPortal(chatSlot?<button className="emoji-launch" type="button" aria-label="Open emoji picker" onMouseDown={event=>event.preventDefault()} onClick={launch}>😀</button>:
+      <div ref={dock} className={`emoji-dock ${collapsed?'is-collapsed':''}`} style={launcher.style}>
+        <button className="emoji-launch" type="button" aria-label="Open emoji picker" title="Open emoji · drag to move, or focus and use arrow keys" {...launcher.handlers}
+          onClick={event=>{const dragged=launcher.consumeDrag();if(event.detail===0||!dragged)launch();}}>{collapsed?'😀':'😀 Emoji'}</button>
+        {!collapsed&&<button type="button" aria-label="Collapse emoji launcher" title="Collapse emoji launcher" onMouseDown={event=>event.preventDefault()} onClick={()=>collapse(true)}>−</button>}
+      </div>, chatSlot || target.closest("dialog") || document.body)}
+    <dialog ref={dialog} style={panel.style} className="emoji-dialog" aria-label="Emoji picker" onClose={() => {if(!dialog.current?.open){setOpen(false);restoreFocus();}}}>
+      <header><h2>Emoji</h2><button type="button" className="emoji-move" aria-label="Move emoji picker" title="Drag to move, or use arrow keys; Shift moves in smaller steps" {...panel.handlers}>↕ Move</button><button type="button" onClick={()=>{collapse(true);setOpen(false);}}>Collapse picker</button><button type="button" onClick={() => setOpen(false)}>Close emoji picker</button></header>
+      {collapsed&&!chatSlot&&<button type="button" onClick={()=>collapse(false)}>Expand launcher</button>}
       <input type="search" autoFocus aria-label="Search emoji" placeholder="Search faces, animals, hearts…" value={query} onChange={event => { setQuery(event.target.value); setLimit(120); }} />
       <select aria-label="Emoji category" value={category} onChange={event => { setCategory(event.target.value); setLimit(120); }}><option value="">All categories</option>{[...new Set(data.map(item => item.group))].map(group => <option key={group}>{group}</option>)}</select>
       {error && <p role="alert">{error}</p>}
       <div className="emoji-grid">{matches.slice(0, limit).map(item => <button type="button" key={item.emoji} title={item.name} aria-label={item.name} onClick={() => {
-        if (!target?.isConnected || target.disabled || target.readOnly || (target.maxLength >= 0 && target.value.length - (selection.current.end - selection.current.start) + item.emoji.length > target.maxLength)) {
-          setError("This field is unavailable or has reached its length limit."); return;
+        if (!target?.isConnected || target.disabled || target.readOnly || target.value!==selection.current.value || (target.maxLength >= 0 && target.value.length - (selection.current.end - selection.current.start) + item.emoji.length > target.maxLength)) {
+          setError("This field changed, is unavailable, or has reached its length limit. Reopen the picker from the intended field."); return;
         }
         dialog.current.close();
         insertEmoji(target, item.emoji, selection.current.start, selection.current.end);

@@ -9,6 +9,7 @@ import ImageGenerationForm, { mobileImageSubmission, mobileImageBatchSubmission 
 import ConversationPicker from './ConversationPicker';
 import CharacterIntake from './CharacterIntake';
 import JobTiming from './JobTiming';
+import GenerationReceipt from '../../../src/components/GenerationReceipt';
 import MediaGenerationForm,{defaultMediaSettings} from './MediaGenerationForm';
 import { defaultImageSettings } from "../../../src/imageGenerationDefaults";
 import { finished, mediaUrl, observeJob, request, submission } from "./api";
@@ -45,10 +46,12 @@ function JobCard({ job, online, onCancel, onCancelImage, onOpen, onDismiss, onVi
     {!finished(job.status) && <progress aria-label="Job progress" max="100" {...(Number.isFinite(job.progress?.percent) ? { value: job.progress.percent } : {})} />}
     <p className="muted">{job.progress?.detail || job.progress?.stage || (!job.started && !finished(job.status) ? 'Waiting for earlier work in this conversation' : '')}</p>
     <JobTiming progress={job.progress}/>
+    {job.submitted_settings&&!(job.batch_count>1)&&<GenerationReceipt value={job} kind={job.media?.kind}/>}
     {job.media&&<button disabled={!online} onClick={()=>onView(job.media)}>View generated {job.media.kind}</button>}
     {job.error && <p role="alert" className="error">{job.error}</p>}
     {job.batch_count > 1 && <ol className="batch-members">{(job.members || []).map((member, index) => <li key={member.id}><div className="row"><span>Image {index + 1} · {member.status}</span>
       {!finished(job.status) && !finished(member.status) && <button disabled={!online || member.status === 'cancelling'} onClick={() => onCancelImage(job, member)}>Cancel image {index + 1}</button>}</div>
+      {member.submitted_settings&&<GenerationReceipt value={member}/>}
       {member.progress?.detail && <p className="muted">{member.progress.detail}</p>}<JobTiming progress={member.progress}/>{member.error && <p className="error">{member.error}</p>}</li>)}</ol>}
     <div className="row"><button disabled={!online} onClick={() => onOpen(job)}>View conversation</button>{finished(job.status) ? <button disabled={!online} onClick={() => onDismiss(job)}>Dismiss job</button> : <button disabled={!online || job.status === "cancelling"} onClick={() => onCancel(job)}>{job.status === "cancelling" ? "Cancelling…" : job.batch_count > 1 ? "Cancel batch" : "Cancel job"}</button>}</div></article>;
 }

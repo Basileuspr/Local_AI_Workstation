@@ -5,6 +5,7 @@ import { useRefs } from "../useStore";
 import { useImageDestinations } from "../ImageDestinations";
 import ImageItemActions from "./ImageItemActions";
 import ImageSeedControls from "./ImageSeedControls";
+import GenerationReceipt from './GenerationReceipt';
 import {useImageRemoval} from "./ImageRemovalControls";
 import { imagePreviewUrl } from "../imageSources";
 import { StitchFrameButton } from './ImageStitcher';
@@ -84,6 +85,7 @@ export default function ImageViewer({ images, selectedId, onSelect, onClose, onO
         {destinations && <div className="image-destination-bar" aria-label="Use this image"><button disabled={sending} onClick={() => take("workflow")}>Start Workflow</button><button disabled={sending} onClick={() => take("editor")}>Edit Image</button><button disabled={sending} onClick={() => take("gif")}>GIF Maker</button>{sending && <span role="status">Opening image…</span>}</div>}
         <ImageItemActions image={image} chat={!!image.chat_session_id} onChatEdit={onClose} onGenerate={onClose} />
         <ImageSeedControls key={image.id} seed={image.seed} onReuse={onClose} />
+        {(image.generation_recipe||image.generationRecipe||image.request||image.submitted_settings)&&<GenerationReceipt value={image}/>}
       </>}
       {actionError && <p className="image-destination-error" role="alert">{actionError}</p>}
       <footer className="image-viewer-footer">

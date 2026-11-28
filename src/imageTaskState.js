@@ -36,10 +36,11 @@ export function restoreImageTaskHistory(tasks) {
     else if (imageTaskFinished(task)) history = generationHistoryReducer(history, {type:'batch-failed',batchId:task.batch_id,
       requestId:task.request_id,cancelled:task.status === 'cancelled',error:task.error});
   }
-  return history;
+  return generationHistoryReducer(history,{type:'batch-receipts',tasks});
 }
 
 export function activeImageTasks(tasks) {
   return tasks.filter(task => !imageTaskFinished(task)).map(task => ({id:task.request_id,prompt:task.prompt,
-    label:task.label,status:task.status,progress:task.progress,batchLabel:task.batch_id ? `Image ${task.batch_index + 1} of ${task.batch_count}` : undefined}));
+    label:task.label,status:task.status,progress:task.progress,submitted_settings:task.submitted_settings,
+    batchLabel:task.batch_id ? `Image ${task.batch_index + 1} of ${task.batch_count}` : undefined}));
 }

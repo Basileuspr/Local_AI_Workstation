@@ -1,5 +1,17 @@
 # Companion validation
 
+## November 28 submitted generation settings
+
+Phone Jobs displays each accepted image/video recipe and every image batch
+member's own variations. Public receipts contain approved model and numeric
+settings, not reference identities or file paths. Media receipts capture the
+desktop's resolved seed when reported. A missing historical value is not replaced
+with a current control value. Shared setting hints explain model exceptions and
+video frames/FPS. The full isolated HTTPS walkthrough passed, including retained
+profiles, WebM playback/download, pairing and update recovery. Backend privacy,
+batch and media assertions passed. No physical-phone or live activation test was
+performed for this change.
+
 ## November 28 contextual model guides
 
 Shared chat, image and Qwen/Wan guides now preview recipes without applying or

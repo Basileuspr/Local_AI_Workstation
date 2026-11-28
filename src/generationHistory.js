@@ -7,6 +7,17 @@ export function generationHistoryReducer(state, action) {
   }
   if (action.type === 'clear') return emptyGenerationHistory;
   if (action.type === 'restore') return action.history;
+  if (action.type === 'batch-receipts') {
+    if(!state.batch)return state;
+    const receipts=new Map(action.tasks.map(task=>[task.request_id,task.submitted_settings]));
+    let changed=false;
+    const slots=state.batch.slots.map(slot=>{
+      const receipt=receipts.get(slot.id);
+      if(slot.submitted_settings||!receipt)return slot;
+      changed=true;return {...slot,submitted_settings:receipt};
+    });
+    return changed?{...state,batch:{...state.batch,slots}}:state;
+  }
   if (action.type === 'remove') {
     const removed = new Set(action.urls);
     const images = state.images.filter(image => !removed.has(image.url));

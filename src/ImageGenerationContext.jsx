@@ -168,6 +168,7 @@ export function ImageGenerationProvider({ children, onSessionSaved }) {
         requestIds:tasks.filter(task => task.batch_id === newest.batch_id).sort((a,b) => a.batch_index-b.batch_index).map(task => task.request_id)} : {type:'start-single'});
     }
     desktopRequests.current = activeImageTasks(tasks);
+    updateHistory({type:'batch-receipts',tasks});
     publishRequests();
     let completed = false;
     for (const task of tasks) {

@@ -3,6 +3,10 @@
 Image Workflows supports explicit processing stages and iterative scenes.
 Choose sources and models, review inputs, then run. Each run captures a stable
 input snapshot; later edits do not rewrite completed history.
+New runs show a compact receipt for each stage, including shared sampling
+settings, the stage's effective seed and relevant reference/control influence.
+Upscale and description stages do not claim sampling settings they do not use.
+Old runs retain their original snapshot even when no compact receipt exists.
 Save, validate, prepare and run actions remain in the scrolling controls above the
 editor. Iterative scenes keep Generate first/next frame with the saved-scene
 controls. Small panes bound the toolbar height; scroll within it to reach every

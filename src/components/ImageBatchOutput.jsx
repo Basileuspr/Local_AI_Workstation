@@ -2,6 +2,7 @@ import GeneratedImagePreview from "./GeneratedImagePreview";
 import { imageSourceUrl as apiUrl } from "../imageSources";
 import ImageSeedControls from "./ImageSeedControls";
 import ImageGenerationTimings from './ImageGenerationTimings';
+import GenerationReceipt from './GenerationReceipt';
 import {usePromptQueue} from './PromptQueue';
 import {useImageRemoval} from './ImageRemovalControls';
 import {formatImageEstimate, imageRemainingSeconds} from '../imageProgress';
@@ -30,6 +31,7 @@ export default function ImageBatchOutput({ batch, requests = [], onOpen, onEdit,
         const remaining = imageRemainingSeconds(progress, progress?.elapsed_seconds);
         return <article className="image-batch-output-tile" key={slot.id} aria-label={`Batch image ${index + 1}`}>
         <strong className="image-batch-item-counter">{label}{slot.image ? ' · Ready' : ''}</strong>
+        <GenerationReceipt value={slot.image?.generation_recipe?slot.image:slot.submitted_settings?slot:slot.image||job}/>
         {slot.image ? <>
           {onRemove && removal.controls(slot, `batch image ${index + 1}`)}
           <GeneratedImagePreview key={slot.image.url} className="image-batch-output-preview" src={apiUrl(slot.image.url)} alt={`Batch image ${index + 1}`} onOpen={onOpen ? () => onOpen(slot.image) : undefined} />

@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 
 from starlette.concurrency import run_in_threadpool
 from services import session_store
+from services.generation_receipts import generation_receipt
 
 
 @dataclass
@@ -32,7 +33,8 @@ class ImageTask:
         return dict(request_id=self.request["request_id"], session_id=self.request["session_id"],
                     batch_id=self.batch_id, batch_index=self.batch_index, batch_count=self.batch_count,
                     prompt=self.request["prompt"], label=self.request.get("request_label"),
-                    status=self.status, result=self.result, error=self.error)
+                    status=self.status, result=self.result, error=self.error,
+                    submitted_settings=generation_receipt(self.request))
 
 
 class ImageTasks:

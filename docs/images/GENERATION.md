@@ -48,6 +48,27 @@ use and integration need separate evaluation.
 
 ## Generate
 
+### Submitted settings and hints
+
+Active image requests, each batch member, saved results and Qwen/Wan jobs show a
+**Submitted settings** receipt. It reads that request's saved values: model,
+steps, guidance, resolution and aspect ratio. Expand it for the seed, supported
+reference/LoRA controls and video frames/FPS/planned duration. Wan 14B steps are
+per expert. Planned duration is frames divided by FPS, not a measurement of a
+finished file. Older results without metadata say **Not recorded**; changing the
+current controls never rewrites a receipt. Saved chat images can show their
+recorded recipe in the image viewer. Phone Jobs shows each batch member's values.
+
+Small **ⓘ** controls explain tradeoffs on hover, keyboard focus or tap. Escape
+dismisses the hint without closing the surrounding dialog. Model-specific hints
+describe Qwen Turbo's fixed schedule and Wan's expert steps. Preset recipes in
+the [model guides](../chat/CHAT_GUIDE.md#model-setting-guides) are optional starting
+points and require explicit Apply.
+
+Batch increments use `start + image index × increment`, starting at index zero.
+Varying several controls changes them together. Keep the seed fixed and vary one
+control to compare its effect; advancing seeds explores different starting noise.
+
 ### Qwen image editing and Wan video
 
 The **Qwen images & Wan video** tab inside Generate uses a separate local

@@ -238,6 +238,7 @@ class RunRecord(Record):
     error: str | None = None
     outputs: list[RunOutput] = Field(default_factory=list, max_length=24)
     stage_results: list[dict] = Field(default_factory=list, max_length=24)
+    submitted_settings: list[dict] = Field(default_factory=list, max_length=24)
     accepted_output_ids: list[Id] = Field(default_factory=list, max_length=24)
 
 

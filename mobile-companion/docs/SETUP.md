@@ -3,6 +3,9 @@
 The phone interface uses the desktop’s models, queue, sessions and gallery.
 The desktop must be running and phone access explicitly started. The gateway is
 separate from the ordinary desktop API and starts off after a desktop restart.
+Image/video Jobs show submitted settings separately from the editable controls;
+batch members retain their individual variations. Expand a receipt for seed,
+resolution/aspect and video timing. Small info buttons explain setting tradeoffs.
 
 ## Connect over trusted HTTPS
 
