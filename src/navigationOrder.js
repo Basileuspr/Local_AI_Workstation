@@ -7,6 +7,7 @@ const groups = [
     { id: "knowledge", label: "Knowledge" },
     { id: "memory", label: "Memory", title: "Durable Memory · saved facts, preferences, categories and priorities" },
     { id: "canvas", label: "Canvas" },
+    { id: "actions", label: "Actions", title: "Actions · expandable notes and routine cards on a canvas" },
     { id: "converter", label: "File Converter" },
     { id: "local-files", label: "Local Files" },
     { id: "document-editor", label: "Document Editor" },

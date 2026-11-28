@@ -44,6 +44,7 @@ Keep environments, models and runtime data local to each computer.
 | `npm run qa:android` | Check the native image adapter with synthetic Chromium content |
 | `node scripts/qa-testing-lab.cjs` | Verify Testing Lab controls, exports, saved history, scrolling and narrow layouts with a synthetic hidden Chromium fixture |
 | `node scripts/qa-durable-memory.cjs` | Verify Memory navigation, editing, pause/resume, conflicts, draft preservation, export and narrow panes with synthetic data in isolated Chromium |
+| `node scripts/qa-actions-board.cjs` | Verify Actions nesting, pointer/keyboard movement, persistence, import review, failed saves, undo and narrow layouts in an isolated renderer |
 | `node scripts/qa-model-profiles.cjs` | Verify per-model context/thinking/output settings, actual request payloads, plain-text receipts, independent chat panes, reload persistence and narrow layouts with synthetic models |
 | `node scripts/qa-model-guidance.cjs` | Verify preset preview/apply boundaries, atomic chat profiles, image/media controls, audio input preservation, read-only supporting guides and 390-pixel layout in isolated Chromium |
 | `node scripts/qa-settings-experience.cjs` | Verify immutable generation receipts, batch increments, hint dismissal, emoji movement/collapse, caret preservation, saved placement and narrow layout with synthetic inputs |

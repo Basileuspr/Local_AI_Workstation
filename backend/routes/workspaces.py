@@ -17,6 +17,19 @@ from services.upload_routes import UploadRoute
 router = APIRouter(route_class=UploadRoute, prefix="/workspaces", tags=["workspaces"])
 
 
+@router.post('/actions/import')
+async def import_action_note(response: Response, file: UploadFile = File(...)):
+    from services.actions_import import read_note
+    from services.import_processing import process
+    response.headers['Cache-Control'] = 'no-store'
+    try:
+        return await process(read_note, file.file, file.filename)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    finally:
+        await file.close()
+
+
 @router.post("/gif")
 async def create_gif(client_request: Request, files: list[UploadFile] = File(...), width: int = Form(512), height: int = Form(512),
                      duration: int = Form(200), loop: bool = Form(True), background: str = Form("#ffffff"), fit: str = Form("cover"), request_id: UUID | None = Form(None), name: str = Form("Animation", max_length=100)):

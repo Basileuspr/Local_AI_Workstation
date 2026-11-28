@@ -3,6 +3,10 @@ import {coordinatorOverview} from './help/coordinator';
 // Every workspace has an explicit guide. New routes must add one here too.
 // Keep instructions out of the work surface; WorkspaceInfo owns their presentation.
 const overview = {
+  actions: {
+    purpose: 'Keep routines, instructions and document excerpts as expandable notes on a movable canvas, with nested notes that act like folders.',
+    example: 'Add a note titled “Night Light — 12:15 AM” and describe your routine. Save it, choose + Inside to add a checklist note, then collapse the parent. Drag its grip to arrange the canvas. Clicking the title opens its notes; it does not change Windows settings.',
+  },
   memory: {
     purpose: 'Inspect and manage lasting facts and preferences used by the assistant, with categories, priorities and reversible pause controls.',
     example: 'Add “Use metric units in recipes,” choose preference and priority 4, then save. Search for recipes later to edit it or pause it. Next candidate marks a memory on the current ordinary-chat shortlist, not proof that it was used in a reply.',

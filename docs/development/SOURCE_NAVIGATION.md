@@ -165,6 +165,16 @@ restoring it and owns per-cartridge IndexedDB slots.
 worklet on pause. Review [core provenance](../../src/vendor/atari2600/README.md)
 before changing vendor source. The worker has no autonomous playback timer.
 
+## Actions: notes and import review
+
+The [Actions canvas](../workspace/ACTIONS.md) keeps its board in desktop local
+storage. [ActionsWorkspace.jsx](../../src/components/ActionsWorkspace.jsx) owns
+the open draft; [actionsBoard.js](../../src/actionsBoard.js) validates and commits
+saved notes only after storage succeeds. The import route in
+[workspaces.py](../../backend/routes/workspaces.py) delegates bounded text-only
+decoding to [actions_import.py](../../backend/services/actions_import.py), then
+closes the upload. Import returns a draft; it does not save a note or run a model.
+
 ## Naming and review conventions
 
 Use names that identify the work and its owner: `submit` accepts a request,

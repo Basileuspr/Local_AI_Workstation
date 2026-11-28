@@ -11,6 +11,14 @@ import {linkedToolHelp} from './help/linkedTools';
 import {webHelp} from './help/web';
 
 export const workspaceControls = {
+  actions: [['Notes and folders', [
+    ['Add note / Save note', 'Create a titled note and save its text on this device. The editor keeps unsaved text when you switch workspaces. Save failures leave the draft open. Up to 200 notes and 600,000 characters fit on one board.'],
+    ['Expand / + Inside / Inside', 'Click a card title to expand or collapse it. Add a child note with + Inside, or choose a parent in the editor’s Inside selector. Up to eight nested levels are supported; a note cannot contain itself. Choose Canvas to move a nested note to the top level.'],
+    ['Move / Zoom / Find a note', 'Drag the grip on a top-level card. With the grip focused, arrow keys move 10 pixels and Shift+arrow moves 50. Child notes move with their parent. Scroll the canvas, change Zoom, or use Find a note to reveal a card and edit it. Canvas origin returns to the top-left corner.'],
+    ['Import TXT / DOCX / board', 'Choose a local TXT or DOCX file of up to 10 MB. Import extracts text without running macros, following links, loading models or changing the source. Review the draft before saving. DOCX formatting, pictures, headers and embedded files are omitted. An exported JSON board is validated and reviewed before its notes are added alongside existing notes.'],
+    ['Delete / Undo / Redo', 'Delete asks for button confirmation and keeps child notes by moving them up one level. Undo and Redo restore the last 20 board changes during this app session. Saved text, positions and expansion survive reopening.'],
+    ['Export board / storage', 'Export keeps a separate JSON copy with note text, nesting and positions. Notes otherwise live in this desktop browser profile. A damaged or newer saved board is preserved and blocks writes; Export can retain its raw data for recovery. External conflicting edits leave your current draft open.'],
+  ]]],
   memory: [['Durable memory library', [
     ['Add memory / Edit', 'Create or correct an explicitly saved fact, preference or constraint. Save memory persists it locally. Unsaved edits remain when switching workspaces; opening another entry or closing its editor asks before discarding changes.'],
     ['Search / Category / Status / Sort', 'Search text, category and project names. Filter active or paused entries, choose a category, and order by priority or last edit. Clear filters restores the full library. Results use pages of 30 memories.'],

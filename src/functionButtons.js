@@ -29,6 +29,7 @@ export const functionTargets = [
   { id: "sound-mixer", name: "Sound Mixer" },
   { id: "spreadsheets", name: "Spreadsheets" },
   { id: "canvas", name: "Canvas" },
+  { id: "actions", name: "Actions" },
   { id: "document-editor", name: "Document Editor" },
   { id: "converter", name: "File Converter" },
   { id: "slicer", name: "3D Slicer" },

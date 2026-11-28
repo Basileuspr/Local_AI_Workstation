@@ -1,6 +1,7 @@
 // Small, local illustrations: no external images, user files, or model calls.
 // [input picture, result picture, input label, action, result label, motion]
 export const featureVisuals = {
+  actions: ['document', 'nodes', 'Routine notes', 'Nest and arrange', 'Your Actions canvas'],
   memory: ['stack', 'tag', 'Saved facts', 'Review and organize', 'Useful context'],
   phone: ['status', 'check', 'Phone tools', 'Check local folders', 'Setup & Companion'],
   'reverse-engineer': ['code', 'nodes', 'Compiled program', 'Choose a tool', 'Analysis workspace'],

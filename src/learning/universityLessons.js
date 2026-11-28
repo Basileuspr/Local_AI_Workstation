@@ -2,6 +2,24 @@ import { projectBrief, inventoryCsv, workshopMarkdown, sampleHtml, recordingScri
 
 export const universityAppLessons = [
   {
+    id: 'routine-notes-canvas', title: 'Arrange an expandable routine board', module: 'Sources and documents', minutes: 8,
+    workspaces: ['actions'],
+    concepts: [
+      'Actions cards contain notes. Clicking a title expands its text and child notes; it does not run the routine. Saved cards retain their positions and expansion state on this device.',
+      'TXT and DOCX imports create a draft for review. DOCX contributes text rather than its page layout or pictures. Export board makes a separate JSON copy that can be added back without replacing existing notes.',
+    ],
+    steps: [
+      'Open Actions and add a note titled Evening routine. Describe two steps and choose Save note.',
+      'Choose + Inside and add a Checklist note. Collapse and expand Evening routine to see how nesting works.',
+      'Drag the parent card by its grip, then focus the grip and use an arrow key. Undo the last move and export the board.',
+    ],
+    checkpoint: 'Your board has one parent and one child, both retain their text after a reload, and the exported JSON contains the same two notes.',
+    exercise: 'Import a short TXT note, review its text before saving, and move it inside Evening routine.',
+    question: 'What happens when you delete a parent note?',
+    choices: ['Its child notes are deleted too', 'Its child notes move up one level and stay on the board', 'Windows runs the routine'], answer: 1,
+    explanation: 'Deleting a parent keeps its child notes by moving them up one level. Undo can restore the parent during the current session.',
+  },
+  {
     id: 'workspace-tour', title: 'Find your way around the workstation', module: 'Workspace basics', minutes: 8,
     workspaces: ['info-center', 'dashboard', 'tools', 'shortcuts', 'break-room'],
     concepts: [

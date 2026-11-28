@@ -65,6 +65,7 @@ const StylingLibrary = lazy(() => import('./components/StylingLibrary'));
 const SoundMixer = lazy(() => import('./components/SoundMixer'));
 const SpreadsheetViewer = lazy(() => import('./components/SpreadsheetViewer'));
 const CanvasWorkspace = lazy(() => import('./components/CanvasPaintWorkspace'));
+const ActionsWorkspace = lazy(() => import('./components/ActionsWorkspace'));
 import FileConverter from "./components/FileConverter";
 const FilePackager = lazy(() => import('./components/FilePackager'));
 const HashAuditor = lazy(() => import('./components/HashAuditor'));
@@ -468,6 +469,7 @@ function AppInner() {
           {designPane('js-viewer', <CodeViewer kind="js" incoming={viewerInputs.js} />)}
           <div className="pane" data-capture-tab="spreadsheets" hidden={!visible("spreadsheets")}><SpreadsheetViewer /></div>
           <div className="pane" data-capture-tab="canvas" hidden={!visible("canvas")}><CanvasWorkspace /></div>
+          <div className="pane" data-capture-tab="actions" hidden={!visible("actions")}><ActionsWorkspace active={visible('actions')} /></div>
           <div className="pane" data-capture-tab="converter" hidden={!visible("converter")}><FileConverter /></div>
           <div className="pane" data-capture-tab="slicer" hidden={!visible("slicer")}><Suspense fallback={<p>Opening Slicer…</p>}><Slicer active={visible("slicer")}/></Suspense></div>
           <div className="pane" data-capture-tab="integrations" hidden={!visible("integrations")}><Suspense fallback={<p>Opening linked applications…</p>}><AppIntegrations active={visible("integrations")}/></Suspense></div>

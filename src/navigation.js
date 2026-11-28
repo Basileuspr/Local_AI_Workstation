@@ -14,6 +14,8 @@ appTabs.push('testing-lab');
 appTabs.push('reverse-engineer');
 appTabs.push('phone');
 appTabs.push('memory');
+appTabs.push('actions');
+appTabLabels.actions = 'Actions';
 appTabLabels.memory = 'Memory';
 appTabLabels.phone = 'Phone';
 appTabLabels['reverse-engineer'] = 'Reverse Engineer';
