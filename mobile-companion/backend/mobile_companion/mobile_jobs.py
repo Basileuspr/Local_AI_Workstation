@@ -7,13 +7,14 @@ a separate directory; existing PC-bridge jobs and credentials are untouched.
 import asyncio
 import json
 import logging
+import math
 import time
 import uuid
 from contextlib import suppress
-from typing import Literal
+from typing import Annotated, Literal
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from starlette.concurrency import run_in_threadpool
 
 from services import session_store
@@ -21,6 +22,12 @@ from services.bridge_store import BridgeStore, TERMINAL
 from services.image_generation_limits import MAX_IMAGE_GUIDANCE, MAX_IMAGE_STEPS, validate_dimensions
 
 logger = logging.getLogger(__name__)
+
+
+def progress_details(value):
+    """Expose measured counters and timing, never arbitrary desktop metadata."""
+    return {key:number for key in ('step','total_steps','elapsed_seconds','estimated_remaining_seconds','waiting_seconds','last_activity_seconds')
+            if type(number := value.get(key)) in (int,float) and math.isfinite(number) and number >= 0}
 
 
 class ImageVariant(BaseModel):
@@ -32,12 +39,18 @@ class ImageVariant(BaseModel):
 
 class MobileSubmission(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["chat", "image"]
+    kind: Literal["chat", "image", "media"]
     session_id: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_-]+$")
     expected_revision: str = Field(min_length=1, max_length=100)
     model: str = Field(min_length=1, max_length=200)
     prompt: str = Field(min_length=1, max_length=12000)
     output_tokens: int = Field(default=-1, ge=-1, le=32768, strict=True)
+    context_window: int | None = Field(default=None, ge=512, le=262144, strict=True)
+    think: StrictBool | Literal['low', 'medium', 'high'] | None = None
+    temperature: float | None = Field(default=None, ge=0, le=2, allow_inf_nan=False)
+    top_p: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
+    top_k: int | None = Field(default=None, ge=0, le=1000, strict=True)
+    repeat_penalty: float | None = Field(default=None, ge=0, le=2, allow_inf_nan=False)
     negative_prompt: str = Field(default="", max_length=12000)
     width: int = Field(default=1024, strict=True)
     height: int = Field(default=1024, strict=True)
@@ -49,6 +62,9 @@ class MobileSubmission(BaseModel):
     long_prompt: bool = Field(default=True, strict=True)
     allow_long_wait: bool = Field(default=False, strict=True)
     image_variants: list[ImageVariant] = Field(default_factory=list, max_length=32)
+    reference_ids: list[Annotated[str, Field(pattern=r'^(library/[A-Za-z0-9_-]{1,100}|session/[A-Za-z0-9_-]{1,100}/[A-Za-z0-9_-]{1,100}/[A-Za-z0-9_-]{1,100})$')]] = Field(default_factory=list, max_length=4)
+    frames: int = Field(default=17, ge=9, le=81, strict=True)
+    fps: int = Field(default=16, ge=8, le=30, strict=True)
 
     @model_validator(mode="after")
     def valid(self):
@@ -56,8 +72,14 @@ class MobileSubmission(BaseModel):
             raise ValueError("Choose a model and enter a prompt.")
         if self.output_tokens == 0:
             raise ValueError("Output tokens must be -1 (automatic) or between 1 and 32768.")
-        if self.kind == "chat" and self.image_variants:
+        if self.kind != "image" and self.image_variants:
             raise ValueError("Image variations require an image job.")
+        if self.kind != 'media' and self.reference_ids:
+            raise ValueError('Saved references require a reference image/video job.')
+        if self.kind == 'media' and (self.steps > 100 or self.guidance_scale > 20 or max(self.width,self.height) > 1536):
+            raise ValueError('Use at most 100 steps, guidance 20 and 1536-pixel sides for this pipeline.')
+        if len(set(self.reference_ids)) != len(self.reference_ids):
+            raise ValueError('Choose each reference only once.')
         validate_dimensions(self.width, self.height, self.allow_long_wait)
         return self
 
@@ -127,6 +149,9 @@ class MobileJobs:
                 for member in job.get("members", [])]
         if (job.get("result") or {}).get("response_usage"):
             value["response_usage"] = job["result"]["response_usage"]
+        if spec.get('kind') == 'media' and job['status'] == 'completed' and job.get('desktop_job_id'):
+            value['media'] = {'url':f'/api/media/generation/{job["id"]}', 'name':'Phone generation.' + ('webm' if job.get('media_kind')=='video' else 'png'),
+                'kind':job.get('media_kind','image')}
         if detail:
             value["text"] = (job.get("result") or {}).get("text", "")
         return value
@@ -137,7 +162,8 @@ class MobileJobs:
     async def submit(self, device_id, job_id, spec):
         payload = spec.model_dump()
         if spec.kind == "chat":
-            payload = {key: payload[key] for key in ("kind", "session_id", "expected_revision", "model", "prompt", "output_tokens")}
+            payload = {key: payload[key] for key in ("kind", "session_id", "expected_revision", "model", "prompt", "output_tokens",
+                "context_window", "think", "temperature", "top_p", "top_k", "repeat_penalty")}
         async with self.submit_lock:
             existing = self.store.job("incoming", job_id)
             if existing:
@@ -207,6 +233,9 @@ class MobileJobs:
                         self.store.update("incoming", job_id, status="cancelled")
                         return
                     await self.chat(job, session)
+                elif spec['kind'] == 'media':
+                    from .mobile_media import run_media
+                    await run_media(self, job)
                 else:
                     await self.image(job)
         except asyncio.CancelledError:
@@ -239,6 +268,11 @@ class MobileJobs:
                 "request_id": "mobile-" + job_id, "use_memory": False, "use_durable_memory": False,
                 "use_knowledge_base": False, "tool_ids": [],
                 "options": {"num_predict": spec.get("output_tokens", -1)}}
+        body['options'].update({target:spec[source] for source,target in (
+            ('context_window','num_ctx'),('temperature','temperature'),('top_p','top_p'),
+            ('top_k','top_k'),('repeat_penalty','repeat_penalty')) if spec.get(source) is not None})
+        if spec.get('think') is not None:
+            body['think'] = spec['think']
         text, complete, saved_at = "", False, 0
         response_usage = {"requested_tokens": spec.get("output_tokens", -1), "effective_tokens": None, "generated_tokens": None, "limit_reached": False}
         async with self.client() as client:
@@ -320,6 +354,7 @@ class MobileJobs:
                 total = progress.get("total_steps") or 0
                 members.append({**member, "status": "running" if status == "saving" else status,
                     "desktop_progress": progress, "progress": {
+                        **progress_details(progress),
                         "detail": progress.get("phase", "Waiting for desktop queue"),
                         "percent": 100 if status in TERMINAL else max(0, min(100, 100 * (progress.get("step") or 0) / total)) if total else 0},
                     "error": "Image generation failed. Other saved images are retained." if status == "failed" else None})
@@ -341,7 +376,8 @@ class MobileJobs:
             completed = sum(member["status"] == "completed" for member in members)
             self.store.update("incoming", job_id, status=status, members=members,
                 result={"images": results, **({"image": next(iter(results.values()))} if len(members) == 1 and results else {})},
-                progress={"detail": f"{completed}/{len(members)} images saved" if len(members) > 1 else members[0].get("progress", {}).get("detail"),
+                progress={**(members[0].get('progress',{}) if len(members)==1 else {}),
+                          "detail": f"{completed}/{len(members)} images saved" if len(members) > 1 else members[0].get("progress", {}).get("detail"),
                           "percent": sum(member.get("progress", {}).get("percent", 100 if member["status"] in TERMINAL else 0) for member in members) / len(members)},
                 error="Some images failed; completed images remain saved." if finished and failed else None)
             if finished:
@@ -363,6 +399,11 @@ class MobileJobs:
             self.changed()
             return self.public(self.owned(device_id, job_id))
         self.store.update("incoming", job_id, cancel_requested=True, status="cancelling")
+        if job['payload']['kind'] == 'media':
+            # The worker also observes this flag if cancellation races submission.
+            if job.get('desktop_job_id'):
+                await self.local('/media-generation/jobs/' + job['desktop_job_id'] + '/cancel', 'POST')
+            return self.public(self.owned(device_id,job_id))
         if job["payload"]["kind"] == "image" and job.get("members"):
             for member in job["members"]:
                 if member["status"] not in TERMINAL:

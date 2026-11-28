@@ -22,6 +22,12 @@ same conversation. **More tools → Character profiles** adds explicit profile
 intake and links to visible Saved Images, using the desktop character store.
 See [phone usage](docs/SETUP.md) for controls and limits.
 
+Chat settings are remembered per installed model version. Create also provides
+saved-Gallery reference images and Wan video through the desktop media pipeline.
+Jobs displays measured progress and completed media; native Companion 0.4.0 adds
+WebM transfers and service-worker origin checks. These backend/web/native changes
+require their corresponding activation or upgrade, as described in phone usage.
+
 | Folder | Owner |
 |---|---|
 | `web/` | Phone React PWA, public icons, manifest and Vite configuration |
@@ -92,5 +98,6 @@ mobile connection again in Dashboard, then reopen the phone's saved HTTPS addres
 Check retained pairing, a saved chat and a short response, image submission and
 desktop synchronization, Gallery pinch/zoom, download/share, and sleep/reconnect.
 Check hosted **Update phone app** and explicit phone-side application of the update.
-This source relocation requires no APK upgrade, re-pairing or VPN reconfiguration.
+The earlier source relocation required no APK upgrade. Native 0.4.0 features
+require installing the signed upgrade over the existing app without clearing data.
 Automated checks do not certify physical-phone or real-provider/GPU behavior.

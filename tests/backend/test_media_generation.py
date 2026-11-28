@@ -397,3 +397,62 @@ def test_cancel_after_provider_returns_does_not_publish_output(installed, monkey
         assert item['status'] == 'cancelled' and item['url'] is None
         assert task_queue.active is None
     asyncio.run(exercise())
+
+
+def test_media_request_identity_survives_concurrent_retry_and_restart(installed, monkeypatch):
+    from services.gpu_coordination import GpuCoordinator
+    from services.request_queue import RequestQueue
+    task_queue = RequestQueue(GpuCoordinator())
+    monkeypatch.setattr(media, 'queue', task_queue)
+    started = []
+    async def held(_self, _queued, item, _directory):
+        started.append(item['id'])
+        await asyncio.Event().wait()
+    monkeypatch.setattr(media.MediaJobs, 'execute', held)
+    async def exercise():
+        manager = media.MediaJobs()
+        body = request(request_id='b'*32)
+        ids = await asyncio.gather(manager.submit(body), manager.submit(dict(body)))
+        await asyncio.sleep(0)
+        assert ids == ['b'*32]*2 and started == ['b'*32]
+        seed = manager.snapshot(ids[0])['request']['seed']
+        assert isinstance(seed, int) and len(task_queue.snapshot()['jobs']) == 1
+        with pytest.raises(ValueError, match='different settings'):
+            await manager.submit(dict(body, prompt='Different request'))
+        restored = media.MediaJobs()
+        assert await restored.submit(body) == ids[0]
+        assert restored.snapshot(ids[0])['status'] == 'failed'
+        assert restored.snapshot(ids[0])['request']['seed'] == seed
+        assert not restored.tasks and started == ['b'*32]
+        task = manager.tasks[ids[0]]
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+    asyncio.run(exercise())
+
+
+def test_queue_refusal_does_not_strand_stable_media_id(installed, monkeypatch):
+    from services.gpu_coordination import GpuCoordinator
+    from services.request_queue import RequestQueue
+    task_queue = RequestQueue(GpuCoordinator())
+    monkeypatch.setattr(media, 'queue', task_queue)
+    enqueue = task_queue.enqueue
+    def reject(*_args, **_kwargs):
+        raise ValueError('Queue full')
+    async def held(*_args):
+        await asyncio.Event().wait()
+    monkeypatch.setattr(media.MediaJobs, 'execute', held)
+    async def exercise():
+        manager = media.MediaJobs()
+        body = request(request_id='c'*32)
+        monkeypatch.setattr(task_queue, 'enqueue', reject)
+        with pytest.raises(ValueError, match='Queue full'):
+            await manager.submit(body)
+        assert not (media.OUTPUT_DIR / body['request_id']).exists()
+        assert manager.snapshot(body['request_id']) is None
+        monkeypatch.setattr(task_queue, 'enqueue', enqueue)
+        identifier = await manager.submit(body)
+        assert identifier == body['request_id'] and manager.snapshot(identifier)['status'] == 'queued'
+        task = manager.tasks[identifier]
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+    asyncio.run(exercise())

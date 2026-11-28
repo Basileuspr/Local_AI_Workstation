@@ -54,15 +54,15 @@ export function observeJob(id, onJob, onError, EventSourceClass = globalThis.Eve
 }
 
 export function mediaUrl(value, download = false) {
-  if (typeof value !== "string" || !/^\/api\/media\/(session|library)\/[A-Za-z0-9_\/-]+$/.test(value)) return "";
+  if (typeof value !== "string" || !/^\/api\/media\/(?:session\/[A-Za-z0-9_-]{1,100}\/[A-Za-z0-9_-]{1,100}\/[A-Za-z0-9_-]{1,100}|library\/[A-Za-z0-9_-]{1,100}|generation\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(value)) return "";
   return value + (download ? "?download=true" : "");
 }
 
 export async function prepareImageShare(item) {
   const url = mediaUrl(item.url, true);
-  if (!url) throw new Error("This image is unavailable.");
+  if (!url) throw new Error("This media is unavailable.");
   const response = await fetch(url, { credentials: "same-origin", cache: "no-store" });
-  if (!response.ok) throw new Error("The original image could not be retrieved. Reconnect and try again.");
+  if (!response.ok) throw new Error("The original file could not be retrieved. Reconnect and try again.");
   const blob = await response.blob();
   const file = new File([blob], item.name || "workstation-image.png", { type: blob.type });
   if (!navigator.canShare?.({ files: [file] })) throw new Error("File sharing is unavailable in this browser. Use Download original, then share from your phone's files.");

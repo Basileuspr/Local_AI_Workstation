@@ -28,7 +28,7 @@ from mobile_companion.mobile_characters import router as character_router
 
 MAX_BODY = 64 * 1024
 ID = re.compile(r"^[A-Za-z0-9_-]{1,100}$")
-CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 
 
 def session_image_items():
@@ -212,8 +212,10 @@ def create_mobile_api(jobs, access, origin, assets, *, updates=None):
                 return await asyncio.wait_for(jobs.local(path), 20)
             except (httpx.HTTPError, asyncio.TimeoutError):
                 return {"error": "Desktop model service unavailable. Check it on your desktop, then reconnect."}
-        chat, images = await asyncio.gather(probe("/models"), probe("/image-generation/models"))
-        return {"chat_models": [{"id": item["name"], "context_length": item.get("context_length")} for item in chat.get("models", [])],
+        chat, images, media = await asyncio.gather(probe("/models"), probe("/image-generation/models"), probe('/media-generation/models'))
+        return {"chat_models": [{"id": item["name"], "context_length": item.get("context_length"),
+                    **{key:item[key] for key in ('digest','trained_context_length','chat_profile','thinking','capabilities') if key in item}}
+                    for item in chat.get("models", [])],
                 "image_models": [{**{key: item[key] for key in ("id", "name", "dimension_multiple", "supports_lora_training", "supports_long_prompt") if key in item},
                     **({"recommended_settings": {key: value for key, value in item["recommended_settings"].items()
                         if key in {"width", "height", "steps", "guidanceScale", "seed", "longPrompt", "allowLongWait"}
@@ -224,6 +226,10 @@ def create_mobile_api(jobs, access, origin, assets, *, updates=None):
                 "image_runtime": {"ready": images.get("runtime", {}).get("ready", False),
                     "resolution_limits": {key: value for key, value in images.get("runtime", {}).get("resolution_limits", {}).items() if isinstance(value, (int, float))}},
                 "lora_error": "Optional LoRAs could not be loaded. Check the desktop and reconnect." if images.get("lora_error") else None,
+                'media_models':[{key:item[key] for key in ('id','name','kind','family','reference_mode','steps','fixed_steps','guidance','ready') if key in item}
+                    for item in media.get('models',[])],
+                'media_runtime_ready':media.get('runtime_ready',False),
+                'media_error':'Media pipeline unavailable. Check desktop models and runtime.' if media.get('error') else None,
                 "chat_error": chat.get("error"), "image_error": images.get("error") or
                     (None if images.get("runtime", {}).get("ready") else "Image runtime unavailable. Check the desktop.")}
 
@@ -385,6 +391,42 @@ def create_mobile_api(jobs, access, origin, assets, *, updates=None):
             headers["Content-Disposition"] = "attachment; filename*=UTF-8''" + quote(item["name"], safe="")
         return StreamingResponse(response.aiter_bytes(), media_type=response.headers.get("content-type", "application/octet-stream"),
                                  headers=headers, background=BackgroundTask(close))
+
+    @app.get('/api/media/generation/{job_id}')
+    async def generated_media(job_id: uuid.UUID, request: Request, download: bool = False):
+        try:
+            job = jobs.owned(request.state.device['id'],str(job_id))
+        except KeyError as exc:
+            raise HTTPException(404,'Generation not found') from exc
+        identifier = job.get('desktop_job_id','')
+        if job['status'] != 'completed' or job['payload']['kind'] != 'media' or not re.fullmatch('[a-f0-9]{32}',identifier):
+            raise HTTPException(404,'Completed generation not found')
+        video = job.get('media_kind') == 'video'
+        expected_type = 'video/webm' if video else 'image/png'
+        byte_range = request.headers.get('range')
+        if byte_range and not re.fullmatch(r'bytes=(?:\d+-\d*|-\d+)',byte_range):
+            raise HTTPException(416,'Use a single byte range')
+        client,response = jobs.client(),None
+        async def close():
+            if response is not None: await response.aclose()
+            await client.aclose()
+        try:
+            response = await client.send(client.build_request('GET',f'/media-generation/jobs/{identifier}/output',
+                headers={'Accept-Encoding':'identity',**({'Range':byte_range} if byte_range else {})}),stream=True)
+            if (response.status_code not in (200,206)
+                    or response.headers.get('content-type','').split(';')[0] != expected_type
+                    or response.headers.get('content-encoding','identity') != 'identity'):
+                raise HTTPException(404,'Generated media is unavailable')
+        except BaseException:
+            await close();raise
+        headers = {key:response.headers[key] for key in ('content-length','content-range','accept-ranges') if key in response.headers}
+        if download:
+            headers['Content-Disposition'] = f'attachment; filename="Phone-{job_id}.{ "webm" if video else "png"}"'
+        async def content():
+            try:
+                async for chunk in response.aiter_bytes(): yield chunk
+            finally: await close()
+        return StreamingResponse(content(),status_code=response.status_code,media_type=expected_type,headers=headers,background=BackgroundTask(close))
 
     @app.get("/{path:path}")
     def shell(path: str):

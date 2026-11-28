@@ -12,6 +12,7 @@ router = APIRouter(prefix='/media-generation', tags=['media-generation'])
 class MediaRequest(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
     model_id: str = Field(min_length=1, max_length=100)
+    request_id: str | None = Field(default=None, pattern=r'^[a-f0-9]{32}$')
     prompt: str = Field(min_length=1, max_length=12000)
     negative_prompt: str = Field(default='', max_length=12000)
     width: int = Field(default=512, ge=128, le=1536)
@@ -41,6 +42,14 @@ async def submit(request: MediaRequest):
         return {'id': identifier}
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+@router.get('/jobs/{identifier}')
+async def job_state(identifier: str):
+    item = await run_in_threadpool(media.jobs.snapshot, identifier)
+    if item is None:
+        raise HTTPException(404, 'Generation job not found.')
+    return item
 
 
 @router.post('/jobs/{identifier}/cancel')

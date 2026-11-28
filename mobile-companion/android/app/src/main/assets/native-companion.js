@@ -4,7 +4,7 @@
 (() => {
   if (window.__lawNativeReady || !window.LawAndroid?.postMessage) return;
   window.__lawNativeReady = true;
-  const originals = /^\/api\/media\/(?:library\/[A-Za-z0-9_-]{1,100}|session\/[A-Za-z0-9_-]{1,100}\/[A-Za-z0-9_-]{1,100}\/[A-Za-z0-9_-]{1,100})\?download=true$/;
+  const originals = /^\/api\/media\/(?:library\/[A-Za-z0-9_-]{1,100}|session\/[A-Za-z0-9_-]{1,100}\/[A-Za-z0-9_-]{1,100}\/[A-Za-z0-9_-]{1,100}|generation\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\?download=true$/;
   document.addEventListener('click', event => {
     if (!event.isTrusted) return;
     const target = event.target.closest('a[download],button');
@@ -16,7 +16,7 @@
     const path = url.pathname + url.search;
     if (url.origin !== location.origin || !originals.test(path)) return;
     const save = target === original;
-    const share = target.tagName === 'BUTTON' && /^(Prepare to share|Share image)$/.test(target.textContent.trim());
+    const share = target.tagName === 'BUTTON' && /^(Prepare to share|Share image|Share video)$/.test(target.textContent.trim());
     if (!save && !share) return;
     event.preventDefault();
     event.stopImmediatePropagation();

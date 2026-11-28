@@ -23,8 +23,9 @@ assert Path(os.environ["LAW_DATA_DIR"]).is_relative_to(work)
 import main
 from routes import image_generation
 from routes.image_library import router as library_router
+from routes.media_generation import router as media_router
 from mobile_companion import routes as mobile_routes
-from services import image_library, image_store, session_store
+from services import image_library, image_store, session_store, media_generation
 from services.faces import bank
 from mobile_companion.mobile_companion import MobileCompanion, MobileListen
 from services.session_guard import SessionGuard
@@ -73,11 +74,48 @@ desktop.add_middleware(SessionGuard)
 desktop.post("/chat")(main.chat)
 desktop.post("/chat/stop/{request_id}")(main.stop_chat)
 desktop.get("/health")(lambda: {"ok": True})
-desktop.get("/models")(lambda: {"models": [{"name": "Fixture chat model"}]})
+desktop.get("/models")(lambda: {"models": [
+    {"name":"Fixture chat model","digest":"first","context_length":8192,"trained_context_length":32768,
+     "thinking":{"values":[False,True],"default":False}},
+    {"name":"Alternate chat model","digest":"second","context_length":4096,"trained_context_length":8192}]})
 # Register fixture discovery before included routes, which FastAPI may defer.
 desktop.get("/image-generation/models")(lambda: {"models": [{"id": "fixture-image", "name": "Fixture image model"}],
     "loras": [{"id": "fixture-adapter", "name": "Fixture adapter", "base_model_id": "fixture-image"}], "runtime": {"ready": True}})
+media_models = [dict(id='fixture-qwen',name='Fixture reference image',kind='image',family='qwen-image',
+    ready=True,reference_mode='optional',steps=8,fixed_steps=8,guidance=1),
+    dict(id='fixture-wan',name='Fixture video',kind='video',family='wan2.2-5b',ready=True,
+    reference_mode='required',steps=50,guidance=6)]
+desktop.get('/media-generation/models')(lambda:{'models':media_models,'runtime_ready':True})
+def media_validate(request):
+    from services.generation_reference import reference_bytes
+    for reference in request['references']:
+        reference_bytes(reference)
+    return next(item for item in media_models if item['id']==request['model_id'])
+def media_generate(request,directory,cancel,progress):
+    import time
+    import av
+    (work/'media-request.json').write_text(json.dumps(request))
+    progress('Sampling',4,8,seconds_per_step=.1)
+    time.sleep(1)
+    if request['model_id']=='fixture-qwen':
+        Image.new('RGB',(512,512),'#427c83').save(directory/'output.png')
+        return 'output.png'
+    with av.open(str(directory/'output.webm'),'w') as container:
+        stream=container.add_stream('libvpx',rate=12)
+        stream.width=stream.height=64
+        stream.pix_fmt='yuv420p'
+        for index in range(12):
+            frame=av.VideoFrame.from_image(Image.new('RGB',(64,64),(index*20,120,160)))
+            for packet in stream.encode(frame): container.mux(packet)
+        for packet in stream.encode(): container.mux(packet)
+    return 'output.webm'
+media_generation.validate_request=media_validate
+media_generation.generate=media_generate
+media_generation.prepare_runtime=prepare
+from services.image_generation import manager as fixture_image_manager
+fixture_image_manager.unload_for_training=lambda:None
 desktop.include_router(image_generation.router)
+desktop.include_router(media_router)
 desktop.include_router(library_router)
 desktop.include_router(mobile_routes.router)
 

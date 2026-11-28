@@ -48,8 +48,9 @@ public final class CompanionPolicy {
 
     public static String mediaPath(String path) {
         String id = "[A-Za-z0-9_-]{1,100}";
-        if (path == null || !path.matches("/api/media/(library/" + id + "|session/" + id + "/" + id + "/" + id + ")(\\?download=true)?")) {
-            throw new IllegalArgumentException("Only original companion images can be saved or shared.");
+        String job = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
+        if (path == null || !path.matches("/api/media/(library/" + id + "|session/" + id + "/" + id + "/" + id + "|generation/" + job + ")(\\?download=true)?")) {
+            throw new IllegalArgumentException("Only original companion media can be saved or shared.");
         }
         return path.split("\\?", 2)[0] + "?download=true";
     }
@@ -60,7 +61,8 @@ public final class CompanionPolicy {
             case "image/jpeg" -> ".jpg";
             case "image/webp" -> ".webp";
             case "image/gif" -> ".gif";
-            default -> throw new IllegalArgumentException("Unsupported image format.");
+            case "video/webm" -> ".webm";
+            default -> throw new IllegalArgumentException("Unsupported media format.");
         };
         String result = name == null ? "workstation-image" : name.replaceAll("[^A-Za-z0-9 _.-]", "_").replaceAll("^\\.+", "");
         if (result.trim().isEmpty()) result = "workstation-image";

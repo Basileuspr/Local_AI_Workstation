@@ -1,9 +1,16 @@
-param([switch]$SkipChecks, [switch]$ChecksOnly)
+param([switch]$SkipChecks, [switch]$ChecksOnly, [string]$SigningDirectory, [string]$OutputDirectory)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $toolchainPath = Join-Path $env:LOCALAPPDATA 'LocalAIWorkstation\AndroidToolchain\toolchain.json'
 if (-not (Test-Path -LiteralPath $toolchainPath)) { throw 'Run tools/prepare-toolchain.py first.' }
 $toolchain = Get-Content -LiteralPath $toolchainPath -Raw | ConvertFrom-Json
+if ($ChecksOnly -and $SkipChecks) { throw 'ChecksOnly cannot be combined with SkipChecks.' }
+$signing = if ($SigningDirectory) { [System.IO.Path]::GetFullPath($SigningDirectory) } else { Join-Path $env:LOCALAPPDATA 'LocalAIWorkstation\AndroidSigning' }
+$secretPath = Join-Path $signing 'companion-release.dpapi'
+$keyPath = Join-Path $signing 'companion-release.p12'
+if (-not $ChecksOnly -and (-not (Test-Path -LiteralPath $keyPath -PathType Leaf) -or -not (Test-Path -LiteralPath $secretPath -PathType Leaf))) {
+    throw 'The existing signing key and protected password are required. Restore the private signing backup; this build will not create a replacement identity.'
+}
 $previousJava = $env:JAVA_HOME
 $previousAndroid = $env:ANDROID_HOME
 $previousGradle = $env:GRADLE_USER_HOME
@@ -17,7 +24,6 @@ try {
     $env:GRADLE_USER_HOME = $toolchain.gradle_user_home
     $tasks = @('--no-daemon', '--console=plain', '-p', $project)
     if (-not $SkipChecks) { $tasks += @('testReleaseUnitTest', 'lintRelease') }
-    if ($ChecksOnly -and $SkipChecks) { throw 'ChecksOnly cannot be combined with SkipChecks.' }
     if (-not $ChecksOnly) { $tasks += 'assembleRelease' }
     Invoke-Checked $toolchain.gradle $tasks
     if ($ChecksOnly) { return }
@@ -26,28 +32,10 @@ try {
     # Load this host's security module explicitly before using Windows DPAPI.
     Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1') -ErrorAction Stop
 
-    $signing = Join-Path $env:LOCALAPPDATA 'LocalAIWorkstation\AndroidSigning'
-    New-Item -ItemType Directory -Force -Path $signing | Out-Null
-    $account = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
-    # icacls changes this directory's DACL without requesting SACL privileges.
-    Invoke-Checked 'icacls.exe' @($signing, '/grant:r', ('*' + $account.Value + ':(OI)(CI)F'), '/inheritance:r', '/q')
-    $secretPath = Join-Path $signing 'companion-release.dpapi'
-    $keyPath = Join-Path $signing 'companion-release.p12'
-    if ((Test-Path -LiteralPath $keyPath) -and -not (Test-Path -LiteralPath $secretPath)) { throw 'The existing signing key password is missing. Do not replace the key.' }
-    if (-not (Test-Path -LiteralPath $secretPath)) {
-        $bytes = New-Object byte[] 48
-        $random = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-        $random.GetBytes($bytes); $random.Dispose()
-        $secret = ConvertTo-SecureString -String ([Convert]::ToBase64String($bytes)) -AsPlainText -Force
-        ConvertFrom-SecureString -SecureString $secret | Set-Content -LiteralPath $secretPath
-    }
     $securePassword = (Get-Content -LiteralPath $secretPath -Raw).Trim() | ConvertTo-SecureString
     $credential = [System.Management.Automation.PSCredential]::new('signing', $securePassword)
     $env:LAW_ANDROID_KEYSTORE_PASSWORD = $credential.GetNetworkCredential().Password
-    if (-not (Test-Path -LiteralPath $keyPath)) {
-        Invoke-Checked (Join-Path $toolchain.java 'bin\keytool.exe') @('-genkeypair', '-keystore', $keyPath, '-storetype', 'PKCS12', '-storepass:env', 'LAW_ANDROID_KEYSTORE_PASSWORD', '-keypass:env', 'LAW_ANDROID_KEYSTORE_PASSWORD', '-alias', 'companion', '-keyalg', 'RSA', '-keysize', '3072', '-validity', '10000', '-dname', 'CN=Workstation Companion Local Release', '-noprompt')
-    }
-    $output = Join-Path $project 'output'
+    $output = if ($OutputDirectory) { [System.IO.Path]::GetFullPath($OutputDirectory) } else { Join-Path $project 'output' }
     New-Item -ItemType Directory -Force -Path $output | Out-Null
     $buildTools = Join-Path $toolchain.sdk 'build-tools\36.0.0'
     $unsigned = Join-Path $project 'app\build\outputs\apk\release\app-release-unsigned.apk'

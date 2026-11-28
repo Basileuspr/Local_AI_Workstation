@@ -80,6 +80,12 @@ export function ZoomableImage({ src, alt }) {
   </div>;
 }
 
+export function VideoPreview({src}) {
+  const ref=useRef(null);
+  useEffect(()=>{const node=ref.current;node.src=src;return ()=>{node.pause();node.removeAttribute('src');node.load();};},[src]);
+  return <video ref={ref} controls playsInline preload="metadata" aria-label="Generated video" style={{maxWidth:'100%',maxHeight:'65svh'}}/>;
+}
+
 export default function FullImage({ item, onClose }) {
   const dialog = useRef(null);
   const [file, setFile] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState("");
@@ -91,10 +97,10 @@ export default function FullImage({ item, onClose }) {
     finally { setBusy(false); }
   }
   return <dialog ref={dialog} className="viewer" aria-label={item.name} onCancel={onClose}>
-    <div className="row"><h2>{item.name}</h2><button autoFocus onClick={onClose} aria-label="Close image">✕</button></div>
-    <ZoomableImage key={item.url} src={mediaUrl(item.url)} alt={item.name} />
-    <div className="row"><a className="button primary" href={mediaUrl(item.url, true)} download={item.name}>Download original</a><button disabled={busy} onClick={share}>{busy ? "Preparing…" : file ? "Share image" : "Prepare to share"}</button></div>
-    {file && <p className="muted">Original ready. Tap Share image to choose an app.</p>}
+    <div className="row"><h2>{item.name}</h2><button autoFocus onClick={onClose} aria-label={item.kind==='video'?'Close video':'Close image'}>✕</button></div>
+    {item.kind==='video'?<VideoPreview key={item.url} src={mediaUrl(item.url)}/>:<ZoomableImage key={item.url} src={mediaUrl(item.url)} alt={item.name} />}
+    <div className="row"><a className="button primary" href={mediaUrl(item.url, true)} download={item.name}>Download original</a><button disabled={busy} onClick={share}>{busy ? "Preparing…" : file ? (item.kind==='video'?"Share video":"Share image") : "Prepare to share"}</button></div>
+    {file && <p className="muted">Original ready. Tap Share to choose an app.</p>}
     {error && <p role="alert" className="error">{error}</p>}
     <p className="muted">Original desktop file · full resolution</p>
   </dialog>;

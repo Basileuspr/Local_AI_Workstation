@@ -1,5 +1,40 @@
 # Companion validation
 
+## November 28 model settings, media and Android 0.4.0
+
+Phone model profiles now preserve context, thinking, response cap and sampling
+per installed model digest. Qwen/Wan submissions use visible Gallery identities,
+the existing GPU queue and stable request receipts; completed media stays under
+the submitting device's authorization. Native 0.4.0 supports WebM transfers and
+applies the selected-origin policy to service workers. Release signing requires
+the existing identity and never generates a replacement key.
+
+- Full frontend: 1,736 passed; 3 existing skips. Companion subset: 66 passed.
+- Companion backend/publication plus shared media tests: 165 unique cases passed
+  across the main run and five added access-policy cases. Coverage includes
+  concurrent/restarted request retries, changed-payload rejection, queue refusal,
+  cancellation during acceptance, hidden/locked references, arbitrary-source
+  rejection, device-owned output, byte ranges and safe media types.
+- Isolated HTTPS Chromium at 390 × 844 passed profile switching/reload, exact
+  context/thinking submission, saved-reference video generation, real WebM
+  decoding/playback/download and viewer retention across session refreshes.
+  Existing chat/batch/gallery/character/update/draft/pairing/offline checks passed.
+  Inference in this walkthrough was synthetic, with temporary data and builds.
+- Android: 15 JVM tests passed; release lint completed with 0 errors and 6
+  existing warnings. Ten synthetic native-adapter checks passed, including WebM
+  sharing, malformed paths, foreign origins and untrusted script clicks.
+- Actual APK manifest is `com.localai.workstation.companion`, version code 4,
+  version 0.4.0. Its signature matches the verified preceding 0.3.0 APK; signature
+  and 16 KiB alignment checks passed. A missing-signing-identity exercise failed
+  before compilation and created no key.
+
+The existing installed dependencies, live desktop, hosted assets, pairing/jobs,
+VPN/firewall/certificate settings and previous APK output were preserved.
+The original signing identity was restored into protected local signing storage.
+Physical-phone installation, Android service-worker behavior, native share/storage
+and real Qwen/Wan inference through this phone UI remain device/provider acceptance
+checks. The separate scene-continuity GPU run does not establish those checks.
+
 ## October 23 phone workflow fixes
 
 Named creation and metadata-only renaming, atomic image batches and ordered

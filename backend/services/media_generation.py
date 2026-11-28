@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -335,24 +336,56 @@ class MediaJobs:
                          url=f'/media-generation/jobs/{item["id"]}/output' if item['status'] == 'completed' and item.get('output') else None)
                     for item in sorted(self.jobs.values(), key=lambda item: item['created_at'], reverse=True)[:100]]
 
+    def snapshot(self, identifier):
+        self.load()
+        queued = next((job for job in queue.snapshot()['jobs'] if job['request_id'] == identifier), {})
+        with self.lock:
+            item = self.jobs.get(identifier)
+            if item is None:
+                return None
+            return dict(item, status='cancelling' if queued.get('status') == 'cancelling' else item['status'],
+                position=queued.get('position'), progress=self._progress(item, time.time()),
+                url=f'/media-generation/jobs/{identifier}/output' if item['status'] == 'completed' and item.get('output') else None)
+
     async def submit(self, request):
-        self.load(); spec = await asyncio.to_thread(validate_request, request)
-        identifier = uuid.uuid4().hex
-        request = dict(request, seed=request['seed'] if request.get('seed') is not None else secrets.randbelow(2**31))
-        directory = OUTPUT_DIR / identifier; directory.mkdir()
-        item = {'id': identifier, 'model_id': request['model_id'], 'name': spec['name'], 'kind': spec['kind'],
-                'status': 'queued', 'created_at': time.time(), 'request': request, 'phase': 'Queued', 'error': None}
-        profile = ':'.join(str(request.get(key)) for key in ('model_id', 'width', 'height', 'frames', 'steps', 'guidance'))
-        profile += f":refs={len(request.get('references', []))}"
-        job = queue.enqueue('media-generation', spec['name'], request_id=identifier, model=request['model_id'], timing_profile=profile)
-        try:
-            with self.lock:
+        self.load()
+        submitted = dict(request)
+        identifier = submitted.pop('request_id', None) or uuid.uuid4().hex
+        if not re.fullmatch('[a-f0-9]{32}', identifier):
+            raise ValueError('Invalid generation request ID.')
+        digest = hashlib.sha256(json.dumps(submitted, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).hexdigest()
+        def repeated():
+            previous = self.jobs.get(identifier)
+            if previous and previous.get('submission_sha256') != digest:
+                raise ValueError('Generation request ID already belongs to different settings.')
+            return previous is not None
+        with self.lock:
+            if repeated(): return identifier
+        spec = await asyncio.to_thread(validate_request, submitted)
+        with self.lock:
+            # Two callers can finish model validation together. Publish once.
+            if repeated(): return identifier
+            request = dict(submitted, seed=submitted['seed'] if submitted.get('seed') is not None else secrets.randbelow(2**31))
+            directory = OUTPUT_DIR / identifier
+            item = {'id': identifier, 'model_id': request['model_id'], 'name': spec['name'], 'kind': spec['kind'],
+                    'status': 'queued', 'created_at': time.time(), 'request': request, 'phase': 'Queued', 'error': None,
+                    'submission_sha256': digest}
+            profile = ':'.join(str(request.get(key)) for key in ('model_id', 'width', 'height', 'frames', 'steps', 'guidance'))
+            profile += f":refs={len(request.get('references', []))}"
+            job = None
+            created = False
+            try:
+                directory.mkdir(); created = True
+                job = queue.enqueue('media-generation', spec['name'], request_id=identifier, model=request['model_id'], timing_profile=profile)
                 self.jobs[identifier] = item; self.save(item)
-        except Exception:
-            self.jobs.pop(identifier, None)
-            queue.finish(job, 'Could not save the generation request.')
-            raise
-        self.tasks[identifier] = asyncio.create_task(self.execute(job, item, directory))
+            except Exception:
+                self.jobs.pop(identifier, None)
+                if job is not None: queue.finish(job, 'Could not save the generation request.')
+                if created:
+                    try: directory.rmdir()  # Only our empty, unpublished directory.
+                    except OSError: pass
+                raise
+            self.tasks[identifier] = asyncio.create_task(self.execute(job, item, directory))
         return identifier
 
     async def execute(self, job, item, directory):

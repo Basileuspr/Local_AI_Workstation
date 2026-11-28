@@ -44,7 +44,7 @@ app.whenReady().then(async () => {
     catch (error) { throw Error(`Browser check failed: ${code}\n${error.message}`); }
   };
   const until = async (code, label) => { for (let i = 0; i < 300; i++) { if (await js(code)) return; await pause(50); } throw Error(label + '\n' + await js('document.body.innerText')); };
-  const click = async text => { const find = `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)})`; await until(`!!(${find}) && !(${find}).disabled`, text); await js(`(${find}).click()`); };
+  const click = async text => { const find = `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)})`; await until(`!!(${find}) && !(${find}).matches(':disabled')`, text); await js(`(${find}).click()`); };
   const set = async (selector, value) => { await until(`!!document.querySelector(${JSON.stringify(selector)})`, selector); await js(`(()=>{const field=document.querySelector(${JSON.stringify(selector)});const prototype=field instanceof HTMLSelectElement?HTMLSelectElement.prototype:field instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(prototype,'value').set.call(field,${JSON.stringify(value)});field.dispatchEvent(new Event(field instanceof HTMLSelectElement?'change':'input',{bubbles:true}));})()`); };
   const capture = async name => { await pause(200); fs.writeFileSync(path.join(work, name), (await win.webContents.capturePage()).toPNG()); };
   const checkImageGestures = async () => {
@@ -86,10 +86,20 @@ app.whenReady().then(async () => {
   await js("document.querySelector('[aria-label=\"Close image\"]').click()");
   await js("document.querySelector('.mobile-response-options').open=true");
   await set('[aria-label="Maximum output tokens"]', '1537');
+  await set('[aria-label="Session context"]', '16384');
+  await set('[aria-label="Thinking mode"]', 'true');
+  await set('[aria-label="Temperature"]', '0.35');
+  await set('[aria-label="Chat model"]', 'Alternate chat model');
+  assert.equal(await js("document.querySelector('[aria-label=\"Session context\"]').value"), '4096');
+  await set('[aria-label="Chat model"]', 'Fixture chat model');
+  assert.equal(await js("document.querySelector('[aria-label=\"Maximum output tokens\"]').value"), '1537');
+  assert.equal(await js("document.querySelector('[aria-label=\"Session context\"]').value"), '16384');
   await set('#chat-prompt', 'Plan a short creative afternoon');
   await click('Send ↗');
   await until("document.querySelector('.messages')?.textContent.includes('WORKSTATION · running')", 'live stream');
   assert.equal(JSON.parse(fs.readFileSync(path.join(work, 'chat-request.json'))).options.num_predict, 1537);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(work, 'chat-request.json'))).options.num_ctx, 16384);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(work, 'chat-request.json'))).think, true);
   assert(await js("[...document.querySelectorAll('button')].some(n=>n.textContent==='Stop reply')"), 'Stop reply is reachable from chat');
   await capture('chat-stream.png');
   // Closing/reloading an observer must not cancel its server-owned job.
@@ -256,6 +266,39 @@ app.whenReady().then(async () => {
   await js("document.querySelector('.character-references').scrollIntoView({block:'start'})");
   await capture('character-references.png');
   console.log('Character intake, persistence, stale-draft protection and zoomable references passed');
+  await set('.session-picker select',fixture.session_id);
+  await click('✧Create');
+  await click('Reference images & video');
+  await set('[aria-label="Media model"]','fixture-wan');
+  await set('[aria-label="Media prompt"]','A gentle camera movement');
+  await js("document.querySelector('.media-generation details').open=true");
+  await until("document.querySelector('.media-reference-grid input:enabled')",'visible reference inventory');
+  await js("document.querySelector('.media-reference-grid input').click()");
+  const selectedReference=await js("document.querySelector('.media-reference-grid input:checked')?.closest('label').textContent");
+  assert(selectedReference,'an explicit visible reference was selected');
+  await capture('media-generation-controls.png');
+  await click('Generate video');
+  await click('View jobs');
+  await until("[...document.querySelectorAll('.job')].some(job=>job.textContent.includes('A gentle camera movement')&&job.textContent.includes('completed'))",'reference video completed');
+  const mediaRequest=JSON.parse(fs.readFileSync(path.join(work,'media-request.json')));
+  assert.equal(mediaRequest.references.length,1);
+  assert(mediaRequest.references[0].startsWith('blob:'));
+  assert.deepEqual([mediaRequest.width,mediaRequest.height,mediaRequest.steps,mediaRequest.guidance,mediaRequest.frames,mediaRequest.fps],[512,512,50,6,17,16]);
+  await click('View generated video');
+  await until("document.querySelector('video')?.readyState>=2",'generated WebM decoded');
+  await js("document.querySelector('video').play()");
+  await until("document.querySelector('video')?.currentTime>0",'generated video plays');
+  await pause(5500);
+  assert(await js("!!document.querySelector('video')"),'session refresh retains the media viewer');
+  assert.equal(await js('document.documentElement.scrollWidth<=innerWidth'),true,'video controls fit phone');
+  const videoDownload=await js("fetch(document.querySelector('dialog a[download]').href).then(async response=>({status:response.status,type:response.headers.get('content-type'),size:(await response.arrayBuffer()).byteLength}))");
+  assert.equal(videoDownload.status,200);
+  assert.equal(videoDownload.type,'video/webm');
+  assert(videoDownload.size>0);
+  await capture('generated-video.png');
+  await js("document.querySelector('[aria-label=\"Close video\"]').click()");
+  assert.equal(await js("document.querySelectorAll('video').length"),0);
+  console.log('Per-model profiles and saved-reference video submission, decoding and download passed');
   if (updateQA) {
     const desktop = async (route = '', method = 'GET') => {
       const response = await fetch(`http://127.0.0.1:${localPort}/mobile${route}`, {method,
@@ -307,7 +350,7 @@ app.whenReady().then(async () => {
   assert(cacheKeys.every(url => !new URL(url).pathname.startsWith('/api/')), 'private data must never enter CacheStorage');
   const cookies = await win.webContents.session.cookies.get({ url: fixture.origin });
   assert(cookies.some(cookie => cookie.name === '__Host-law-mobile' && cookie.secure && cookie.httpOnly));
-  assert.deepEqual(await js('Object.keys(localStorage)'), ['law-mobile-output-tokens'], 'only the non-private output-size preference is persisted');
+  assert.deepEqual(await js('Object.keys(localStorage)'), ['law-mobile-model-profiles-v1'], 'only model preferences are persisted');
   assert.equal(await js('sessionStorage.length'), 0);
   await win.webContents.session.enableNetworkEmulation({ offline: true });
   await win.reload();

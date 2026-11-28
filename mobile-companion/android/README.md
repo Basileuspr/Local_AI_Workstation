@@ -1,13 +1,13 @@
 # Workstation Companion for Android
 
-This is the native source for Companion **0.3.0** (version code **3**), now kept
+This is the native source for Companion **0.4.0** (version code **4**), now kept
 with the desktop and phone web application. It requires Android 10 or newer,
 targets API 36, and contains no native ABI-specific libraries. The application ID
 is `com.localai.workstation.companion`.
 
 The APK opens the desktop-hosted phone interface in Android WebView. Chat,
 Create, Gallery and Jobs follow that interface; inference and saved work stay on
-the desktop. Native features include QR pairing handoff, original-image saving
+the desktop. Native features include QR pairing handoff, original-image/WebM saving
 and sharing, back navigation, and the Tailscale connection helper.
 
 ## Install or update in the right order
@@ -79,6 +79,9 @@ material. Adapter QA uses the repository Electron runtime with synthetic data.
 The build repeats native checks, compiles, aligns and signs the APK, verifies the
 signature and alignment, and writes `output/SHA256SUMS.txt`. The output filename
 comes from `app/build.gradle`. Output and Gradle caches are ignored by Git.
+Use `tools/build-apk.ps1 -OutputDirectory <absolute-temporary-folder>` for a
+validation release without replacing earlier native output. Adapter QA also
+writes its result to an isolated temporary directory.
 
 For a new local build environment, review and run:
 
@@ -96,9 +99,16 @@ The persistent release key stays in
 `%LOCALAPPDATA%\LocalAIWorkstation\AndroidSigning\companion-release.p12` with a
 Windows DPAPI-protected password. Preserve this private key and a recoverable
 backup; never publish it or generate a replacement for an existing installation.
-A different PC's fresh key cannot update an APK signed on this PC. Increment
-`versionCode` for a new native release. SDKs, caches, keys and device settings are
-local to each computer.
+Release builds fail before compilation if the existing key or protected password
+is absent. `-SigningDirectory` can point to a restored identity; the build never
+creates one. Increment `versionCode` for a new native release and compare the
+actual APK signer to the preceding release before distributing an upgrade.
+
+Version 0.4.0 applies the selected HTTPS-origin boundary to service-worker
+requests as well as WebView requests. Workers cannot access file/content URLs
+or other origins; closing the selected desktop installs a deny-all worker
+policy. Original generated WebM files use the existing authenticated transfer
+path and the same 64 MB limit as images.
 
 ## Verification boundary
 

@@ -26,6 +26,8 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.CookieManager;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ServiceWorkerClient;
+import android.webkit.ServiceWorkerController;
 import android.webkit.SslErrorHandler;
 import android.webkit.URLUtil;
 import android.webkit.WebChromeClient;
@@ -68,7 +70,7 @@ import javax.net.ssl.HttpsURLConnection;
 public final class MainActivity extends Activity {
     private static final int BACKGROUND = Color.rgb(16, 28, 38);
     private static final int ACCENT = Color.rgb(124, 228, 208);
-    private static final long MAX_IMAGE_BYTES = 64L * 1024 * 1024;
+    private static final long MAX_MEDIA_BYTES = 64L * 1024 * 1024;
     private static final String TAILSCALE_PACKAGE = "com.tailscale.ipn";
     private static final ComponentName TAILSCALE_RECEIVER = new ComponentName(TAILSCALE_PACKAGE, TAILSCALE_PACKAGE + ".IPNReceiver");
     private final ExecutorService transfers = Executors.newSingleThreadExecutor();
@@ -77,7 +79,7 @@ public final class MainActivity extends Activity {
     private WebView web;
     private ProgressBar progress;
     private TextView connection;
-    private String origin;
+    private volatile String origin;
     private String adapter;
     private String launchFragment = "";
     private boolean pageFailed;
@@ -161,9 +163,28 @@ public final class MainActivity extends Activity {
         return result;
     }
     private void disposeWeb() {
+        configureServiceWorkers(null);
         connectionHandler.removeCallbacks(recoverConnection); recovery.stop();
         dismissConnectionError();
         if (web != null) { root.removeView(web); web.stopLoading(); web.destroy(); web = null; }
+    }
+
+    private static WebResourceResponse blockedRequest() {
+        return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
+    }
+
+    private static void configureServiceWorkers(String allowedOrigin) {
+        // Service workers outlive individual pages and bypass WebViewClient.
+        // Capture only the selected origin, never the Activity or its cookies.
+        ServiceWorkerController controller = ServiceWorkerController.getInstance();
+        controller.getServiceWorkerWebSettings().setAllowFileAccess(false);
+        controller.getServiceWorkerWebSettings().setAllowContentAccess(false);
+        controller.getServiceWorkerWebSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);
+        controller.setServiceWorkerClient(new ServiceWorkerClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request) {
+                return CompanionPolicy.sameOrigin(allowedOrigin, request.getUrl().toString()) ? null : blockedRequest();
+            }
+        });
     }
 
     private void showSetup(String error) {
@@ -241,6 +262,7 @@ public final class MainActivity extends Activity {
         settings.setSupportMultipleWindows(false); settings.setGeolocationEnabled(false);
         settings.setMediaPlaybackRequiresUserGesture(true); settings.setSafeBrowsingEnabled(true);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        configureServiceWorkers(origin);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
@@ -273,7 +295,7 @@ public final class MainActivity extends Activity {
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 if (CompanionPolicy.sameOrigin(origin, request.getUrl().toString())) return null;
-                return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
+                return blockedRequest();
             }
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
                 if (view != web) return;
@@ -470,7 +492,7 @@ public final class MainActivity extends Activity {
         final String transferOrigin = origin;
         final String cookie = CookieManager.getInstance().getCookie(origin + path);
         if (cookie == null || cookie.isEmpty()) { transferring.set(false); toast("Pair this app with the desktop first."); return; }
-        toast(share ? "Preparing original image…" : "Saving original image…");
+        toast(share ? "Preparing original file…" : "Saving original file…");
         transfers.execute(() -> {
             HttpsURLConnection request = null; File file = null;
             try {
@@ -479,12 +501,12 @@ public final class MainActivity extends Activity {
                 request.setConnectTimeout(15000); request.setReadTimeout(30000);
                 request.setRequestProperty("Cookie", cookie); request.setRequestProperty("Origin", transferOrigin);
                 request.setRequestProperty("X-LAW-Mobile", "1");
-                if (request.getResponseCode() != 200) throw new IllegalStateException("Image unavailable. Reconnect or pair again, then retry.");
+                if (request.getResponseCode() != 200) throw new IllegalStateException("Media unavailable. Reconnect or pair again, then retry.");
                 String mime = request.getContentType();
-                if (mime == null) throw new IllegalStateException("The desktop returned an unknown image type.");
+                if (mime == null) throw new IllegalStateException("The desktop returned an unknown media type.");
                 mime = mime.split(";", 2)[0].trim().toLowerCase(java.util.Locale.ROOT);
                 String name = CompanionPolicy.safeName(URLUtil.guessFileName(transferOrigin + path, request.getHeaderField("Content-Disposition"), mime), mime);
-                if (request.getContentLengthLong() > MAX_IMAGE_BYTES) throw new IllegalStateException("This image exceeds the app's 64 MB transfer limit.");
+                if (request.getContentLengthLong() > MAX_MEDIA_BYTES) throw new IllegalStateException("This file exceeds the app's 64 MB transfer limit.");
                 File folder = new File(getCacheDir(), "shared-images");
                 if (!folder.isDirectory() && !folder.mkdirs()) throw new IllegalStateException("Cannot create image cache.");
                 file = new File(folder, UUID.randomUUID() + "-" + name);
@@ -493,10 +515,10 @@ public final class MainActivity extends Activity {
                     byte[] buffer = new byte[65536]; long total = 0; int count;
                     while ((count = input.read(buffer)) != -1) {
                         total += count;
-                        if (total > MAX_IMAGE_BYTES || Thread.currentThread().isInterrupted() || System.nanoTime() > deadline) throw new IllegalStateException("Transfer limit reached. Try again.");
+                        if (total > MAX_MEDIA_BYTES || Thread.currentThread().isInterrupted() || System.nanoTime() > deadline) throw new IllegalStateException("Transfer limit reached. Try again.");
                         output.write(buffer, 0, count);
                     }
-                    if (total == 0) throw new IllegalStateException("The desktop returned an empty image.");
+                    if (total == 0) throw new IllegalStateException("The desktop returned an empty file.");
                 }
                 if (share) {
                     File shared = file; String type = mime;
@@ -504,9 +526,9 @@ public final class MainActivity extends Activity {
                         if (isDestroyed() || isFinishing() || !transferOrigin.equals(origin)) return;
                         Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".files", shared);
                         Intent intent = new Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri);
-                        intent.setClipData(ClipData.newRawUri("Original image", uri));
+                        intent.setClipData(ClipData.newRawUri("Original file", uri));
                         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                        try { startActivity(Intent.createChooser(intent, "Share original image")); }
+                        try { startActivity(Intent.createChooser(intent, "Share original file")); }
                         catch (android.content.ActivityNotFoundException error) { toast("No sharing app is available. Use Download original."); }
                     });
                     file = null; // Retain briefly for the receiving app; cleanup is bounded to this cache folder.
@@ -515,7 +537,7 @@ public final class MainActivity extends Activity {
                     runOnUiThread(() -> { if (!isDestroyed()) toast("Saved to Downloads / Workstation."); });
                 }
             } catch (Exception error) {
-                String message = error instanceof IllegalStateException || error instanceof IllegalArgumentException ? error.getMessage() : "Image transfer failed. Check the private connection and try again.";
+                String message = error instanceof IllegalStateException || error instanceof IllegalArgumentException ? error.getMessage() : "Media transfer failed. Check the private connection and try again.";
                 runOnUiThread(() -> { if (!isDestroyed()) toast(message); });
             } finally {
                 if (request != null) request.disconnect();

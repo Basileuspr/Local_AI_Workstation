@@ -352,7 +352,12 @@ def test_model_controls_share_desktop_capabilities_without_paths(service, monkey
     pair(service, client)
     async def local(path):
         if path == "/models":
-            return {"models": []}
+            return {"models": [{"name":"chat", "digest":"abc", "trained_context_length":32768,
+                "thinking":{"supported":True,"default":False}, "path":"private-chat-path"}]}
+        if path == '/media-generation/models':
+            return {'models':[{'id':'qwen','name':'Qwen','kind':'image','family':'qwen-image','ready':True,
+                'reference_mode':'optional','steps':8,'fixed_steps':8,'guidance':1,'path':'private-model-path'}],
+                'runtime_ready':True,'error':'private-runtime-path'}
         return {"models": [{"id": "fixture", "name": "Fixture", "path": "private-model-path",
             "dimension_multiple": 8, "supports_long_prompt": True, "supports_lora_training": True,
             "recommended_settings": {"steps": 30, "guidanceScale": 6, "outputDir": "private-output-path"}}],
@@ -366,6 +371,9 @@ def test_model_controls_share_desktop_capabilities_without_paths(service, monkey
     assert value["image_models"][0]["recommended_settings"] == {"steps": 30, "guidanceScale": 6}
     assert value["image_loras"][0]["trigger_word"] == "watercolor"
     assert value["image_runtime"]["resolution_limits"]["standard_max_side"] == 1024
+    assert value['chat_models'][0]['trained_context_length'] == 32768
+    assert value['chat_models'][0]['thinking']['default'] is False
+    assert value['media_runtime_ready'] and value['media_models'][0]['fixed_steps'] == 8
     assert "private-" not in response.text
 
 
@@ -877,3 +885,144 @@ def test_mobile_custom_output_budget_reaches_provider_and_survives_retry_and_rel
             await jobs.submit("phone", job_id, spec(session, output_tokens=2048))
         await jobs.close()
     asyncio.run(scenario())
+
+
+def test_mobile_model_profile_reaches_provider_and_is_immutable_on_retry(tmp_path):
+    captured = []
+    async def provider(request):
+        captured.append(json.loads(request.content))
+        return httpx.Response(200, text='data: {"token":"Hello","done":true}\n\n', headers={'content-type':'text/event-stream'})
+    jobs = MobileJobs(tmp_path/'profiles', 'http://127.0.0.1:8000', 'test-session-token', transport=httpx.MockTransport(provider))
+    async def scenario():
+        session = session_store.create_session()
+        payload = spec(session, output_tokens=2048, context_window=16384, think=False,
+            temperature=.35, top_p=.8, top_k=25, repeat_penalty=1.05)
+        identifier = str(uuid.uuid4())
+        await jobs.submit('phone',identifier,payload)
+        await asyncio.gather(*jobs.tasks.values())
+        assert captured[0]['think'] is False
+        assert captured[0]['options'] == {'num_predict':2048,'num_ctx':16384,'temperature':.35,'top_p':.8,'top_k':25,'repeat_penalty':1.05}
+        await jobs.submit('phone',identifier,payload)
+        assert len(captured) == 1
+        with pytest.raises(ValueError,match='another request'):
+            await jobs.submit('phone',identifier,payload.model_copy(update={'context_window':8192}))
+        await jobs.close()
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize('changes', [{'context_window':True},{'context_window':262145},{'think':'unbounded'},
+    {'temperature':float('nan')},{'top_p':2},{'top_k':1.5},{'repeat_penalty':-1}])
+def test_mobile_profile_rejects_invalid_values(changes):
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError):
+        MobileSubmission(kind='chat',session_id='chat',expected_revision='revision',model='local',prompt='Hello',**changes)
+
+
+def test_media_reference_copies_recheck_hidden_and_vault_access(monkeypatch):
+    from mobile_companion.mobile_media import reference_copies
+    from services.generation_reference import reference_bytes
+    import hashlib
+    data = io.BytesIO()
+    Image.new('RGB',(256,256),'blue').save(data,'PNG')
+    original = data.getvalue()
+    session = session_store.create_session()
+    session_store.append_messages(session['id'],[{'id':'reply','role':'assistant','content':'Fixture',
+        'generatedImages':[{'id':'picture','name':'Reference.png','src':'data:image/png;base64,'+base64.b64encode(original).decode()}]}])
+    identity = f'session/{session["id"]}/reply/picture'
+    assert reference_bytes(reference_copies([identity])[0]) == original
+    session_store.hide_session_image(session['id'],'picture')
+    with pytest.raises(ValueError,match='no longer visible'):
+        reference_copies([identity])
+    session_store.hide_session_image(session['id'],'picture',False)
+    monkeypatch.setattr(image_vault,'locked_hashes',lambda:{hashlib.sha256(original).hexdigest()})
+    with pytest.raises(ValueError,match='no longer visible'):
+        reference_copies([identity])
+
+
+def test_library_reference_visibility_is_rechecked_after_inventory(monkeypatch):
+    from mobile_companion import mobile_api
+    from mobile_companion.mobile_media import reference_copies
+    monkeypatch.setattr(mobile_api,'gallery_items',lambda:[{'id':'library/visible','name':'Reference.png'}])
+    monkeypatch.setattr(image_library,'public_index',lambda:{'images':[{'id':'visible','hidden':True}]})
+    with pytest.raises(ValueError,match='no longer visible'):
+        reference_copies(['library/visible'])
+
+
+@pytest.mark.parametrize('identity',['../private','blob:private','https://outside/image.png','library/a/../../private'])
+def test_media_references_cannot_name_arbitrary_sources(identity):
+    with pytest.raises(ValueError):
+        MobileSubmission(kind='media',session_id='chat',expected_revision='revision',model='qwen',prompt='Hello',reference_ids=[identity])
+
+
+@pytest.mark.parametrize('cancel_on_accept',[False,True])
+def test_media_receipt_preserves_identity_settings_progress_and_cancel_race(tmp_path,monkeypatch,cancel_on_accept):
+    from mobile_companion import mobile_media
+    monkeypatch.setattr(mobile_media,'reference_copies',lambda ids:['blob:verified'] if ids==['library/visible'] else [])
+    jobs = MobileJobs(tmp_path/'media','http://127.0.0.1:8000','test-session-token')
+    calls, identifier = [], str(uuid.uuid4())
+    async def local(path,method='GET',body=None):
+        calls.append((path,method,body))
+        if path=='/media-generation/jobs':
+            if cancel_on_accept:
+                await jobs.cancel('phone',identifier)
+            return {'id':uuid.UUID(identifier).hex}
+        if path.endswith('/cancel'):
+            return {'ok':True}
+        return {'status':'cancelled' if cancel_on_accept else 'completed','kind':'video',
+            'progress':{'step':8,'total_steps':8,'elapsed_seconds':12,'estimated_remaining_seconds':0,
+                'waiting_seconds':float('inf'),'last_activity_seconds':True,'private_path':'secret'}}
+    monkeypatch.setattr(jobs,'local',local)
+    async def exercise():
+        session = session_store.create_session()
+        payload = MobileSubmission(kind='media',model='wan-fixture',prompt='A small camera motion',
+            session_id=session['id'],expected_revision=session['revision'],width=512,height=512,
+            steps=8,guidance_scale=1,frames=17,fps=16,reference_ids=['library/visible'])
+        await jobs.submit('phone',identifier,payload)
+        await asyncio.gather(*jobs.tasks.values())
+        receipt = jobs.public(jobs.owned('phone',identifier))
+        assert receipt['status']==('cancelled' if cancel_on_accept else 'completed')
+        assert receipt['progress']['elapsed_seconds']==12 and receipt['progress']['step']==8
+        assert not {'private_path','waiting_seconds','last_activity_seconds'} & receipt['progress'].keys()
+        if not cancel_on_accept:
+            assert receipt['media']=={'url':f'/api/media/generation/{identifier}','kind':'video','name':'Phone generation.webm'}
+        assert session_store.get_session(session['id'])['messages']==[]
+        submitted = next(body for path,method,body in calls if path=='/media-generation/jobs')
+        assert submitted['request_id']==uuid.UUID(identifier).hex and submitted['references']==['blob:verified']
+        assert submitted['seed'] is None and submitted['frames']==17
+        assert 'reference_ids' not in submitted
+        await jobs.submit('phone',identifier,payload)
+        assert sum(path=='/media-generation/jobs' for path,_,_ in calls)==1
+        if cancel_on_accept:
+            assert any(path.endswith('/cancel') for path,_,_ in calls)
+        await jobs.close()
+    asyncio.run(exercise())
+
+
+def test_generated_video_download_enforces_owner_type_and_range(service):
+    service,client = service
+    device,_ = pair(service,client)
+    identifier,desktop_id = str(uuid.uuid4()),'d'*32
+    service.jobs.store.insert('incoming',identifier,device['id'],{'kind':'media'})
+    service.jobs.store.update('incoming',identifier,status='completed',desktop_job_id=desktop_id,media_kind='video')
+    calls,content_type = [],'video/webm'
+    def output(request):
+        calls.append(request)
+        assert request.url.path==f'/media-generation/jobs/{desktop_id}/output'
+        assert request.headers['accept-encoding']=='identity'
+        return httpx.Response(206,content=b'webm',headers={'content-type':content_type,'content-range':'bytes 0-3/20',
+            'accept-ranges':'bytes'})
+    service.jobs.transport = httpx.MockTransport(output)
+    url = f'/api/media/generation/{identifier}'
+    response = client.get(url+'?download=true',headers={'Range':'bytes=0-3'})
+    assert response.status_code==206 and response.content==b'webm'
+    assert response.headers['content-range']=='bytes 0-3/20' and response.headers['content-length']=='4'
+    assert calls[-1].headers['range']=='bytes=0-3' and '.webm' in response.headers['content-disposition']
+    assert client.get(url,headers={'Range':'bytes=0-3,5-9'}).status_code==416
+    content_type='text/html'
+    assert client.get(url).status_code==404
+    service.jobs.transport=httpx.MockTransport(lambda request:httpx.Response(200,content=b'',headers={'content-type':'video/webm','content-encoding':'gzip'}))
+    assert client.get(url).status_code==404
+    service.jobs.store.update('incoming',identifier,peer_id='another-phone')
+    assert client.get(url).status_code==404
+    client.cookies.clear()
+    assert client.get(url).status_code==401

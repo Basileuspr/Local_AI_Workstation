@@ -82,6 +82,12 @@ Select saved/new chats, an installed chat model and response controls. Exact
 response limits and thinking follow the [shared chat contract](../../docs/chat/CHAT_GUIDE.md).
 Code blocks provide touch-friendly Copy code.
 
+**Model settings** remembers context, thinking, exact response cap and sampling
+controls separately for each installed model version on this phone. Switching
+models restores that model's settings. **Reset this model's settings** restores
+its defaults. An accepted job retains the settings submitted with it; later
+changes affect later submissions. Larger context windows require more memory.
+
 **New** asks for a conversation name. **Rename** updates the selected conversation's
 name on both phone and desktop, preserving its messages and images. A stale rename
 asks you to reload/retry rather than overwriting newer work.
@@ -112,6 +118,28 @@ Gallery supports original-image viewing, gestures, download and supported sharin
 The native Android viewer and a browser have different platform capabilities.
 Private API responses/media are excluded from the shell’s offline cache; pairing
 does not mean private work is available offline.
+
+## Reference images and video
+
+Under **Create → Reference images & video**, select an available Qwen/Wan model.
+Choose up to four saved reference images for Qwen, or one for video. A model that
+requires an image cannot submit without it. The picker shows the newest 48 visible
+Gallery images; hidden and vault-locked images are excluded and access is checked
+again when execution starts. Import additional photos using the desktop first.
+This screen does not upload files from the phone.
+
+Model selection fills its step/guidance defaults. Enter the prompt and dimensions,
+and video frames/rate when applicable. Fixed-step models retain their required
+schedule. Accepted media jobs share the desktop GPU queue and remain visible in
+**Jobs**, with measured progress and approximate timing when available. Open the
+completed result there to view, play or download the original. Media jobs do not
+append a chat message. A lost connection or restart never automatically replays
+an accepted request; inspect desktop results before submitting a new request.
+
+The browser can play generated WebM. Native WebM saving/sharing requires Companion
+0.4.0; support in a receiving app depends on that app. Native transfers retain the
+64 MB bound. Reference prompts and selections are drafts, included in the hosted
+update's explicit keep-editing/clear-and-update choice.
 
 ## Character intake
 

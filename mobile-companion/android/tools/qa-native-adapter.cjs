@@ -49,8 +49,13 @@ app.whenReady().then(async () => {
   assert.deepEqual((await js('messages')).at(-1), { action: 'share', path: '/api/media/session/s/m/i?download=true' });
   await click('close');
   assert.equal((await js('messages')).length, 3, 'Close remains a normal viewer action');
-  const result = { passed: true, checks: 8, runtime: process.versions.chrome, scope: 'Synthetic Chromium adapter only; Android/phone acceptance remains pending.' };
-  fs.mkdirSync(path.join(__dirname, '../output'), { recursive: true });
-  fs.writeFileSync(path.join(__dirname, '../output/adapter-qa.json'), JSON.stringify(result, null, 2));
+  await js('document.getElementById("save").href="/api/media/generation/12345678-abcd-1234-abcd-123456789012?download=true";document.getElementById("share").textContent="Share video"');
+  await click('share');
+  assert.deepEqual((await js('messages')).at(-1),{action:'share',path:'/api/media/generation/12345678-abcd-1234-abcd-123456789012?download=true'});
+  await js('document.getElementById("save").href="/api/media/generation/------------------------------------?download=true"');
+  await click('share');
+  assert.equal((await js('messages')).length,4,'Malformed generation IDs cannot request native transfer');
+  const result = { passed: true, checks: 10, runtime: process.versions.chrome, scope: 'Synthetic Chromium adapter only; Android/phone acceptance remains pending.', artifact:work };
+  fs.writeFileSync(path.join(work, 'adapter-qa.json'), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result));
 }).then(() => { clearTimeout(timeout); win?.destroy(); server?.close(); app.exit(0); }).catch(error => { console.error(error); clearTimeout(timeout); win?.destroy(); server?.close(); app.exit(1); });
