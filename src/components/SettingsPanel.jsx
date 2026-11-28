@@ -16,6 +16,7 @@ import VoiceOutputSettings from './VoiceOutputSettings';
 import SoundOutputSettings from './SoundOutputSettings';
 import ResponseLengthControl from './ResponseLengthControl';
 import AppearanceSettings from "./AppearanceSettings";
+import {ModelGuideLibrary} from './ModelGuidance';
 
 export default function SettingsPanel() {
   const state = useStore();
@@ -114,6 +115,7 @@ export default function SettingsPanel() {
           </div>
         </div>
         <AppearanceSettings />
+        <ModelGuideLibrary/>
         <SoundOutputSettings/>
         <VoiceOutputSettings/>
         <div className="roleplay-area">

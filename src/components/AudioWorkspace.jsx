@@ -10,6 +10,7 @@ import SoundOutputSettings from './SoundOutputSettings';
 import {audioOutput} from '../audioOutput';
 import {CharacterShortcut} from '../CharacterWorkspace';
 import CharacterFileButton from './CharacterFileButton';
+import ModelGuidance from './ModelGuidance';
 
 const AUDIO_MODELS = {turbo:{label:'Whisper large-v3 Turbo · recommended', mb:1600}, small:{label:'Whisper small · lighter CPU option', mb:500}, base:{label:'Whisper base · lowest memory', mb:150}};
 const elapsedLabel = seconds => `${Math.floor(seconds / 60)}m ${Math.floor(seconds % 60)}s`;
@@ -132,6 +133,7 @@ export function TranscriptionPanel({active, onInsert, compact = false, incomingA
     </div>
 
     <div className="audio-model-status" role="status">{status ? `${selectedModel.model} · ${selectedModel.ready ? 'Ready for local transcription' : status.installed ? 'Model setup needed' : 'Audio runtime not installed'}` : 'Checking transcription setup…'}</div>
+    <ModelGuidance kind="transcription" model={modelSize} current={{acceleration,cpuAssistance,diarize}} disabled={locked} onApply={value=>{if(value.acceleration)setAcceleration(value.acceleration);if(value.cpuAssistance)setCpuAssistance(value.cpuAssistance);if(value.diarize!==undefined)setDiarize(value.diarize);}}/>
     {status && !status.installed && <p>Install the optional audio runtime using <code>venv\Scripts\python.exe -m pip install -r requirements-audio.txt</code>, then restart the app.</p>}
     {status?.installed && <button type="button" disabled={locked} onClick={() => run('setup')}>{selectedModel.model_ready ? 'Repair / refresh model' : `Download transcription model (~${selectedModel.download_mb || 500} MB)`}</button>}
     <div className="audio-controls">

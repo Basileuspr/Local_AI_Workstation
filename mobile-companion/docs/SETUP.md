@@ -87,6 +87,9 @@ controls separately for each installed model version on this phone. Switching
 models restores that model's settings. **Reset this model's settings** restores
 its defaults. An accepted job retains the settings submitted with it; later
 changes affect later submissions. Larger context windows require more memory.
+Reviewed models also show a **Model settings guide**. Selecting a recipe previews
+its values; **Apply preset** explicitly updates only the listed controls. Image
+and video forms use the same guide. See [recipe evidence and limits](../../docs/chat/CHAT_GUIDE.md#model-setting-guides).
 
 **New** asks for a conversation name. **Rename** updates the selected conversation's
 name on both phone and desktop, preserving its messages and images. A stale rename

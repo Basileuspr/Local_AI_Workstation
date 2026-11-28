@@ -7,6 +7,7 @@ import MediaGenerationProgress from './MediaGenerationProgress';
 import ProtectedImage from '../ImagePrivacy';
 import ImageViewer from './ImageViewer';
 import VideoViewer from './VideoViewer';
+import ModelGuidance from './ModelGuidance';
 import './LocalMediaGeneration.css';
 
 export async function mediaRequest(path, body) {
@@ -117,6 +118,10 @@ export default function LocalMediaGeneration({active = true}) {
       <label>Model<select value={modelId} onChange={event => choose(event.target.value)} disabled={busy}>
         <option value="">Choose a model</option>{catalog?.models.map(item => <option key={item.id} value={item.id} disabled={!item.ready}>{item.name}{item.ready ? '' : ' · not installed'}</option>)}
       </select></label>
+      <ModelGuidance kind="media" model={model} current={{width,height,steps,guidance,seed,frames,fps,negative}} disabled={busy} onApply={changes=>{
+        const setters={width:setWidth,height:setHeight,steps:setSteps,guidance:setGuidance,seed:setSeed,frames:setFrames,fps:setFps,negative:setNegative};
+        for(const [key,value] of Object.entries(changes))setters[key]?.(value);
+      }}/>
       <label>{video ? 'Describe the motion' : 'Describe the image or edit'}<textarea required rows={3} value={prompt} maxLength={12000} onChange={event => setPrompt(event.target.value)}/></label>
       <label>Negative prompt<textarea rows={2} value={negative} maxLength={12000} onChange={event => setNegative(event.target.value)}/></label>
       <label>Reference images {model?.reference_mode === 'required' ? '(required)' : '(optional)'}<input type="file" accept="image/*" multiple={!video} onChange={upload} disabled={busy || !model}/></label>

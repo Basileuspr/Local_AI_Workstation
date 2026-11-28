@@ -228,7 +228,7 @@ export default function ImageStudio({ active = true }) {
             <span>Use long-prompt encoding (up to 4 chunks)</span>
           </label>}
           <div className="image-settings-heading">Generation Settings</div>
-          <ImageSettingsControls key={`settings-${clearVersion}`} settings={settings} onChange={setImageSettings} resolutionLimits={runtime?.resolution_limits} sourceSize={referenceImage}/>
+          <ImageSettingsControls key={`settings-${clearVersion}`} settings={settings} onChange={setImageSettings} resolutionLimits={runtime?.resolution_limits} sourceSize={referenceImage} model={selectedModel}/>
           {referenceImage && <div className="reference-comparison">
             <button type="button" disabled={submittingReference || !settings.modelId || !settings.prompt.trim() || !runtime?.ready} onClick={compareReferences}>Compare change amounts</button>
 

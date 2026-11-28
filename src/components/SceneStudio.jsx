@@ -13,6 +13,8 @@ import ImageGenerationSizing from "./ImageGenerationSizing";
 import {useImageRemoval} from './ImageRemovalControls';
 import ScenePlanner from './ScenePlanner';
 import ActionMenu from './ActionMenu';
+import ModelGuidance from './ModelGuidance';
+import {guidanceFor,workflowGuidance} from '../modelGuidance';
 
 const LAST_SCENE = "law-last-iterative-scene-v1";
 const Field = ({label, children}) => <label className="workflow-field"><span>{label}</span>{children}</label>;
@@ -219,6 +221,13 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
           <Field label="Owned source image"><select value={scene.source_asset_id || ""} onChange={e => changeScene({source_asset_id:e.target.value || null, parent_frame:null})}><option value="">{referenceConditioned ? 'Use first reference as starting image' : 'Text to image (no source)'}</option>{draft.assets.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
           {scene.parent_frame && <p className="workflow-muted">Parent frame: {scene.parent_frame.output_id.slice(0, 8)}. Original references are retained; edit only the scene details that change.</p>}
           <Field label="Installed SDXL model"><select value={scene.model_id} onChange={e => changeScene({model_id:e.target.value})}><option value="">Choose a model</option>{scene.model_id && !models?.models.some(item => item.id === scene.model_id) && <option value={scene.model_id}>Unavailable: {scene.model_id}</option>}{models?.models.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
+          <ModelGuidance kind="workflow" model={{id:scene.model_id}} current={scene} resolutionLimits={models?.resolution_limits}
+            entry={scene.identity_conditioning==='ip_adapter'?workflowGuidance({provider_slot:'local-sdxl-ip-adapter'}):guidanceFor(scene.model_id,'image')}
+            disabled={busy||runIsActive(execution)} onApply={values=>{
+              const {steps,guidance_scale,seed,strength,negative_prompt,...sceneChanges}=values;
+              change({scene:{...current.current.scene,...sceneChanges,...(strength!==undefined?{denoise:strength}:{})},
+                prompt_settings:{...current.current.prompt_settings,...(steps!==undefined?{steps}:{}),...(guidance_scale!==undefined?{guidance:guidance_scale}:{}),...(seed!==undefined?{seed}:{}),...(negative_prompt!==undefined?{negative_prompt}:{})}});
+            }}/>
           <ImageGenerationSizing width={scene.width} height={scene.height} allowLongWait={scene.allow_long_wait} waitKey="allow_long_wait" limits={catalog?.providers?.find(provider=>provider.id==='local-sdxl')?.resolution_limits} onChange={changeScene} prefix="Scene " />
           <Field label="Denoising strength"><input type="number" min={0} max={1} step={.01} value={scene.denoise} onChange={e => changeScene({denoise:Number(e.target.value)})} /></Field>
           <div className="workflow-actions">{DENOISE_PRESETS.map(item => <button key={item.value} onClick={() => changeScene({denoise:item.value})}>{item.label}</button>)}</div>

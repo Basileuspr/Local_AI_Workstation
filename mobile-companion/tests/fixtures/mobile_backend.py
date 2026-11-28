@@ -77,11 +77,13 @@ desktop.get("/health")(lambda: {"ok": True})
 desktop.get("/models")(lambda: {"models": [
     {"name":"Fixture chat model","digest":"first","context_length":8192,"trained_context_length":32768,
      "thinking":{"values":[False,True],"default":False}},
-    {"name":"Alternate chat model","digest":"second","context_length":4096,"trained_context_length":8192}]})
+    {"name":"Alternate chat model","digest":"second","context_length":4096,"trained_context_length":8192},
+    {"name":"qwen3.5:9b","digest":"6488c96fa5fa-fixture","context_length":8192,"trained_context_length":32768,
+     "thinking":{"values":[False,True],"default":False}}]})
 # Register fixture discovery before included routes, which FastAPI may defer.
 desktop.get("/image-generation/models")(lambda: {"models": [{"id": "fixture-image", "name": "Fixture image model"}],
     "loras": [{"id": "fixture-adapter", "name": "Fixture adapter", "base_model_id": "fixture-image"}], "runtime": {"ready": True}})
-media_models = [dict(id='fixture-qwen',name='Fixture reference image',kind='image',family='qwen-image',
+media_models = [dict(id='qwen-image-2.1-turbo-q4',name='Fixture reference image',kind='image',family='qwen-image',
     ready=True,reference_mode='optional',steps=8,fixed_steps=8,guidance=1),
     dict(id='fixture-wan',name='Fixture video',kind='video',family='wan2.2-5b',ready=True,
     reference_mode='required',steps=50,guidance=6)]
@@ -97,7 +99,7 @@ def media_generate(request,directory,cancel,progress):
     (work/'media-request.json').write_text(json.dumps(request))
     progress('Sampling',4,8,seconds_per_step=.1)
     time.sleep(1)
-    if request['model_id']=='fixture-qwen':
+    if request['model_id']=='qwen-image-2.1-turbo-q4':
         Image.new('RGB',(512,512),'#427c83').save(directory/'output.png')
         return 'output.png'
     with av.open(str(directory/'output.webm'),'w') as container:

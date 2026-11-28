@@ -4,6 +4,35 @@ This is the consolidated evidence record, updated November 28, 2026.
 Current guides describe inspected source; dated tests below are not a certification
 of every feature, provider, installation or device.
 
+## November 28 model settings guides
+
+Shared contextual guides expose 27 reviewed model entries and 63 starting recipes.
+Preview is read-only; explicit Apply changes only listed controls supported by
+the receiving workspace. Chat application is atomic and tied to the selected
+installed model version. Current limits bound presets; prompts, input files,
+model selection and queued jobs are preserved except an explicitly listed blank
+negative prompt. Settings also provides a read-only guide library.
+
+- Full frontend: **1,744 passed, three skipped** across 219 files.
+- **Nine isolated Chromium groups passed** in `scripts/qa-model-guidance.cjs`,
+  including desktop/390-pixel layouts, preview versus application, actual image
+  and Qwen/Wan controls, immutable prompts and absence of generation requests.
+- Scene Chromium checks passed application of reference-preserving settings
+  before generation, alongside the existing six scene check groups.
+- Companion HTTPS Chromium checks passed per-model guide preview/application,
+  Qwen's explicit blank negative prompt, retained profiles, generated WebM
+  decoding/download, updates, drafts and pairing privacy.
+- The current nine chat model digests match the guide's reviewed identities;
+  installed image aliases and pinned Qwen/Wan schedules were checked. Qwen
+  sampling guidance was compared with the current primary model cards. Local
+  context/size budgets remain suggestions, not measured optimal settings.
+- Hosted-update fingerprints include the shared JSON catalog. Documentation
+  links and anchors passed. Builds and browser profiles were isolated; no live
+  desktop restart, deployed asset replacement or physical-device check occurred.
+
+This did not benchmark all recipes or establish identity/quality guarantees.
+The separate own-photo scene measurement below covers only its stated inputs.
+
 ## November 28 reference-conditioned scenes
 
 Iterative scenes can explicitly apply uploaded or Face Bank reference images to

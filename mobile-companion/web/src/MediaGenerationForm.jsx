@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import useFreshResource from './useFreshResource';
 import {mediaUrl} from './api';
+import ModelGuidance from '../../../src/components/ModelGuidance';
 
 export const defaultMediaSettings={modelId:'',prompt:'',negativePrompt:'',width:512,height:512,steps:20,guidance:5,seed:'',frames:17,fps:16,referenceIds:[]};
 export function mobileMediaSubmission(settings,catalog) {
@@ -33,6 +34,7 @@ export default function MediaGenerationForm({settings,onChange,catalog,disabled,
     <form onSubmit={submit}><fieldset disabled={disabled}>
       <label>Model<select aria-label="Media model" value={settings.modelId} onChange={e=>selectModel(e.target.value)}><option value="">Choose a model</option>{models.map(item=><option key={item.id} value={item.id} disabled={!item.ready}>{item.name}{!item.ready?' · unavailable':''}</option>)}</select></label>
       {(!catalog.ready||!models.some(item=>item.ready))&&<p className="muted">This pipeline is unavailable. Check installed models and the media runtime on the desktop.</p>}
+      <ModelGuidance kind="media" model={model} current={settings} disabled={disabled} onApply={({negative,...values})=>onChange({...values,...(negative!==undefined?{negativePrompt:negative}:{})})}/>
       <label>{model?.kind==='video'?'Motion prompt':'Image prompt'}<textarea aria-label="Media prompt" rows={4} maxLength={12000} value={settings.prompt} onChange={e=>onChange({prompt:e.target.value})}/></label>
       <label>Negative prompt<textarea aria-label="Media negative prompt" rows={2} maxLength={12000} value={settings.negativePrompt} onChange={e=>onChange({negativePrompt:e.target.value})}/></label>
       <details><summary>Gallery references · {settings.referenceIds.length} selected</summary>

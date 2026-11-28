@@ -11,7 +11,7 @@ import { CHAT_WIDTH, normalizeChatWidth } from './chatLayout';
 
 import { normalizeResponseLength, validResponseLength } from './responseBudget';
 import { imageProfileSettings } from "./imageProfiles";
-import { activateModelProfile, rememberModelProfile, modelProfileFields, modelProfileKey } from './modelProfiles';
+import { activateModelProfile, rememberModelProfile, modelProfileFields, modelProfileKey, normalizeModelProfile } from './modelProfiles';
 
 const StoreContext = createContext(null);
 const DispatchContext = createContext(null);
@@ -185,6 +185,13 @@ function reduceState(state, action) {
       return ({ ...state, selectedModel: action.payload });
     case 'RESET_MODEL_PROFILE':
       return { ...state };
+    case 'APPLY_MODEL_SETTINGS': {
+      const model=state.models.find(item=>item.name===state.selectedModel);
+      if(!model||action.modelKey!==modelProfileKey(model))return state;
+      const changes=Object.fromEntries(modelProfileFields.filter(key=>Object.hasOwn(action.payload||{},key)).map(key=>[key,action.payload[key]]));
+      const profile=normalizeModelProfile(model,{...state,...changes});
+      return {...state,...profile,numPredict:profile.responseLength,activeProfile:'',activeCustomProfileId:''};
+    }
     case "SET_STARTUP_BEHAVIOR":
       return { ...state, startupBehavior: action.payload === "resume" ? "resume" : "new" };
 

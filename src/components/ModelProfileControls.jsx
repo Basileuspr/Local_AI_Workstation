@@ -1,5 +1,6 @@
 import { useStore, useDispatch } from '../useStore';
-import { modelDefaults, thinkingLabel } from '../modelProfiles';
+import { modelDefaults, thinkingLabel, modelProfileKey } from '../modelProfiles';
+import ModelGuidance from './ModelGuidance';
 
 export default function ModelProfileControls() {
   const state = useStore(), dispatch = useDispatch();
@@ -19,5 +20,6 @@ export default function ModelProfileControls() {
     </select></label>
     <p>Context, thinking, response length and sampling are remembered for this installed model in this chat pane. Larger windows use more memory and may slow replies.</p>
     <button type="button" onClick={() => dispatch({ type: 'RESET_MODEL_PROFILE' })}>Reset this model’s settings</button>
+    <ModelGuidance model={model} current={state} onApply={payload=>dispatch({type:'APPLY_MODEL_SETTINGS',modelKey:modelProfileKey(model),payload})}/>
   </div>;
 }

@@ -28,12 +28,16 @@ if(!process.versions.electron){
     await until('sceneQA.workflow.scene.identity_asset_ids.length===2 && !document.querySelector(".workflow-editor").disabled');
     assert.equal(await js('sceneQA.workflow.scene.identity_conditioning'),'ip_adapter');
     assert.deepEqual(await js('sceneQA.workflow.scene.identity_asset_ids'),await js('sceneQA.uploads'));
+    await js("document.querySelector('.model-guidance').open=true;const selector=document.querySelector('.model-guidance select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(selector,'1');selector.dispatchEvent(new Event('change',{bubbles:true}));");
+    await js("document.querySelector('.model-guidance button').click()");
     await field('Reference influence',.75);await field('Visible action','The chin is raised slightly');
     await field('Seed when continuing','fixed');
     await button('Generate first frame');await until('sceneQA.submissions.length===1');
     const submitted=await js('sceneQA.submissions[0]');
     assert.equal(submitted.scene.reference_scale,.75);assert.equal(submitted.scene.state.current_action,'The chin is raised slightly');
     assert.equal(submitted.scene.identity_asset_ids.length,2);assert.equal(submitted.prompt_settings.seed,42);
+    assert.equal(submitted.scene.denoise,.3);assert.equal(submitted.prompt_settings.guidance,5.5);
+    assert.equal(submitted.prompt_settings.steps,30);
     assert.equal(submitted.scene.continuation_seed,'fixed');
     await until('!document.querySelector(".workflow-editor").disabled');
     await field('Scene continuity','off');await button('Save scene');

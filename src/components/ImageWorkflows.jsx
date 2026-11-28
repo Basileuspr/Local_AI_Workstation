@@ -1,4 +1,6 @@
 import ScrollToolbar from './ScrollToolbar';
+import ModelGuidance from './ModelGuidance';
+import {workflowGuidance} from '../modelGuidance';
 import {confirmAction} from '../confirmAction';
 import ImageThumbnail from "./ImageThumbnail";
 import ImageGenerationSizing from './ImageGenerationSizing';
@@ -372,6 +374,9 @@ function StageWorkflows({ active }) {
                   <option value="">Choose an installed model</option>
                   {(catalog.providers.find(p => p.id === stage.provider_slot)?.models || []).map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
                 </select></Field>}
+                <ModelGuidance kind="workflow" entry={workflowGuidance(stage)} model={{id:stage.model_id}} current={stage}
+                  resolutionLimits={catalog.providers.find(provider=>provider.id===stage.provider_slot)?.resolution_limits}
+                  disabled={busy} onApply={values=>changeStage(stage.id,values)}/>
                 {stage.operation!=="txt2img"&&<p className="workflow-source-summary">{stage.source?.kind==='stage'?`Input: Stage ${draft.stages.findIndex(item=>item.id===stage.source.id)+1} image output → Stage ${index+1}`:stage.source?'Input: uploaded image':'Choose a source image.'}</p>}
                 {["txt2img", "img2img", "inpaint", "outpaint", "controlnet", "multi_reference"].includes(stage.operation) && <ImageGenerationSizing width={stage.width} height={stage.height} allowLongWait={stage.allow_long_wait} waitKey="allow_long_wait" limits={catalog?.providers?.find(provider=>provider.id===stage.provider_slot)?.resolution_limits} prefix={`Stage ${index+1} `} locked={stage.lock_aspect_ratio!==false} onLock={locked=>changeStage(stage.id,{lock_aspect_ratio:locked})} sourceSize={stage.operation==='outpaint'?null:sourceDimensions(draft,stage.source)} onChange={size=>changeStage(stage.id,size)}/>}
 

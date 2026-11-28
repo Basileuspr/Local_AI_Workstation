@@ -1,6 +1,7 @@
 import ImageGenerationSizing from './ImageGenerationSizing';
 import { adjustNumber, seedMax } from "../imageSettingsControls";
 import { MAX_IMAGE_STEPS, MAX_IMAGE_GUIDANCE } from "../imageGenerationLimits";
+import ModelGuidance from './ModelGuidance';
 
 function NumberControl({ name, value, min, max, step = 1, increments, presets = [], onChange, random = false }) {
   return <div className="image-number-control">
@@ -18,8 +19,9 @@ function NumberControl({ name, value, min, max, step = 1, increments, presets = 
   </div>;
 }
 
-export default function ImageSettingsControls({ settings, onChange, resolutionLimits, sourceSize }) {
+export default function ImageSettingsControls({ settings, onChange, resolutionLimits, sourceSize, model }) {
   return <>
+    <ModelGuidance kind="image" model={model||{id:settings.modelId}} current={settings} resolutionLimits={resolutionLimits} onApply={onChange}/>
     <ImageGenerationSizing width={settings.width} height={settings.height} allowLongWait={settings.allowLongWait} limits={resolutionLimits} onChange={onChange} sourceSize={sourceSize}/>
     <div className="image-settings-grid">
       <NumberControl name="Steps" value={settings.steps} min={1} max={MAX_IMAGE_STEPS} increments={[1, 5, 10, 15]} presets={[10, 20, 30, 40, 50, 60, 100, MAX_IMAGE_STEPS]} onChange={steps => onChange({ steps })} />

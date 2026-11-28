@@ -37,7 +37,7 @@ export default function ImageRequestEditor({ settings, models, loras, runtime, l
       <label>Negative prompt<textarea rows={3} value={draft.negativePrompt} onChange={event => change({ negativePrompt: event.target.value })} /></label>
       {selectedModel?.supports_long_prompt !== false && <label className="request-long-prompt"><input type="checkbox" checked={draft.longPrompt !== false} onChange={event => change({ longPrompt: event.target.checked })} />Use long-prompt encoding</label>}
       {selectedModel?.recommended_settings && <button type="button" onClick={() => change(selectedModel.recommended_settings)}>Use Verboa settings (8 steps, guidance 2, empty negative)</button>}
-      <ImageSettingsControls settings={draft} onChange={change} resolutionLimits={runtime?.resolution_limits} />
+      <ImageSettingsControls settings={draft} onChange={change} resolutionLimits={runtime?.resolution_limits} model={selectedModel}/>
       {error && <p role="alert">{error}</p>}
       <div className="request-editor-actions"><button type="submit" disabled={!draft.modelId || !draft.prompt.trim()}>Send Request</button><button type="button" onClick={onClose}>Cancel</button></div>
     </form>

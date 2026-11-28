@@ -3,12 +3,14 @@ import {useStore, useDispatch} from '../useStore';
 import {resourceCatalog} from '../characterResources';
 import {audioRequest} from '../audio';
 import {VOICE_ENGINES, VOICE_LANGUAGES} from '../voiceCloning';
+import ModelGuidance from './ModelGuidance';
 
 export function VoiceEngineControls({value, onChange, disabled = false, chat = false}) {
   return <div className="audio-controls">
     <label>Voice model <select aria-label={chat ? 'Chat voice model' : 'Voice cloning model'} disabled={disabled} value={value.engine} onChange={e => onChange({engine:e.target.value,...(e.target.value === 'chatterbox-turbo' ? {language:'English'} : {})})}>{Object.entries(VOICE_ENGINES).map(([id,name]) => <option key={id} value={id}>{name}</option>)}</select></label>
     <label>Language <select aria-label={chat ? 'Chat voice language' : 'Cloned voice language'} disabled={disabled || value.engine === 'chatterbox-turbo'} value={value.language} onChange={e => onChange({language:e.target.value})}>{VOICE_LANGUAGES.map(language => <option key={language}>{language}</option>)}</select></label>
     <label>Processing <select aria-label={chat ? 'Chat voice processing' : 'Voice cloning processing'} disabled={disabled} value={value.acceleration} onChange={e => onChange({acceleration:e.target.value})}><option value="auto">Auto · use available GPU</option><option value="cpu">CPU only</option></select></label>
+    <ModelGuidance kind="voice" model={value.engine} current={value} disabled={disabled} onApply={onChange}/>
   </div>;
 }
 

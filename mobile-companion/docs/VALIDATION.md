@@ -1,5 +1,16 @@
 # Companion validation
 
+## November 28 contextual model guides
+
+Shared chat, image and Qwen/Wan guides now preview recipes without applying or
+submitting them. Explicit Apply lists its exact changes and preserves prompts
+and reference identities, except an explicitly listed blank negative prompt.
+The isolated HTTPS Chromium walkthrough passed preview/application, model
+switching, retained profiles and Qwen's blank-prompt recipe, plus the complete
+existing media, update, draft and pairing flow. Full frontend validation passed
+1,744 tests with three existing skips. Source fingerprints include the JSON
+guide catalog. Hosted assets and the running app were not activated or restarted.
+
 ## November 28 model settings, media and Android 0.4.0
 
 Phone model profiles now preserve context, thinking, response cap and sampling

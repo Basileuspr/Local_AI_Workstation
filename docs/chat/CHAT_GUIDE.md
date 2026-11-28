@@ -45,6 +45,37 @@ The current UI, shared settings and persistence are implemented in
 and the backend chat/session services. See [architecture](../development/ARCHITECTURE_REFERENCE.md)
 before changing request or storage behavior.
 
+## Model setting guides
+
+**Model settings guide** beside a reviewed model offers recipes, engine notes,
+setting explanations and source links. Choose a recipe to preview it; **Apply
+preset** changes only the listed controls and never submits a request. Existing
+values remain until Apply. Accepted jobs retain their submitted settings.
+
+Chat applies context, response cap, thinking and sampling together for the current
+installed model version, respecting its current limits. It retains the system
+prompt, tools, memory and selected model. Applying detaches a named custom profile
+instead of overwriting that reusable profile; the installed model's working
+settings are remembered normally.
+
+The same guide is available in Generate, Edit Image Request, Qwen/Wan generation,
+workflow stages, iterative scenes, voice controls and transcription. Image presets
+preserve the positive prompt and reference files. If a recipe needs an empty
+negative prompt, the preview explicitly lists **Clear to blank**. Audio presets
+change exposed processing controls and retain recordings, transcripts and text.
+Scene presets retain original references, frame history and continuation policy.
+
+**Settings → Browse all model guides** is a read-only library with 27 model
+entries and 63 recipes. Embedding and analysis entries explain their task controls;
+they do not offer generative presets or change an index.
+
+Evidence labels distinguish author recipes, local adapter recipes and practical
+starting suggestions. Context/output budgets are local suggestions, not author
+benchmark budgets. Some author sampling recipes include controls the app does
+not expose; their notes describe that limit. A reviewed model name or successful
+job does not establish the best settings or visual quality. Compare one change
+at a time on the same input, and keep only changes that help your task.
+
 ## Attachments and context
 
 Attach supported documents or images using the composer. An attachment saved

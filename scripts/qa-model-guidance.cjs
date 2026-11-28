@@ -1,0 +1,60 @@
+// Chromium checks actual shared controls with synthetic catalogs; no live API.
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
+if(!process.versions.electron){
+  const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;
+  const child=require('node:child_process').spawn(require('electron'),[__filename],{env,windowsHide:true,stdio:'inherit'});
+  child.on('error',error=>{console.error(error);process.exitCode=1;});child.on('exit',code=>{process.exitCode=code;});
+}else{
+  const {app,BrowserWindow,protocol}=require('electron'),{appAsset,APP_HEADERS}=require('../electron/security');
+  const root=path.resolve(__dirname,'..'),work=fs.mkdtempSync(path.join(os.tmpdir(),'law-model-guidance-'));
+  app.setPath('userData',path.join(work,'profile'));app.disableHardwareAcceleration();
+  protocol.registerSchemesAsPrivileged([{scheme:'app',privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
+  let win;const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  const timer=setTimeout(()=>{console.error('Guidance QA timed out',work);app.exit(1);},90000);
+  app.whenReady().then(async()=>{
+    const {build}=await import('vite'),react=(await import('@vitejs/plugin-react')).default;
+    await build({configFile:false,root,base:'./',plugins:[react()],logLevel:'error',build:{outDir:path.join(work,'dist'),rollupOptions:{input:path.join(root,'tests/fixtures/modelGuidance.html')}}});
+    protocol.handle('app',request=>{const file=appAsset(path.join(work,'dist'),request.url);return new Response(fs.readFileSync(file),{headers:{...APP_HEADERS,'Content-Type':({'.html':'text/html','.js':'text/javascript','.css':'text/css'}[path.extname(file)]||'application/octet-stream')}});});
+    win=new BrowserWindow({show:false,width:1080,height:1000,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
+    win.webContents.session.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_details,callback)=>callback({cancel:true}));
+    const js=code=>win.webContents.executeJavaScript(code,true);
+    const until=async code=>{for(let i=0;i<160;i++){if(await js(code))return;await sleep(50);}throw Error('Timed out: '+code);};
+    const set=async(selector,value)=>{await until(`!!document.querySelector(${JSON.stringify(selector)})`);await js(`(()=>{const element=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element),'value').set.call(element,${JSON.stringify(value)});element.dispatchEvent(new Event(element.tagName==='SELECT'?'change':'input',{bubbles:true}));})()`);};
+    const open=async id=>{await until(`!!document.querySelector('#${id} .model-guidance')`);await js(`document.querySelector('#${id} .model-guidance').open=true`);};
+    const apply=async id=>{await js(`document.querySelector('#${id} .model-guidance button').click()`);await sleep(60);};
+    await win.loadURL('app://local/tests/fixtures/modelGuidance.html');
+    await until('guidanceQA.chat?.selectedModel==="qwen3.5:9b"');
+    const initial=await js('JSON.stringify(guidanceQA.chat)');
+    await open('chat');await set('#chat .model-guidance select','1');
+    assert.equal(await js('JSON.stringify(guidanceQA.chat)'),initial,'preview does not update settings');
+    await apply('chat');
+    assert.deepEqual(await js('[guidanceQA.chat.contextWindow,guidanceQA.chat.responseLength,guidanceQA.chat.thinking,guidanceQA.chat.temperature,guidanceQA.chat.systemPrompt]'),[8192,4096,true,1,'Retain my system instruction']);
+    await set('[aria-label="Fixture chat model"]','mistral:latest');
+    assert.equal(await js("document.querySelector('#chat .model-guidance select').value"),'0','model switch starts with its own recipe preview');
+    await set('[aria-label="Fixture chat model"]','qwen3.5:9b');
+    assert.equal(await js('guidanceQA.chat.temperature'),1,'applied model profile survives switching');
+    await open('image');const beforeImage=await js('JSON.stringify(guidanceQA.image)');
+    await set('#image .model-guidance select','1');assert.equal(await js('JSON.stringify(guidanceQA.image)'),beforeImage);
+    await apply('image');assert.deepEqual(await js('[guidanceQA.image.width,guidanceQA.image.height,guidanceQA.image.steps,guidanceQA.image.prompt,guidanceQA.image.negativePrompt]'),[768,768,20,'Keep this composition','Keep this exclusion']);
+    await set('[aria-label="Fixture image model"]','verboa-image-1.0-nf4');
+    assert.equal(await js('guidanceQA.image.steps'),20,'selecting a model guide keeps saved controls');
+    await set('#image .model-guidance select','1');await apply('image');
+    assert.deepEqual(await js('[guidanceQA.image.width,guidanceQA.image.height,guidanceQA.image.steps,guidanceQA.image.guidanceScale,guidanceQA.image.negativePrompt]'),[848,1264,8,2,'']);
+    await set('#media form>label select','wan2.2-i2v-14b-uncensored');await open('media');
+    await set('#media .model-guidance select','1');await apply('media');
+    assert.deepEqual(await js("[...document.querySelectorAll('#media .local-media-options input')].slice(0,5).map(input=>Number(input.value))"),[256,256,8,3.5,42]);
+    await open('audio');await set('#audio .model-guidance select','1');await apply('audio');
+    assert.deepEqual(await js('guidanceQA.audio'),{acceleration:'cpu',cpuAssistance:'light',diarize:false,language:'French',text:'Keep transcript',file:'fixture.wav'});
+    await open('library');await set('[aria-label="Model guide"]','nomic');
+    assert.equal(await js("document.querySelectorAll('#library button').length"),0);
+    assert.deepEqual(await js('guidanceQA.posts'),[],'applying settings never starts generation or changes an index');
+    assert.deepEqual(await js('guidanceQA.errors'),[]);
+    await js("document.querySelector('#chat').scrollIntoView()");
+    win.setSize(1081,1000);await sleep(150);win.setSize(1080,1000);await sleep(150);
+    fs.writeFileSync(path.join(work,'desktop.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+    win.setSize(390,1000);await sleep(150);
+    assert(await js('document.documentElement.scrollWidth<=innerWidth'),'390px controls fit');
+    fs.writeFileSync(path.join(work,'phone.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+    console.log(JSON.stringify({ok:true,checks:9,artifacts:work}));
+  }).catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>{clearTimeout(timer);win?.destroy();app.exit(process.exitCode||0);});
+}

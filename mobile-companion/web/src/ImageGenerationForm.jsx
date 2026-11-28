@@ -43,7 +43,7 @@ export default function ImageGenerationForm({ settings, onChange, catalog, error
       <label>Negative Prompt<textarea aria-label="Negative prompt" rows={2} maxLength={12000} value={settings.negativePrompt} onChange={event => onChange({ negativePrompt: event.target.value })} placeholder="Optional" /></label>
       {model?.supports_long_prompt !== false && <label className="image-ratio-lock"><input type="checkbox" checked={settings.longPrompt !== false} onChange={event => onChange({ longPrompt: event.target.checked })} /><span>Use long-prompt encoding (up to 4 chunks)</span></label>}
       <h3>Generation Settings</h3>
-      <ImageSettingsControls settings={settings} onChange={onChange} resolutionLimits={catalog.runtime?.resolution_limits} />
+      <ImageSettingsControls settings={settings} onChange={onChange} resolutionLimits={catalog.runtime?.resolution_limits} model={model}/>
       <details><summary>About generation settings</summary><p className="muted">These are the same size, steps, guidance and seed controls used on the desktop. Higher guidance increases prompt influence, not quality. More steps and larger images take longer. A blank seed chooses a new random seed. Both prompts and your settings stay in place after each generation.</p></details>
       <button type="button" onClick={() => onChange({ ...defaultImageSettings, modelId: settings.modelId, prompt: settings.prompt, negativePrompt: settings.negativePrompt })}>Reset generation settings</button>
       <button className="primary" disabled={disabled || !model || !catalog.runtime?.ready || !settings.prompt.trim()}>{pendingImages ? "Queue another image ✧" : "Generate image ✧"}</button>

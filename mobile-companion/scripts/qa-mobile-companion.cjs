@@ -94,6 +94,14 @@ app.whenReady().then(async () => {
   await set('[aria-label="Chat model"]', 'Fixture chat model');
   assert.equal(await js("document.querySelector('[aria-label=\"Maximum output tokens\"]').value"), '1537');
   assert.equal(await js("document.querySelector('[aria-label=\"Session context\"]').value"), '16384');
+  await set('[aria-label="Chat model"]','qwen3.5:9b');
+  await js("document.querySelector('.mobile-response-options .model-guidance').open=true");
+  await set('.mobile-response-options .model-guidance select','1');
+  assert.equal(await js("document.querySelector('[aria-label=\"Maximum output tokens\"]').value"),'1024','phone preset preview preserves settings');
+  await click('Apply preset');
+  assert.equal(await js("document.querySelector('[aria-label=\"Maximum output tokens\"]').value"),'4096');
+  assert.equal(await js("document.querySelector('[aria-label=\"Thinking mode\"]').value"),'true');
+  await set('[aria-label="Chat model"]','Fixture chat model');
   await set('#chat-prompt', 'Plan a short creative afternoon');
   await click('Send ↗');
   await until("document.querySelector('.messages')?.textContent.includes('WORKSTATION · running')", 'live stream');
@@ -269,6 +277,12 @@ app.whenReady().then(async () => {
   await set('.session-picker select',fixture.session_id);
   await click('✧Create');
   await click('Reference images & video');
+  await until("document.querySelector('[aria-label=\"Media model\"]')?.value==='qwen-image-2.1-turbo-q4'",'media preset model');
+  await set('[aria-label="Media negative prompt"]','Preserve this until Apply');
+  await js("document.querySelector('.media-generation .model-guidance').open=true");
+  assert.equal(await js("document.querySelector('[aria-label=\"Media negative prompt\"]').value"),'Preserve this until Apply');
+  await click('Apply preset');
+  assert.equal(await js("document.querySelector('[aria-label=\"Media negative prompt\"]').value"),'');
   await set('[aria-label="Media model"]','fixture-wan');
   await set('[aria-label="Media prompt"]','A gentle camera movement');
   await js("document.querySelector('.media-generation details').open=true");

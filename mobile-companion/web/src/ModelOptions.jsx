@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import ResponseLengthControl from '../../../src/components/ResponseLengthControl';
 import {modelDefaults, modelProfileKey, normalizeModelProfile, thinkingLabel} from '../../../src/modelProfiles';
 import {normalizeResponseLength} from '../../../src/responseBudget';
+import ModelGuidance from '../../../src/components/ModelGuidance';
 
 const STORAGE='law-mobile-model-profiles-v1';
 export const mobileProfileKey=model=>modelProfileKey(model ? {...model,name:model.id} : null);
@@ -47,5 +48,6 @@ export default function ModelOptions({model,profile,onChange,onReset}) {
     <div className="image-settings-grid">{[['temperature','Temperature',0,2,.05],['topP','Top P',0,1,.05],['topK','Top K',0,1000,1],['repeatPenalty','Repeat penalty',0,2,.05]].map(([key,label,min,max,step])=><label key={key}>{label}<input aria-label={label} type="number" min={min} max={max} step={step} value={profile[key]} onChange={e=>onChange({[key]:Number(e.target.value)})}/></label>)}</div>
     <p className="muted">This phone remembers settings for each installed model version. Larger context windows use more memory. Queued jobs keep the settings submitted with them.</p>
     <button type="button" onClick={onReset}>Reset this model’s settings</button>
+    <ModelGuidance model={model} current={profile} onApply={onChange}/>
   </details>;
 }
