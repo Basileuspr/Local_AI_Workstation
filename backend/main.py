@@ -828,6 +828,8 @@ def _stop_chat_task(request_id: str):
 
 @app.post("/chat")
 async def chat(request: ChatRequest, client_request: Request):
+    # Transport/admission owner. Input preparation and provider streaming live in
+    # _chat below; this wrapper always finishes the queue job after stream cleanup.
     request.request_id = request.request_id or uuid.uuid4().hex
     label = next((message.content for message in reversed(request.messages) if message.role == "user"), "Chat")
     job = queue.enqueue("chat", label, request.request_id, session_id=request.session_id, model=request.model,
@@ -883,6 +885,12 @@ async def chat(request: ChatRequest, client_request: Request):
 
 
 async def _chat(request: ChatRequest, client_request: Request):
+    """Prepare a queued chat and choose its response pipeline.
+
+    Entry: chat(). Model context: services/chat_context.py. Tool loop:
+    services/tool_coordinator.py. The outer chat handler owns queue lifetime.
+    See docs/development/SOURCE_NAVIGATION.md for the renderer and storage path.
+    """
     from services import chat_influences
     from services.chat_documents import document_operation, stream_document
     last_prompt = next((m.content for m in reversed(request.messages) if m.role == "user"), "")

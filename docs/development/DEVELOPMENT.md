@@ -4,6 +4,9 @@ Start with the [architecture overview](../../ARCHITECTURE.md). Commands below ru
 from the application root. Feature guides retain their own validation notes;
 old counts and completed implementation reports are dated evidence, not live status.
 
+Use [Source navigation](SOURCE_NAVIGATION.md) to follow UI actions through their
+routes, queues, model/tool calls and storage owners before changing a pipeline.
+
 ## Shared desktop/laptop checkout
 
 Follow [AGENTS.md](../../AGENTS.md) when changing this repository. Work on one

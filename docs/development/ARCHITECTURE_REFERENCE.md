@@ -5,6 +5,9 @@ This reference describes the current boundaries; source and focused tests remain
 the implementation authority. It replaces completed phase plans and old
 application-awareness inventories.
 
+The [source navigation guide](SOURCE_NAVIGATION.md) follows actual call chains
+and names the owners of queue admission, execution, persistence and cancellation.
+
 ## Processes and admission
 
 Electron owns native dialogs, guarded preload/IPC, browser views, desktop lifecycle

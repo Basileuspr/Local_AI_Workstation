@@ -269,6 +269,8 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
   }
 
   async function sendMessage() {
+    // Submission starts here: save attachment bytes before capturing the queued
+    // turn. sendTextMessage owns ordering; runMessage owns streaming/persistence.
     if(attaching.current || isUploading)return;
     if(!pendingImagesRef.current.length){sendTextMessage();return;}
     attaching.current=true;
@@ -333,6 +335,8 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
   }
 
   async function runMessage(text, sessionId, signal, requestId, documentArtifactId, attachmentIds) {
+    // Called only by chatSubmissionQueue. Build model-specific context, consume
+    // api.streamChat (/chat), then save the reply to this captured session ID.
     const progress = (stage, stage_detail) => {
       chatSubmissionQueue.update(requestId, { request_id: requestId, stage, stage_detail });
       invalidatePolling("runtime", "queue");

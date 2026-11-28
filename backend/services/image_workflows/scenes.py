@@ -62,6 +62,7 @@ def _add_copy(workflow, name, content, origin):
 
 
 def choose_frame(workflow_id, request):
+    """Continue, branch or restore saved inputs; generation remains a separate run."""
     with store._lock:
         current = store.get(workflow_id)
         store._check_revision(current, request.revision)

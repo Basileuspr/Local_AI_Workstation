@@ -4,6 +4,20 @@ This is the consolidated evidence record, updated November 28, 2026.
 Current guides describe inspected source; dated tests below are not a certification
 of every feature, provider, installation or device.
 
+## November 28 source readability and navigation
+
+Added a source guide following startup, chat, model/tool calls, image tasks,
+workflows/scenes, phone jobs and arcade execution through their actual owners.
+Boundary comments/docstrings identify admission, persistence, review and cleanup.
+Arcade internals now name playback/cartridge epochs and worker requests directly;
+public APIs, tool IDs, saved schemas and behavior remain unchanged.
+
+Executable-AST comparison verified seven Python files changed only in docstrings
+and five JavaScript files changed only in comments or reviewed internal names.
+All **86 focused emulator/lifecycle cases** and seven real-worker Chromium groups
+passed again. Documentation links and anchors passed. No new GPU benchmark or
+live desktop activation was needed for this readability change.
+
 ## November 28 Atari 2600 arcade
 
 Break Room now loads a local cartridge into an isolated emulator worker with

@@ -12,6 +12,8 @@ import { referenceOptions } from './generationReference';
 const ImageGenerationContext = createContext(null);
 
 export function ImageGenerationProvider({ children, onSessionSaved }) {
+  // This provider submits and observes backend-owned ImageTasks. Navigation may
+  // detach a view; only explicit cancellation should stop an accepted image job.
   const state = useStore();
   const dispatch = useDispatch();
   const refs = useRefs();

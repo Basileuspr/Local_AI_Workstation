@@ -198,10 +198,12 @@ class ActiveRun:
 
 
 class Runner:
+    """Own accepted run tasks; UI observers never own their execution lifetime."""
     def __init__(self):
         self.active = {}
 
     async def start(self, workflow_id, revision):
+        """Freeze the reviewed revision, persist its receipt, then queue execution."""
         # Each run owns an immutable snapshot and output directory. Further
         # revisions can be submitted while older runs await FIFO admission.
         marker = (workflow_id, "preparing-" + uuid.uuid4().hex)
@@ -231,6 +233,7 @@ class Runner:
             self.active.pop(marker, None)
 
     async def _run(self, snapshot, active):
+        """Execute the frozen stages and retain admission through provider cleanup."""
         workflow = Workflow.model_validate(snapshot["snapshot"])
         job_id, job = snapshot["id"], active.job
         failure = None

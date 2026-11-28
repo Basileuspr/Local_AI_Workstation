@@ -1,5 +1,7 @@
 import {ArcadeMachine} from './machine';
 import {Screen} from '../vendor/atari2600/src/render/screen';
+// Message-driven execution only. controller.js owns scheduling and termination;
+// ArcadeMachine owns console state, and no ROM bytes are written to storage here.
 let machine,canvas,screen;
 const picture=()=>{const value=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);return {width:value.width,height:value.height,pixels:value.data};};
 self.onmessage=event=>{

@@ -18,6 +18,11 @@ def event(value):
 
 
 async def stream_tools(client, base_url, payload, request, client_request, trace=None):
+    """Run selected model tools, handing validated actions to tool_execution.
+
+    The loop owns per-turn budgets and queue suspension/reacquisition. Review
+    plans and actual route dispatch have separate owners in tool_execution.py.
+    """
     registry = build_registry(client_request.app.openapi())
     selected = request.tool_ids
     contracts = model_tools(registry, selected)

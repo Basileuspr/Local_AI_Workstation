@@ -102,6 +102,7 @@ class Draft(CreateRequest):
 
     @model_validator(mode="after")
     def compile_scene(self):
+        """Derive executable stages from a scene; validation never runs inference."""
         if self.mode == "scene":
             self.scene = self.scene or Scene()
             scene = self.scene

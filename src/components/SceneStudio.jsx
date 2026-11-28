@@ -22,6 +22,9 @@ const LAST_SCENE = "law-last-iterative-scene-v1";
 const Field = ({label, children}) => <label className="workflow-field"><span>{label}</span>{children}<SettingHint setting={label}/></label>;
 
 export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
+  // UI draft -> imageWorkflowApi -> routes/image_workflows -> store/Runner.
+  // Saving edits, choosing a historical frame and starting inference are separate
+  // actions; contracts.Draft.compile_scene derives stages from saved scene state.
   const [catalog, setCatalog] = useState(null), [library, setLibrary] = useState([]), [characters, setCharacters] = useState([]);
   const [draft, setDraft] = useState(null), [dirty, setDirty] = useState(false), [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");

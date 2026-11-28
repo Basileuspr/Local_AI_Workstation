@@ -39,6 +39,10 @@ controls do not impose a new file-size limit.
 
 ## Boundaries to preserve
 
+For concrete UI → route → service → storage paths, use the
+[source navigation guide](docs/development/SOURCE_NAVIGATION.md). It names the
+functions at each handoff, including model calls, reviewed tools and scenes.
+
 Break Room lazy-loads the local Atari arcade. `src/arcade/controller.js` owns
 worker requests, manual playback and cancellation; `worker.js` owns CPU emulation
 and offscreen rendering. `machine.js` adapts the pinned MIT core under

@@ -47,6 +47,7 @@ def _strict_schema(value):
 
 
 def validate_call(registry, tool_id, arguments):
+    """Resolve one registered tool and validate arguments without running it."""
     tool = next((item for item in registry['tools'] if item['id'] == tool_id), None)
     if not tool or not execution_policy(tool)['callable']:
         raise HTTPException(400, 'This tool is not executable. Use its workspace.')
@@ -71,6 +72,7 @@ def validate_call(registry, tool_id, arguments):
 
 
 def create_plan(tool, arguments, *, cancel_event=None):
+    """Capture exact arguments for one expiring decision; do not execute yet."""
     for ident, entry in list(_plans.items()):
         if entry['expires'] <= time.monotonic():
             if not entry['future'].done(): entry['future'].set_result({'status': 'expired'})
@@ -92,6 +94,7 @@ def discard_plan(ident):
 
 
 async def dispatch(app, tool, arguments):
+    """Execute a validated contract through its owning authenticated route."""
     path = tool['endpoint']['path']
     for name, value in arguments.get('path', {}).items():
         path = path.replace('{' + name + '}', quote(str(value), safe=''))
@@ -111,6 +114,7 @@ async def dispatch(app, tool, arguments):
 
 
 async def decide_plan(app, registry, ident, approved):
+    """Claim one review plan, revalidate, and resolve the waiting tool loop."""
     entry = _plans.pop(ident, None)  # Claim before awaiting: approval cannot replay.
     if not entry:
         raise HTTPException(404, 'Tool plan expired or already used.')

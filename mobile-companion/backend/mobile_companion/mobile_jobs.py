@@ -86,6 +86,11 @@ class MobileSubmission(BaseModel):
 
 
 class MobileJobs:
+    """Own durable phone submissions; delegate inference to desktop routes.
+
+    mobile_api.py checks paired-device access. This class owns request receipts,
+    ordering and cancellation; SSE clients only observe its stored state.
+    """
     def __init__(self, root, local_url, local_token, *, transport=None):
         self.store = BridgeStore(root)
         self.local_url, self.local_token = local_url, local_token
