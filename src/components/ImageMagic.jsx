@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import FreshFileInput from './FreshFileInput';
 import {useImageRemoval} from './ImageRemovalControls';
 import ImageGenerationSizing from './ImageGenerationSizing';
@@ -18,8 +18,13 @@ export default function ImageMagic({session,imageSize,preview,getSource,onAccept
   const [baseMask,setBaseMask]=useState(null),[inverted,setInverted]=useState(false),[feather,setFeather]=useState(0),[brushMode,setBrushMode]=useState('add');
   const selection={baseMask,strokes,inverted,feather};
   const maskRequest=useRef(null);
+  const maskSource=useMemo(()=>({session,preview,width:imageSize?.width,height:imageSize?.height}),[session,preview,imageSize?.width,imageSize?.height]);
+  const currentMaskSource=useRef(maskSource);currentMaskSource.current=maskSource;
   function clearMask(){setBaseMask(null);setStrokes([]);setInverted(false);setFeather(0);setBrushMode('add');}
-  useEffect(()=>{clearMask();},[preview]);
+  useEffect(()=>{
+    clearMask();
+    if(maskRequest.current){cancelled.current=true;maskRequest.current.abort();}
+  },[maskSource]);
   const [busy,setBusy]=useState(false),[status,setStatus]=useState(''),[error,setError]=useState(''),[candidate,setCandidate]=useState(null);
   const [compare,setCompare]=useState(false),[progress,setProgress]=useState(null);
   useEffect(() => {onCandidate?.(!!candidate);}, [candidate, onCandidate]);
@@ -70,12 +75,17 @@ export default function ImageMagic({session,imageSize,preview,getSource,onAccept
     if(!session||busyRef.current||disabled)return;
     busyRef.current=true;cancelled.current=false;setBusy(true);onBusy(true);setError('');setCandidate(null);
     const controller=new AbortController();maskRequest.current=controller;
+    const ensureMaskActive=()=>{
+      if(currentMaskSource.current!==maskSource)controller.abort();
+      ensureActive();
+      if(controller.signal.aborted)throw new DOMException('Mask source changed','AbortError');
+    };
     try{
       setStatus('Finding the main subject locally…');
-      const source=await getSource();ensureActive();
-      const input=await prepareAutomaticMaskInput(source.blob);ensureActive();
-      const blob=await api.automaticMask(input,controller.signal);ensureActive();
-      const mask=await decodeAutomaticMask(blob);ensureActive();
+      const source=await getSource();ensureMaskActive();
+      const input=await prepareAutomaticMaskInput(source.blob);ensureMaskActive();
+      const blob=await api.automaticMask(input,controller.signal);ensureMaskActive();
+      const mask=await decodeAutomaticMask(blob);ensureMaskActive();
       setBaseMask(mask);setStrokes([]);setInverted(background);setFeather(0);setBrushMode('add');setScope('paint');
       setStatus('Selection ready. Blue marks the area that will change. Correct the mask, then generate and review a candidate.');
     }catch(e){if(mounted.current){if(controller.signal.aborted)setStatus('Mask stopped. Your current image is unchanged.');else setError(e.message);}}

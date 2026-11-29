@@ -4,6 +4,28 @@ This is the consolidated evidence record, updated November 29, 2026.
 Current guides describe inspected source; dated tests below are not a certification
 of every feature, provider, installation or device.
 
+## November 29 automatic-mask cancellation follow-up
+
+Reproduced two remaining races: a delayed mask response could restore a selection
+after the source changed, and request cancellation could close an upload while
+the decoder still used it. Source changes now abort detection and reject late
+responses; the route uses the existing cancellation-safe decoding helper to keep
+the upload open until processing exits, including repeated cancellation.
+
+- Full frontend: **1,848 passed, three existing skips** across 225 files.
+- **38 focused backend cases passed** for masks, import processing, generation
+  receipts and workflow execution. The new upload-lifetime regression failed
+  before the fix and passed afterward.
+- Seven automatic-mask Chromium groups passed, including a late response that
+  ignores abort. That regression also failed before the fix. Existing Magic Edit
+  QA passed all seven synthetic cases and seven check groups.
+- The installed U²-Net model's pinned size and SHA-256 passed verification.
+  No new real-photo inference or GPU generation was needed for these lifecycle
+  fixes; November 28's two-photo observations remain the quality evidence.
+- Full desktop renderer compilation passed in an isolated output folder with
+  existing dependency/chunk warnings. Production assets and services were not
+  rebuilt or restarted. Backend checks retained existing deprecation warnings.
+
 ## November 29 generation summary follow-up
 
 Rechecked the previously published generation receipts, hints and movable emoji

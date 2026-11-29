@@ -55,8 +55,11 @@ def capabilities():
 @router.post('/automatic-mask')
 async def automatic_mask(file: UploadFile = File(...)):
     from services.automatic_masks import subject_mask, MaskBusy
+    from services.import_processing import process
     try:
-        result = await run_in_threadpool(subject_mask, file.file)
+        # The decoder retains its spooled upload until its thread has exited,
+        # including repeated request/shutdown cancellation.
+        result = await process(subject_mask, file.file)
         return Response(result, media_type='image/png', headers={'Cache-Control': 'no-store'})
     except MaskBusy as error:
         raise HTTPException(409, str(error)) from error

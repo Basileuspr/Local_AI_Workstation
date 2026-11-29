@@ -17,7 +17,7 @@ window.fetch=async(url,options={})=>{
   if(path.endsWith('/capabilities'))return json({automatic_masks:{available:true},providers:[{id:'local-sdxl',available:true,models:[{id:'fixture',name:'Fixture'}]}]});
   if(path.endsWith('/automatic-mask')){
     qa.requests++;qa.input=options.body.get('file');
-    if(qa.delay)await new Promise((resolve,reject)=>{options.signal.addEventListener('abort',()=>{qa.aborted=true;reject(new DOMException('Aborted','AbortError'));},{once:true});});
+    if(qa.delay)await new Promise((resolve,reject)=>{qa.releaseMask=resolve;options.signal.addEventListener('abort',()=>{qa.aborted=true;if(!qa.ignoreAbort)reject(new DOMException('Aborted','AbortError'));},{once:true});});
     if(qa.fail)return json({detail:'Fixture model unavailable'},{status:422});
     const canvas=new OffscreenCanvas(320,320),ctx=canvas.getContext('2d');ctx.fillStyle='black';ctx.fillRect(0,0,320,320);ctx.fillStyle='white';ctx.fillRect(80,80,160,160);
     return new Response(await canvas.convertToBlob({type:'image/png'}));

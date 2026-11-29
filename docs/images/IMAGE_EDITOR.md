@@ -90,7 +90,8 @@ hair, ears, hands and objects; the estimate can omit parts or include background
 Use Add/Remove brush strokes, Undo mask stroke, Invert edit area and Edge softness
 to correct it. Clear edit area returns to a blank manual selection. Empty masks
 are rejected before creating a workflow. Changing the editor source clears stale
-masks. Automatic selection does not generate or accept an edit.
+masks, cancels pending detection and discards late responses. Automatic selection
+does not generate or accept an edit.
 
 The editor sends a 320 × 320 copy of the current edited image to the local
 backend. Inference uses two CPU threads, no GPU, and one request at a time. Model

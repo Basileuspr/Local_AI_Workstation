@@ -52,6 +52,12 @@ if(!process.versions.electron){
     await js('maskQA.replace()');await until("document.querySelector('.ie-mask-stage canvas')?.getContext('2d').getImageData(5,5,1,1).data[3]===0");
     await button('Generate edited candidate');await until("document.querySelector('[role=alert]')?.textContent.includes('Paint or select')");
     checks.push('Replacing the source clears stale masks and blocks empty selections');
+    await js('maskQA.delay=true;maskQA.ignoreAbort=true;maskQA.aborted=false');
+    await button('Select subject automatically');await until('maskQA.busy&&maskQA.requests===4');
+    await js('maskQA.replace()');await sleep(100);await js('maskQA.releaseMask()');await until('!maskQA.busy');
+    assert.equal(await js("document.querySelector('.ie-mask-stage canvas').getContext('2d').getImageData(160,80,1,1).data[3]"),0);
+    assert.equal(await js('maskQA.aborted'),true);
+    checks.push('Source replacement aborts pending detection and rejects a late mask even when the response ignores abort');
     assert.deepEqual(await js('maskQA.errors'),[]);
     fs.writeFileSync(path.join(work,'result.json'),JSON.stringify({ok:true,checks,work},null,2));console.log(JSON.stringify({ok:true,checks,work},null,2));
   }).catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>{clearTimeout(timer);win?.destroy();app.exit(process.exitCode||0);});

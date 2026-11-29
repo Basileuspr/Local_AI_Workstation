@@ -1,10 +1,13 @@
 """Automatic masks: transient inputs, model integrity, CPU bounds and failures."""
 import io
+import asyncio
+import threading
 from pathlib import Path
 import numpy as np
 import pytest
 from PIL import Image
 from fastapi import FastAPI
+from fastapi import UploadFile
 from fastapi.testclient import TestClient
 from services import automatic_masks as masks
 
@@ -91,3 +94,41 @@ def test_runtime_is_cpu_only_bounded_and_nonspinning(monkeypatch):
     assert observed['providers']==['CPUExecutionProvider']
     assert observed['options'].intra_op_num_threads==2 and observed['options'].inter_op_num_threads==1
     assert observed['options'].get_session_config_entry('session.intra_op.allow_spinning')=='0'
+
+
+def test_cancelled_mask_keeps_upload_open_until_decoder_finishes(monkeypatch):
+    from routes.image_workflows import automatic_mask
+    started, release, finished = threading.Event(), threading.Event(), threading.Event()
+    observed = {}
+
+    def decode(stream):
+        started.set()
+        try:
+            assert release.wait(5), 'Test did not release the decoder'
+            observed['closed_during_decode'] = stream.closed
+            return b'mask'
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(masks, 'subject_mask', decode)
+
+    async def scenario():
+        upload = UploadFile(file=picture(), filename='fixture.png')
+        task = asyncio.create_task(automatic_mask(upload))
+        try:
+            assert await asyncio.to_thread(started.wait, 3)
+            task.cancel()
+            await asyncio.sleep(.02)
+            task.cancel()  # Repeated shutdown cancellation must also retain ownership.
+            await asyncio.sleep(.02)
+            closed_before_release = upload.file.closed
+        finally:
+            release.set()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert await asyncio.to_thread(finished.wait, 3)
+        assert not closed_before_release
+        assert not observed['closed_during_decode']
+        assert upload.file.closed
+
+    asyncio.run(scenario())
