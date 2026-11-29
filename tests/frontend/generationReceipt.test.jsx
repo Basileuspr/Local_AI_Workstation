@@ -24,6 +24,7 @@ it('labels missing historical values instead of filling them from current defaul
 it('records video frames, playback FPS and planned duration, including expert semantics',()=>{
   const receipt=generationReceipt({kind:'video',request:{model_id:'wan2.2-i2v-14b-uncensored',steps:20,guidance:3.5,frames:17,fps:16,width:512,height:512,seed:null}});
   expect(receipt.rows).toContainEqual(['Steps per expert','20']);
+  expect(receipt.summary).toContain('20 steps per expert');
   expect(receipt.rows).toContainEqual(['Planned duration','1.06 s (frames ÷ FPS)']);
   expect(receipt.rows).toContainEqual(['Seed','Random at generation']);
 });
@@ -44,4 +45,8 @@ it('explains model-specific schedules and distinguishes seed changes from increa
   expect(settingHint('Steps',{id:'wan2.2-i2v-14b-uncensored'})).toContain('two experts');
   expect(settingHint('Frames per second')).toContain('does not create extra frames');
   expect(batchHint('seed')).toContain('not a steadily increasing visual effect');
+  for(const key of ['seed','steps','guidanceScale','loraScale']) {
+    expect(batchHint(key)).toContain('negative increments decrease it');
+    expect(batchHint(key)).toContain('zero keeps it fixed');
+  }
 });

@@ -26,8 +26,9 @@ export function settingHint(setting,model) {
   return hints[key]||null;
 }
 export function batchHint(key) {
-  return {seed:'A +1 seed increment explores a different starting noise for each image. It is variation, not a steadily increasing visual effect.',
+  const explanation={seed:'A +1 seed increment explores a different starting noise for each image. It is variation, not a steadily increasing visual effect.',
     steps:'Each image adds this many sampling steps. Compare convergence and time with the seed fixed; extra steps may stop improving the result.',
-    guidanceScale:'Each image increases prompt pressure by this amount. Keep the seed fixed to compare prompt adherence and possible artifacts.',
+    guidanceScale:'Each image changes guidance by this amount. Keep the seed fixed to compare prompt adherence and possible artifacts.',
     loraScale:'Each image changes the selected LoRA’s influence by this amount. Use a compatible adapter and keep other settings fixed.'}[key]||null;
+  return explanation?`${explanation} Positive increments increase the value, negative increments decrease it, and zero keeps it fixed.`:null;
 }

@@ -1,8 +1,21 @@
 # Verification record and open findings
 
-This is the consolidated evidence record, updated November 28, 2026.
+This is the consolidated evidence record, updated November 29, 2026.
 Current guides describe inspected source; dated tests below are not a certification
 of every feature, provider, installation or device.
+
+## November 29 generation summary follow-up
+
+Rechecked the previously published generation receipts, hints and movable emoji
+controls. Compact Wan 14B summaries now label the submitted steps **per expert**,
+matching their expanded receipt. Batch hints explain positive, negative and zero
+increments instead of implying every sequence increases its settings.
+
+- Eight receipt/hint and emoji-position tests passed.
+- All 11 isolated Chromium settings-experience groups passed again, including
+  immutable receipts, real batch values, hint dismissal, emoji movement/collapse,
+  caret preservation, stored placement and narrow layouts.
+- No live services, deployed assets or private generation records were changed.
 
 ## November 28 source readability and navigation
 

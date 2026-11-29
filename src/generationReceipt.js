@@ -10,6 +10,7 @@ export function generationReceipt(value={},kind='image') {
   const size=width>0&&height>0?`${width} × ${height} · ${ratioLabel(width,height)}`:'Not recorded';
   const model=data.model_id||data.model||value.model_id||'Not recorded';
   const steps=shown(data.steps),guidance=shown(data.guidance_scale??data.guidance);
+  const stepLabel=model==='wan2.2-i2v-14b-uncensored'?'steps per expert':'steps';
   const rows=[['Model',model]];
   if(data.provider_slot)rows.push(['Provider',data.provider_slot]);
   if(operation)rows.push(['Operation',operation.replaceAll('_',' ')]);
@@ -27,5 +28,5 @@ export function generationReceipt(value={},kind='image') {
     rows.push(['Frames',shown(data.frames)],['FPS',shown(data.fps)]);
     rows.push(['Planned duration',number(data.frames)>0&&number(data.fps)>0?`${(data.frames/data.fps).toFixed(2)} s (frames ÷ FPS)`:'Not recorded']);
   }
-  return {rows,summary:generative?`${model} · ${steps} steps · guidance ${guidance} · ${size}`:`${data.provider_slot||model} · ${operation}`};
+  return {rows,summary:generative?`${model} · ${steps} ${stepLabel} · guidance ${guidance} · ${size}`:`${data.provider_slot||model} · ${operation}`};
 }
