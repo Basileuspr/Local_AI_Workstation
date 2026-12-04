@@ -1,8 +1,9 @@
 # Documentation
 
-Current guides were consolidated and checked against application source on
-October 23, 2026. Start with the workflow you need; dated test evidence lives in
-[verification](development/VERIFICATION.md), not in repeated feature reports.
+Start with the workflow you need. The [December 4 application audit](application-review/AUDIT.md)
+summarizes the current review, remaining dependency advisories and validation limits.
+Dated test evidence lives in [verification](development/VERIFICATION.md); earlier
+results and retained source snapshots keep their original dates.
 
 | Area | Current guides |
 |---|---|

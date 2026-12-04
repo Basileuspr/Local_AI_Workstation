@@ -1,63 +1,105 @@
 {
   "title": "Application review and source history",
-  "reviewed_on": "2026-10-23",
+  "reviewed_on": "2026-12-04",
   "timezone": "America/Denver",
   "metrics": {
-    "frontend_tests": 1538,
-    "backend_tests": 2198,
-    "media_tests": 145,
-    "advisory_packages": 0
+    "frontend_tests": 1848,
+    "backend_tests": 2566,
+    "media_tests": 149,
+    "advisory_packages": 2,
+    "frontend_note": "Installed dependencies; 3 native-repair skips",
+    "backend_note": "Corrected full run; 3 symlink skips, 26 warnings",
+    "media_note": "124 Python + 25 Node",
+    "advisory_note": "Python: 2 packages, 6 distinct advisories; npm: 0"
   },
-  "scope": "October 22–23 source/documentation review and October 23 dependency remediation with isolated tests/builds. Narrative evidence and retained source snapshots have separate dates. No deployment, physical-phone acceptance or real GPU quality claim.",
-  "summary": "Current workflow guides are consolidated. The four previously affected npm packages are patched; the dated advisory audit reports zero vulnerabilities. Automated suites pass with recorded skips. Earlier proposals are superseded by current source and the verification record.",
+  "scope": "December 4 source, installed-dependency and application audit at 9f46cd94520b39a37b1c96dd8a1ce8f2e772984f. Includes isolated tests, desktop/phone builds and actual desktop startup with temporary data. No deployment, fresh installation or real-model/device acceptance.",
+  "summary": "All executed frontend, backend and media tests passed, alongside production builds, browser/security fixtures and readiness-aware desktop startup. Python advisories remain in ChromaDB and setuptools, and the stock startup smoke helper has a documented failure-reporting limitation. Current findings are separate from the retained historical source snapshots.",
   "validation": [
     {
       "check": "Frontend",
-      "result": "1,538 passed; 3 skipped across 192 files",
-      "kind": "Isolated lockfile installation, October 23",
-      "command": "npm test"
+      "result": "1,848 passed; 3 opt-in Windows Printing3D skips across 225 files",
+      "kind": "Installed environment; December 4",
+      "command": "npm test -- --maxWorkers=4"
     },
     {
       "check": "Backend",
-      "result": "2,198 passed; 2 skipped; 26 deprecation warnings",
-      "kind": "Normalized isolated paths, October 23",
-      "command": "venv\\Scripts\\python.exe -m pytest (temporary LAW_DATA_DIR, LAW_MODELS_DIR, LAW_LOG_DIR, LAW_IMAGE_MANAGER_DIR)"
+      "result": "2,566 passed; 3 directory-symlink skips; 26 warnings",
+      "kind": "Corrected full run with temporary data/models/catalogs and a logs directory; December 4. Initial folder-name setup failure and passing 20-test follow-up are retained in VERIFICATION.md",
+      "command": "venv\\Scripts\\python.exe -B -m pytest -ra"
     },
     {
       "check": "Media Manager",
-      "result": "124 Python and 21 Node passed",
-      "kind": "Isolated automated checks, October 23",
+      "result": "124 Python and 25 Node tests passed",
+      "kind": "Isolated automated checks; December 4",
       "command": "npm run test:media"
     },
     {
-      "check": "Python compatibility",
-      "result": "No broken requirements",
-      "kind": "Installed metadata",
+      "check": "Dependency compatibility",
+      "result": "pip check passed; all 196 Python lock entries and 24 direct JavaScript dependencies matched installed versions",
+      "kind": "Metadata comparison; no fresh installation",
       "command": "venv\\Scripts\\python.exe -m pip check"
     },
     {
       "check": "JavaScript advisories",
-      "result": "Passed: zero vulnerabilities",
-      "kind": "Default and lockfile-only audits in the fresh validation install, October 23",
+      "result": "Zero reported vulnerabilities in installed-tree and lockfile-only audits",
+      "kind": "December 4 advisory feed result",
       "command": "npm audit --json; npm audit --package-lock-only --json"
     },
     {
+      "check": "Python advisories",
+      "result": "2 affected packages; 6 distinct advisories in 8 feed rows. CUDA Torch and torchvision distributions could not be audited",
+      "kind": "Separate audit-tool environment; December 4; unresolved findings",
+      "command": "<audit-python> -m pip_audit --path <application-venv-site-packages> --format json"
+    },
+    {
       "check": "Production builds",
-      "result": "Desktop and mobile passed; existing desktop chunk-size warning",
-      "kind": "Disposable build output, October 23",
+      "result": "Desktop and hosted phone passed; existing chunk-size, dependency eval and browser-module warnings remain",
+      "kind": "Disposable source checkout using installed dependencies; deployed assets preserved",
       "command": "npm run build"
     },
     {
       "check": "Electron browser boundaries",
-      "result": "Passed on Electron 44.5.0, including separate-process profile/restart and authenticated-media checks",
-      "kind": "Isolated fixture with hidden Electron windows, October 23",
+      "result": "Passed profile/restart, authenticated media, secret filtering and private-destination checks on Electron 44.10.1",
+      "kind": "Isolated two-process fixture; December 4",
       "command": "node scripts/qa-browser-foundation.cjs"
+    },
+    {
+      "check": "Workspace lifecycle",
+      "result": "5 groups passed for deferred mounting, draft preservation, streaming, background jobs and serial polling",
+      "kind": "Synthetic isolated Chromium; December 4",
+      "command": "node scripts/qa-hardening.cjs"
+    },
+    {
+      "check": "Automatic masks",
+      "result": "7 groups passed, including cancellation, late responses and outside-pixel preservation",
+      "kind": "Synthetic isolated Chromium; no new mask-model inference",
+      "command": "node scripts/qa-automatic-masks.cjs"
+    },
+    {
+      "check": "Actions canvas",
+      "result": "6 groups passed for movement, drafts, import review, failed saves, undo, persistence and narrow layouts",
+      "kind": "Synthetic isolated Chromium; December 4",
+      "command": "node scripts/qa-actions-board.cjs"
+    },
+    {
+      "check": "Actual desktop startup",
+      "result": "Passed: rendered trusted origin, 6 authenticated routes returned 200, unauthenticated session access returned 403, no session credential in the document URL",
+      "kind": "External readiness-aware driver, hidden windows and temporary storage; no inference. Stock helper's early failed probe was not counted as passing",
+      "command": "Actual electron/main.js with /health readiness and explicit result assertions"
+    },
+    {
+      "check": "Documentation and publication scope",
+      "result": "61 Markdown files, 401 local links and 92 relocation entries passed. Reader logic/layout checks passed; all 8 outgoing documentation files passed privacy review, and all 8 approved snapshot files were preserved",
+      "kind": "December 4; generated reader uses only existing approved public observations",
+      "command": "venv\\Scripts\\python.exe -B scripts/check-documentation.py"
     }
   ],
   "not_validated": [
-    "Physical-phone installation/VPN behavior, fresh Windows setup, live search-provider credentials, real GPU/training/voice quality and controlled performance were not rerun.",
-    "The separate full desktop startup smoke launch was unavailable. Successful Electron checks used isolated browser fixtures; the normal app was not restarted or redeployed.",
-    "Older Android and control fixtures retain their original date and limitations in VERIFICATION.md."
+    "Fresh Windows/dependency installation, physical phone/VPN behavior, native Android validation, real model generation/training/voice quality, audible/controller acceptance and controlled performance were not rerun.",
+    "Three frontend native Printing3D cases are opt-in; three backend directory-symlink cases require unavailable privileges.",
+    "Python advisory findings remain open; CUDA-specific Torch/torchvision packages were not matched by the advisory tool.",
+    "Source/fixture and pattern-scan results are not a penetration test, complete network-egress capture or a scan of every historical Git object.",
+    "Normal application data and deployed assets were preserved. The temporary desktop startup check used empty model storage and disabled model/update network access."
   ],
   "findings": [
     {
@@ -99,19 +141,84 @@
       "implementation": "Merged current usage/contracts, removed superseded public guides and introduced one relocation map shared by generated links.",
       "verification_result": "Application suite results are listed above; documentation/capture validation is recorded with this update.",
       "category": "Documentation"
+    },
+    {
+      "id": "D03",
+      "priority": "P1",
+      "title": "Python dependency advisories remain open",
+      "category": "Dependencies",
+      "evidence": "December 4 installed-environment pip-audit, package metadata and Knowledge source inspection",
+      "observation": "ChromaDB 1.5.9 and setuptools 81.0.0 still match six distinct advisories; duplicate feed entries produce eight rows. Embedded Chroma use narrows the described server exposure. Torch requires setuptools below 82, while fixes are reported in 83.0.0 and 84.1.0. CUDA-specific Torch and torchvision were not covered by the audit.",
+      "recommendation": "Review a compatible runtime-stack update and any Chroma fix as a separate implementation. Keep the embedded Knowledge store private and avoid untrusted legacy package installation.",
+      "verify": "Repeat advisory and compatibility checks, preserve a recoverable environment, and run affected Knowledge and real-model checks before changing the working runtime.",
+      "risk": "Preserve local data, model/runtime compatibility and GPU arbitration; do not force incompatible packages solely to clear the feed.",
+      "files": [
+        "requirements.lock.txt",
+        "backend/services/knowledge_base.py",
+        "docs/development/VERIFICATION.md"
+      ],
+      "sources": [
+        "https://github.com/advisories/GHSA-f4j7-r4q5-qw2c",
+        "https://github.com/advisories/GHSA-36p7-vc44-83pf",
+        "https://github.com/advisories/GHSA-xph7-9rjv-w5fr",
+        "https://github.com/advisories/GHSA-2wm9-hf6c-p5cr",
+        "https://github.com/advisories/GHSA-h35f-9h28-mq5c",
+        "https://github.com/advisories/GHSA-xmj3-9gf7-h52w"
+      ]
+    },
+    {
+      "id": "D04",
+      "priority": "P2",
+      "title": "Desktop smoke helper needs readiness and failure signaling",
+      "category": "Verification",
+      "evidence": "December 4 stock helper attempt, source review and successful readiness-aware follow-up",
+      "observation": "The stock helper wrote Failed to fetch before backend startup completed, then exited with code zero. Its finish function records JSON errors but does not reliably return a failing exit status. A separate driver waited for health and verified all six authenticated routes, unauthenticated rejection and renderer origin.",
+      "recommendation": "Make the helper wait for backend readiness and return a nonzero status for timeout/error/assertion failure. Until then, inspect and assert its JSON result as described in development guidance.",
+      "verify": "Exercise slow startup and intentional route failure in isolated storage; require the expected nonzero status and a clear result artifact, then rerun a successful desktop startup.",
+      "risk": "Keep diagnostics separate from normal profiles, app data, models and listening ports. Do not count a process exit alone as acceptance.",
+      "files": [
+        "scripts/qa-desktop.cjs",
+        "docs/development/DEVELOPMENT.md",
+        "docs/development/VERIFICATION.md"
+      ]
+    },
+    {
+      "id": "D05",
+      "priority": "P2",
+      "title": "Refresh the current audit and evidence labels",
+      "category": "Documentation",
+      "evidence": "December 4 comparison of review.json, the reader template and current verification evidence",
+      "observation": "The reader still presented the October 23 narrative and hardcoded fresh-installation and Media Manager count labels. Its captured source identity belongs to historical snapshots, separate from the currently reviewed application.",
+      "recommendation": "Keep one current audit narrative and dated verification record, with evidence qualifiers supplied by the current review.",
+      "verify": "Validate Markdown links, generated-reader logic and layout, current counts/qualifiers, publication privacy and unchanged public snapshot bytes.",
+      "risk": "Retain historical dates and source observations; do not publish local build captures, profiles, logs or private metadata.",
+      "files": [
+        "docs/application-review/review.json",
+        "docs/application-review/reader-template.html",
+        "docs/development/VERIFICATION.md",
+        "docs/README.md"
+      ],
+      "status": "Implemented",
+      "implemented_at": "2026-12-04",
+      "implementation": "Updated the audit narrative, source identity and evidence labels; added local/network and startup-check guidance. Date-only entries retain their calendar dates.",
+      "verification_result": "61 Markdown files, 401 local links and 92 relocations passed; desktop/narrow reader layouts, filters and calendar dates passed without external requests. Eight outgoing documentation files passed privacy checks; eight public snapshots and historical text were preserved."
     }
   ],
   "already_present": [
-    "Revision-checked session updates and shared session/image metadata.",
-    "Portable source/build identity and explicit interrupted-job recovery.",
-    "Opt-in reviewed local model tools; separate desktop, Browser, mobile and public-web boundaries."
+    "Loopback desktop API, per-launch credentials, Host/Origin checks and token-redacted logs.",
+    "Separate sandboxed Browser profiles and explicitly enabled phone/bridge access boundaries.",
+    "Reviewed, schema-validated local tool plans with single-use decisions and no model-supplied credentials.",
+    "Revision-checked session updates, retained workspace drafts, background job ownership and explicit interrupted-job recovery.",
+    "Source-bound automatic masks with cancellation-safe upload lifetimes and late-response rejection."
   ],
   "next_sequence": [
-    "Repeat advisory checks for subsequent dependency changes.",
-    "Complete required live-provider, device and GPU acceptance separately from source/fixture checks."
+    "Resolve Python advisories with a reviewed compatible runtime update and affected workload validation.",
+    "Make the stock desktop smoke helper enforce readiness and report failing process status.",
+    "Complete real-model, physical-device and fresh-installation acceptance when those workloads are needed; retain dated limits."
   ],
   "benchmark_metrics": [
     "Use matched inputs, hardware and source identity for performance comparisons; historical synthetic measurements do not establish current real-workload speed."
   ],
-  "feature_observations": []
+  "feature_observations": [],
+  "source_commit": "9f46cd94520b39a37b1c96dd8a1ce8f2e772984f"
 }

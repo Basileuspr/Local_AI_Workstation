@@ -73,6 +73,28 @@ SDXL LoRA training remain SDXL features. ERNIE has its own tokenizer and bounded
 CPU prompt cache. Offloading reduces GPU memory pressure at the cost of RAM and
 transfer time; it does not guarantee every resolution fits.
 
+## Local operation, security and privacy
+
+The desktop API binds to loopback and requires the current launch's session
+credential, with Host and Origin checks. The renderer receives that credential
+through guarded desktop IPC. Public-page imports and the embedded Browser have
+separate network policies; the phone companion and PC bridge are explicitly
+enabled services. See the [architecture boundaries](../development/ARCHITECTURE_REFERENCE.md#processes-and-admission).
+
+Chat and Knowledge use local Ollama by default. `LAW_OLLAMA_URL` can select a
+different endpoint, so review that setting before sending private content.
+Web research, website browsing, dependency/model downloads and update checks
+can use the network. Local-first does not mean every feature is offline.
+Browser profiles retain their own logins and cookies; use the
+[Browser guide](../development/BROWSER.md#profiles-and-safety-boundary) before
+sharing or clearing a profile.
+
+Passing tests or `pip check` does not establish an advisory-free environment.
+The [current audit](../development/VERIFICATION.md#december-4-application-audit)
+records unresolved Python advisories and compatibility constraints. Keep the
+embedded Knowledge store private; do not expose it as a Chroma server. Review
+dependency changes with the [isolated audit workflow](../development/DEVELOPMENT.md#updating-and-auditing-python-dependencies).
+
 ## Storage and updates
 
 `LAW_DATA_DIR`, `LAW_MODELS_DIR` and `LAW_LOG_DIR` relocate their respective

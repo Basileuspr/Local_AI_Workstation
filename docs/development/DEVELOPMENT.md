@@ -82,6 +82,26 @@ $env:LAW_IMAGE_MANAGER_DIR = Join-Path $checkRoot 'image-catalog'
 npm run test:backend
 ```
 
+Keep the final log-directory component `logs`, as in this example. The logging
+default test checks that basename; a different temporary name can fail the test
+even though the environment override itself works.
+
+### Desktop startup smoke check
+
+`scripts/qa-desktop.cjs` requires `LAW_USER_DATA_DIR`, `LAW_DATA_DIR` and
+`LAW_QA_RESULT`; also isolate logs, models and catalogs and select a free
+loopback `LAW_PORT`. This is separate from synthetic renderer walkthroughs.
+The helper currently checks a loaded renderer before confirming backend readiness,
+and writes failures to its JSON result without reliably returning a failing exit
+code. A zero process exit alone is not a passing desktop check. Require a result
+artifact without `error`, successful authenticated route statuses, rejection of
+an unauthenticated request, and a rendered trusted application origin. Wait for
+`/health` before probing the routes, and verify owned processes stop afterward.
+The [December 4 audit](VERIFICATION.md#december-4-application-audit) records a
+readiness-aware check and retains this helper limitation as an open finding.
+
+### Build and acceptance boundaries
+
 A normal full build replaces `dist`, including existing phone releases; close
 connected phones and finish active work before replacing deployed assets. It also
 changes generated build identity and review records. Coordinate with source edits.

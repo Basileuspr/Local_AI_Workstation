@@ -1,8 +1,114 @@
 # Verification record and open findings
 
-This is the consolidated evidence record, updated November 29, 2026.
+This is the consolidated evidence record, updated December 4, 2026.
 Current guides describe inspected source; dated tests below are not a certification
 of every feature, provider, installation or device.
+
+## December 4 application audit
+
+Reviewed source `9f46cd94520b39a37b1c96dd8a1ce8f2e772984f` on Windows with
+Node 22.18.0, npm 10.9.3, Python 3.13.5 and Electron 44.10.1. The checkout was
+clean, `main` tracked `origin/main`, and a fetch with HTTP redirects disabled
+confirmed the expected GitHub repository and matching source before editing.
+The update changes this application's documentation and offline review reader.
+
+### Compatibility and local utility
+
+| Check | December 4 result |
+|---|---|
+| Frontend, `npm test -- --maxWorkers=4` | **1,848 passed, three skipped**, across 225 files; includes the companion web tests |
+| Backend, isolated `python -B -m pytest -ra` | Corrected full run: **2,566 passed, three skipped**, 26 warnings |
+| Bundled Media Manager, `npm run test:media` | **124 Python and 25 Node tests passed** |
+| Installed Python compatibility, `pip check` | Passed; all **196 lock entries** matched installed versions |
+| JavaScript version comparison | All **24 direct dependencies** matched the lockfile; no fresh `npm ci` was performed |
+| Desktop and hosted phone production builds | Passed in a disposable source checkout using installed dependencies; existing large-chunk, linkedom `eval` and browser-module warnings remain |
+| Browser foundation fixture | Passed on Electron 44.10.1, including separate-process profile restoration, authenticated media, secret filtering and private-destination rejection |
+| Renderer hardening, automatic masks and Actions canvas | All **18 check groups passed** across the three isolated Chromium fixtures |
+| Actual desktop startup with temporary storage | Readiness-aware driver passed: renderer present at `app://local`, six authenticated routes returned 200, an unauthenticated session request returned 403, and the session credential was absent from the document URL |
+
+The frontend skips are the three opt-in Windows Printing3D repair cases.
+The backend skips require directory-symlink privileges unavailable to this test
+account. Warnings concern existing dependency and lifecycle deprecations.
+The initial backend run had 2,565 passes, three skips and one failure. It used a
+temporary folder named `backend-logs`; the
+logging-default test requires the final component `logs`. The corrected
+20-test logging follow-up and then the full suite passed without application
+changes. This setup failure is retained here rather than represented as a clean
+first run.
+
+The original `scripts/qa-desktop.cjs` attempt wrote `Failed to fetch` and exited
+zero because its renderer probe preceded backend readiness. An external driver
+then waited for `/health` and asserted every recorded result before passing.
+It used the actual desktop entry point and deployed renderer with disposable
+data, profile, logs, models and catalogs, a free loopback port, hidden windows,
+and model/update network access disabled. It did not perform inference.
+Inspecting a result artifact remains necessary; the stock helper is not a
+reliable exit-code-only gate. See [development](DEVELOPMENT.md#desktop-startup-smoke-check).
+
+Before the documentation edits, the existing root and deployed renderer build
+identities matched the reviewed commit and the recorded source files matched.
+Validation builds stayed outside the checkout. The documentation update does
+not replace deployed assets or relabel their November 29 build identity.
+
+### Security and privacy findings
+
+- **JavaScript advisories:** installed-tree and lockfile-only `npm audit` both
+  reported **zero vulnerabilities** on December 4.
+- **Python advisories remain open:** a separate pip-audit tool environment
+  scanned the application venv and returned eight rows affecting **two packages**.
+  Duplicate feed entries reduce these to **six distinct advisories**. The scan
+  could not match CUDA-specific Torch 2.11.0+cu128 and torchvision 0.26.0+cu128
+  distributions to PyPI; those packages are not covered by a clean advisory claim.
+- **ChromaDB 1.5.9:** four server-side findings remain, with no patched version
+  reported by the consulted feed: [collection creation code injection](https://github.com/advisories/GHSA-f4j7-r4q5-qw2c),
+  [collection update code injection](https://github.com/advisories/GHSA-36p7-vc44-83pf),
+  [RBAC scope checks](https://github.com/advisories/GHSA-xph7-9rjv-w5fr) and
+  [cross-tenant authorization](https://github.com/advisories/GHSA-2wm9-hf6c-p5cr).
+  The inspected [Knowledge service](../../backend/services/knowledge_base.py)
+  uses embedded `PersistentClient` with application-supplied Ollama embeddings,
+  not a Chroma HTTP server or caller-selected embedding configuration. That
+  narrows the described exposure; it does not clear the package findings.
+- **setuptools 81.0.0:** the [macOS source-manifest issue](https://github.com/advisories/GHSA-h35f-9h28-mq5c)
+  is fixed in 83.0.0 and the [Windows legacy wheel path escape](https://github.com/advisories/GHSA-xmj3-9gf7-h52w)
+  in 84.1.0. The installed Torch metadata requires `setuptools<82`.
+  Normal setup uses pip rather than that legacy wheel installer. A compatible
+  runtime-stack update needs separate review; no constraint was bypassed.
+- **Privacy boundaries:** source inspection and existing tests cover loopback
+  admission, launch credentials, token redaction, reviewed tool arguments,
+  public-web destination validation and separate phone/browser access controls.
+  A pattern scan of **1,876 publishable source/document assets** found one
+  reserved example Git email in a QA fixture, reviewed as synthetic. It found
+  no real credential match or tracked private-runtime directory. This is a
+  bounded scan, not a proof about every secret or historical Git object.
+- **Chroma telemetry check:** the installed 1.5.9 Posthog `capture` method is a
+  no-op, matching the [versioned upstream source](https://raw.githubusercontent.com/chroma-core/chroma/1.5.9/chromadb/telemetry/product/posthog.py).
+  The retained `anonymized_telemetry=True` setting alone is not evidence of a
+  telemetry transmission. This source check is not a whole-application egress capture.
+
+### Documentation corrections and remaining acceptance
+
+The offline reader's narrative still described October 23, while later evidence
+was only in this record. Its cards also hardcoded a fresh installation and old
+media-test totals. The documentation update refreshes the narrative, makes the
+cards use the current audit's qualifiers, distinguishes reviewed source from
+retained snapshot identity, and documents startup-check limitations and local
+versus network behavior. Historical verification entries and approved public
+snapshot bytes retain their dates and identities.
+
+Documentation validation passed for **61 Markdown files, 401 local links and
+92 relocation entries**. The reader's current qualifiers, source identities,
+date-only calendar values and finding filters passed, including a 390-pixel
+window without horizontal overflow, console errors or external requests.
+All **eight outgoing documentation files** passed the publication privacy
+check. The **eight approved public snapshots** remained byte-identical;
+historical text remained unchanged. No local build snapshot was added.
+
+No dependency upgrade, application logic change, production-data migration or
+deployment is part of this update. Fresh Windows installation, real chat/image/
+video/training/voice inference, performance comparisons, physical-phone/VPN use,
+native Android checks and audible/controller acceptance were not rerun. Existing
+real-workload evidence below keeps its original date. Passing these checks does
+not certify every optional integration, device, workload or security boundary.
 
 ## November 29 automatic-mask cancellation follow-up
 
