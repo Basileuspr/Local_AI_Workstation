@@ -10,6 +10,16 @@ import { sourceFor } from '../../src/imageLibraryApi';
 const images = ['first', 'rejected', 'third'].map(id => ({ id, name: id, library: true, url: `/images/${id}` }));
 const add = (state, frames) => stitchReducer(state, { type: 'add', images: frames });
 
+it('refreshes an edited frame in place and ignores a separate copy', () => {
+  const original = { managed: true, id: 'photo', url: '/thumbnail?v=1' };
+  const state = add(initialStitchState, [images[0], original, images[1]]);
+  const edited = { ...original, url: '/thumbnail?v=2' };
+  const result = stitchReducer(state, { type: 'refresh', image: edited });
+  expect(result.frames).toEqual([images[0], edited, images[1]]);
+  expect(result.revision).toBe(1);
+  expect(stitchReducer(result, { type: 'refresh', image: { ...edited, id: 'copy' } })).toBe(result);
+});
+
 it('skips failed attempts, appends picks in click order and deduplicates renamed sources', () => {
   let state = add(initialStitchState, [images[2], images[0]]);
   state = add(state, [{ ...images[2], name: 'Renamed frame' }]);

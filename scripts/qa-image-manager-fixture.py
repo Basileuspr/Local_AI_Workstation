@@ -11,9 +11,19 @@ import uvicorn
 root = Path(sys.argv[1]).resolve()
 source = root / 'image-source'; source.mkdir()
 output = root / 'image-output'; output.mkdir()
-Image.new('RGB', (640, 400), '#336f9b').save(source / 'landscape.png')
+if '--edits' in sys.argv:
+    # Larger than the editor's fit preview, with a marker for rotation and flip.
+    photo = Image.new('RGB', (2000, 1000), '#336f9b')
+    photo.paste('red', (0, 0, 400, 200))
+    orientation = Image.Exif()
+    orientation[274] = 6
+    Image.new('RGB', (640, 400), '#8a4964').save(source / 'portrait.jpg', exif=orientation)
+else:
+    photo = Image.new('RGB', (640, 400), '#336f9b')
+    Image.new('RGB', (400, 640), '#8a4964').save(source / 'portrait.jpg')
+photo.save(source / 'landscape.png')
+photo.close()
 shutil.copy2(source / 'landscape.png', source / 'landscape-copy.png')
-Image.new('RGB', (400, 640), '#8a4964').save(source / 'portrait.jpg')
 Image.new('RGB', (32, 32), 'red').save(source / 'animated.gif', save_all=True, append_images=[Image.new('RGB', (32, 32), 'blue')], duration=100, loop=0)
 scroll_source = root / 'scroll-source'; scroll_source.mkdir()
 for index in range(52):

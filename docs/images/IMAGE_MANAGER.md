@@ -28,6 +28,34 @@ previews retain only small cached images and decode one source per worker slot.
 Original-file handoffs have no 64 MiB gate; available memory, disk and decoder
 support still determine whether a particular processing tool can open a file.
 
+## Edit and save a photo
+
+Choose **Edit** on an image card or **Edit image** in Preview (Ctrl+E). Adjust
+light, color, white balance, texture or effects. You can also rotate, flip and
+crop the image. Drag a crop frame or enter its pixel bounds. **Apply crop**
+lets you continue editing. Saving with the frame still open includes that crop.
+Use **Show original** to compare, **Undo** and **Redo** to revisit a change,
+or **Reset** to start over. **Cancel** lets you discard the draft.
+
+- **Save** (Ctrl+S) replaces the original file in its existing folder and format.
+  This changes the file you see in Windows. There is no undo after saving.
+- **Save a copy** (Ctrl+Shift+S) leaves the original alone and adds a file beside
+  it, such as `Beach - Copy.jpg` or `Beach - Copy (2).jpg`. No output folder
+  selection or rescan is needed.
+- **Open in Image Editor** in Preview still opens the [separate editor](IMAGE_EDITOR.md)
+  for advanced tools and PNG export.
+
+Both save options use full-resolution pixels, keep manual tags, favorites and
+hidden status, then show the saved image in Preview. The sort position and
+duplicate matches can change. An image that leaves the current filter remains
+visible in Preview until you close it. Rescan and reopen an original that
+changed on disk. Wait for any active Image Manager task to finish before saving.
+
+Editing uses 8-bit sRGB. JPEG and AVIF are re-encoded, and GIF uses a limited
+palette. Capture dates, camera details, location and PNG text can carry over.
+Embedded thumbnails, color profiles and some other metadata can be lost.
+Use **Save a copy** to keep the original quality and metadata.
+
 ## Preview navigation and stitcher
 
 Open **Preview**, then use **Previous image**, **Next image**, or the left/right

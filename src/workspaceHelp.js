@@ -125,7 +125,7 @@ const overview = {
     example: "Select a media folder, scan it, then use the persistent library controls for filters, grouping, view, batch size and selected-file actions. Scroll within the controls in a small pane. Review an organization plan before applying it.",
   },
   "image-manager": {
-    purpose: "Browse and organize still images in folders on this computer.",
+    purpose: "Browse, edit and organize still images in folders on this computer.",
     example: "Scan a selected folder, find exact duplicates, then prepare and inspect a Copy plan to a chosen output folder.",
   },
   characters: {

@@ -22,6 +22,14 @@ export function stitchReducer(state, action) {
     return { ...state, frames, enabled: true, error: '' };
   }
   if (action.type === 'remove') return { ...state, frames: state.frames.filter(image => stitchKey(image) !== action.key), error: '' };
+  if (action.type === 'refresh') {
+    const key = stitchKey(action.image);
+    const index = state.frames.findIndex(frame => stitchKey(frame) === key);
+    if (index < 0) return state;
+    const frames = [...state.frames];
+    frames[index] = action.image;
+    return { ...state, frames, revision: (state.revision || 0) + 1 };
+  }
   if (action.type === 'move') {
     const frames = [...state.frames], index = frames.findIndex(image => stitchKey(image) === action.key), next = index + action.direction;
     if (index < 0 || next < 0 || next >= frames.length) return state;
@@ -40,6 +48,7 @@ export function useImageStitcher() {
   return { ...state, busy, setBusy,
     number: image => state.frames.findIndex(frame => stitchKey(frame) === stitchKey(image)) + 1,
     add: images => send({ type: 'add', images }),
+    refresh: image => dispatch({ type: 'refresh', image }),
     toggle: image => send(state.frames.some(frame => stitchKey(frame) === stitchKey(image))
       ? { type: 'remove', key: stitchKey(image) } : { type: 'add', images: [image] }),
     remove: image => send({ type: 'remove', key: stitchKey(image) }),

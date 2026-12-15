@@ -52,6 +52,7 @@ app.whenReady().then(async () => {
   ipcMain.on('app:connection',event => {event.returnValue=trusted(event)?connection:null;});
   ipcMain.handle('app:startup-status',()=>({state:'ready'})); ipcMain.handle('app:capabilities',()=>({features:{}}));
   for(const name of ['media-manager:place','viewer-browser:place']) ipcMain.handle(name,()=>{});
+  ipcMain.handle('sound-mixer:configure',()=>({ok:true}));
   ipcMain.handle('maintenance:import-status',()=>({active:false}));
   ipcMain.handle('github-publication:state',()=>null); ipcMain.handle('function-workflows:state',()=>null);
   const api = async (route,method='GET',body) => {
@@ -77,8 +78,12 @@ app.whenReady().then(async () => {
     await until(()=>js("!!document.querySelector('[data-sidebar-route=image-manager]')"),'navigation');
     await js("document.querySelector('[data-sidebar-route=image-manager]').click()");
     await until(()=>js("document.querySelector('[aria-label=\"Filter image folder\"]')?.options.length>2"),'catalog folders');
+    // Reload restores filters, including Untagged only. Start each scenario
+    // with all visible images while keeping saved density and page size.
+    await click('Reset filters');
     await js("(()=>{const e=document.querySelector('[aria-label=\"Filter image folder\"]');e.value='';e.dispatchEvent(new Event('change',{bubbles:true}))})()");
     await until(()=>js(`document.querySelectorAll('.im-grid article').length===${count}`),'image library');
+    assert.equal(await js("document.querySelectorAll('.im-grid button[aria-label^=\"Edit \"]').length"),count);
   };
   const click = text => js(`(()=>{const b=[...document.querySelector('.image-manager').querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)});if(!b||b.disabled)throw Error('Button unavailable');b.click()})()`);
   const selectImage = name => js(`document.querySelector('[aria-label="Select ${name}"]').click()`);

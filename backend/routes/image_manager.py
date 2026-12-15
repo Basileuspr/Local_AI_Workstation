@@ -1,5 +1,5 @@
 from typing import Literal
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, Form, HTTPException, Query, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, model_validator
 from starlette.concurrency import run_in_threadpool
@@ -173,6 +173,24 @@ def image_file(identifier: str):
 def location(identifier: str):
     _, path = call(manager.image_path, identifier)
     return {"path": str(path)}
+
+
+@router.get("/images/{identifier}/edit")
+def edit_source(identifier: str):
+    from services.image_manager_edits import open_edit
+    with manager.preview_slots:
+        data, mime, version = call(open_edit, manager, identifier)
+    return Response(data, media_type=mime, headers={
+        "Cache-Control": "no-store", "X-Image-Version": version,
+        "Access-Control-Expose-Headers": "X-Image-Version",
+    })
+
+
+@router.post("/images/{identifier}/edit")
+def save_image_edit(identifier: str, image: UploadFile, mode: Literal["replace", "copy"] = Form(),
+                    version: str = Form(pattern=r"^[a-f0-9]{64}$")):
+    from services.image_manager_edits import save_edit
+    return call(save_edit, manager, identifier, version, mode, image.file)
 
 
 @router.patch("/metadata")

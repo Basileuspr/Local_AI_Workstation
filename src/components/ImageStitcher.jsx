@@ -35,9 +35,10 @@ export default function ImageStitcher({ stitcher, active }) {
   const [result, setResult] = useState(null), [saved, setSaved] = useState(null), [failure, setFailure] = useState(null);
   const [retry, setRetry] = useState(0);
   const body = JSON.stringify({ ...options, sources: stitcher.frames.map(api.sourceFor) });
-  const key = `${body}:${privacy.ready}:${privacy.revision}:${retry}`;
+  const sourceKey = `${body}:${stitcher.revision || 0}`;
+  const key = `${sourceKey}:${privacy.ready}:${privacy.revision}:${retry}`;
   const preview = result?.key === key ? result.value : null;
-  const savedImage = saved?.body === body ? saved.image : null;
+  const savedImage = saved?.sourceKey === sourceKey ? saved.image : null;
   const locked = (preview && privacy.hashes.includes(preview.sha256)) || (savedImage && privacy.hashes.includes(savedImage.sha256));
   const error = locked ? 'This stitched image is locked. Restore it in Locked Images before using it.' : failure?.key === key ? failure.message : '';
   const open = active && stitcher.open;
@@ -70,7 +71,7 @@ export default function ImageStitcher({ stitcher, active }) {
     lock.current = true; stitcher.setBusy(true); setFailure(null);
     try {
       const image = await api.saveStitch(JSON.parse(body));
-      setSaved({ body, image }); api.changed();
+      setSaved({ sourceKey, image }); api.changed();
     } catch (error) { setFailure({ key, message: error.message }); }
     finally { lock.current = false; stitcher.setBusy(false); }
   }

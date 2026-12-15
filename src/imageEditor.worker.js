@@ -35,6 +35,7 @@ self.onmessage = async ({ data: { id, action, bitmap, settings } }) => {
       output = new OffscreenCanvas(angle % 180 ? canvas.height : canvas.width, angle % 180 ? canvas.width : canvas.height);
       const context = output.getContext("2d", { willReadFrequently: true });
       context.translate(output.width / 2, output.height / 2);
+      context.scale(pass.flipX ? -1 : 1, pass.flipY ? -1 : 1);
       context.rotate(angle * Math.PI / 180);
       context.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
       pixels = context.getImageData(0, 0, output.width, output.height);

@@ -6,7 +6,7 @@ import FreshFileInput from "./FreshFileInput";
 import {useImageRemoval} from './ImageRemovalControls';
 import { ADJUSTMENT_CONTROLS, editedFilename } from "../imageEditor";
 import { cropEditStage, currentPass, editRecipe, hasCurrentPass, lockEditStage, newEditState, repeatEditStage, unlockEditStage } from "../imageEditorStages";
-import { cropPixelRect, editorOutputSize } from "../imageEditorCrop";
+import { cropPixelRect, editorOutputSize, setCropPixel } from "../imageEditorCrop";
 import ImageCropOverlay from "./ImageCropOverlay";
 import { openEditorImage } from "../imageEditorSession";
 import { downloadBlob } from "../downloadBlob";
@@ -136,13 +136,7 @@ export default function ImageEditor({ inlineInput, onSave, onCancel }) {
   function undo() { if (history.length) { setCrop(null); setFuture(items => [edit, ...items]); setEdit(history.at(-1)); setHistory(items => items.slice(0, -1)); setCompare(false); } }
   function redo() { if (future.length) { setCrop(null); setHistory(items => [...items, edit]); setEdit(future[0]); setFuture(items => items.slice(1)); setCompare(false); } }
   function cropField(key, value) {
-    if (!Number.isFinite(value)) return;
-    const rect = { ...(selectedCrop || { x: 0, y: 0, ...editedSize }), [key]: Math.round(value) };
-    rect.x = Math.max(0, Math.min(editedSize.width - 1, rect.x));
-    rect.y = Math.max(0, Math.min(editedSize.height - 1, rect.y));
-    rect.width = Math.max(1, Math.min(editedSize.width - rect.x, rect.width));
-    rect.height = Math.max(1, Math.min(editedSize.height - rect.y, rect.height));
-    setCrop([rect.x / editedSize.width, rect.y / editedSize.height, (rect.x + rect.width) / editedSize.width, (rect.y + rect.height) / editedSize.height]);
+    setCrop(setCropPixel(crop, editedSize, key, value));
   }
   function applyCrop() {
     if (!selectedCrop || !cropChangesImage || !cropFitsStages || busy || rendering) return;

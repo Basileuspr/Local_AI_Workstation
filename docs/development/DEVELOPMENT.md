@@ -40,6 +40,7 @@ Keep environments, models and runtime data local to each computer.
 | `npm run test:mobile:backend` | Run companion backend/publication tests |
 | `npm run test:backend` | Run backend pytest tests using the repository venv |
 | `npm run test:media` | Run bundled Media Manager checks |
+| `node_modules\.bin\electron.cmd scripts/qa-image-manager-folders.cjs --edits` | Check Image Manager editing, original and copy saves, conflicts, preview navigation and narrow layouts against disposable files in a hidden desktop window |
 | `npm run test:android` | Run native JVM tests and release lint with the local Windows Android toolchain |
 | `npm run qa:android` | Check the native image adapter with synthetic Chromium content |
 | `node scripts/qa-testing-lab.cjs` | Verify Testing Lab controls, exports, saved history, scrolling and narrow layouts with a synthetic hidden Chromium fixture |

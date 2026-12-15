@@ -21,12 +21,30 @@ export function saveImageDensity(value) {
   try { localStorage.setItem(DENSITY_KEY, imageDensity(value)); } catch {}
 }
 
+async function responseJson(response) {
+  const value = await response.json().catch(() => ({}));
+  if (!response.ok) throw Object.assign(new Error(typeof value.detail === 'string' ? value.detail : `Image Manager request failed (${response.status}).`), { status: response.status });
+  return value;
+}
 export async function request(path = '/state', method = 'GET', body, signal) {
   const response = await fetch(apiUrl(`/image-manager${path}`), { method, cache: 'no-store', signal,
     ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
-  const value = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(typeof value.detail === 'string' ? value.detail : `Image Manager request failed (${response.status}).`);
-  return value;
+  return responseJson(response);
+}
+export async function openEdit(image, signal) {
+  const response = await fetch(apiUrl(`/image-manager/images/${image.id}/edit`), { cache: 'no-store', signal });
+  if (!response.ok) await responseJson(response);
+  const version = response.headers.get('X-Image-Version');
+  if (!version) throw new Error('Could not verify this image. Reopen it before editing.');
+  const blob = await response.blob();
+  return { version, file: new File([blob], originalImage(image).name, { type: blob.type }) };
+}
+export async function saveEdit(image, version, mode, blob) {
+  const body = new FormData();
+  body.set('version', version);
+  body.set('mode', mode);
+  body.set('image', blob, 'edit.png');
+  return responseJson(await fetch(apiUrl(`/image-manager/images/${image.id}/edit`), { method: 'POST', body }));
 }
 export const imageUrl = (image, large = false) => apiUrl(`/image-manager/images/${image.id}/thumbnail?${new URLSearchParams({ large, v: (image.signature || []).join('-') })}`);
 export const originalImage = image => ({ ...image, managed: true, name: image.relative.split(/[\\/]/).pop(), url: apiUrl(`/image-manager/images/${image.id}/file`) });
