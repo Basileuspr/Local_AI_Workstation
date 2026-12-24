@@ -68,6 +68,7 @@ export const chatHelp = [
     ['Save / reset roleplay preset', 'Saves or resets these chat fields. Saving a preset does not update Character Creator. Loading a character explicitly copies its saved text; linked media is not automatically sent.'],
   ]],
   ['Tools and tool calls', [
+    ['Research', 'Select Research or type /research and a question. Review permissions and choose Start research. Only this question and research inputs are used. Inspect activity or stop the run in Chat or Coordinator. A separate saved task holds the evidence.'],
     ['Tool registry', 'Dashboard lists application tools, requirements, effects and API schemas. Enable Local model tool use in Chat options and select tools. A tool-capable Ollama model can call selected read tools. Actions that change data require review of exact arguments. Calls run sequentially with a bounded budget; uploaded-file tools still use their workspaces.'],
     ['Generate image', 'Uses your message text with the selected image model and Generate settings. LoRAs are optional. Send / Enter still sends a text chat.'],
     ['/Edit', 'Edits the latest image or one explicitly chosen with Use with /Edit. Review and adjust the edited copy before sending it.'],

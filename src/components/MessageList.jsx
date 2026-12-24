@@ -20,6 +20,7 @@ import { chatImage, markdownImages } from "../chatImages";
 import { ConvertedAttachment } from "./FileConverter";
 import WebImageReader from "./WebImageReader";
 import {ReplyInfluences} from './ChatInfluences';
+import { ResearchReceipt } from './ResearchControls';
 import './ChatTranscript.css';
 
 function summarizeContent(message) {
@@ -340,10 +341,13 @@ export default function MessageList({ onNewChat, onSessionSaved }) {
                       ))}
                     </div>
                   )}
-                  <MessageMarkdown key={`${currentSessionId}:${messageId}`} message={message} messageId={messageId}
+                  {message.role === 'assistant' && message.research ? <>
+                    <div className="research-answer">{message.content}</div>
+                    <ResearchReceipt research={message.research}/>
+                  </> : <MessageMarkdown key={`${currentSessionId}:${messageId}`} message={message} messageId={messageId}
                     sessionId={currentSessionId} streaming={state.isGenerating && index === conversationHistory.length - 1}
-                    onImagePreview={setImagePreview} />
-                  {message.role==='assistant'&&message.content&&<ReplyInfluences message={message}/>}
+                    onImagePreview={setImagePreview} />}
+                  {message.role==='assistant'&&message.content&&!message.research&&<ReplyInfluences message={message}/>}
                   {message.knowledge_sources && <details className="knowledge-sources"><summary>Knowledge supplied: {message.knowledge_sources.length} excerpts</summary>
                     {message.knowledge_sources.length ? <ul>{message.knowledge_sources.map((source, i) => <li key={i}>{source.filename} — excerpt {source.chunk_index + 1}, {source.characters} characters</li>)}</ul> : <p>No Knowledge excerpts were supplied for this reply.</p>}
                   </details>}

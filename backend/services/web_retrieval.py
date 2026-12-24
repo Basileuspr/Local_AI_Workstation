@@ -151,7 +151,7 @@ class Retriever:
         delay=max(10,parser.crawl_delay('LocalAIWorkstation') or 0,rate.seconds/rate.requests if rate and rate.requests else 0)
         return delay,sitemaps
 
-    async def retrieve(self,url,*,boundary=None,policy_boundary=None,conditional=None,delay=10,source_id=''):
+    async def retrieve(self,url,*,boundary=None,policy_boundary=None,conditional=None,delay=10,source_id='',redirect_boundary=None):
         requested=web_state.public_url(url);current=requested;seen=set();sitemaps=[]
         for _ in range(6):
             if current in seen:raise WebError('Redirect loop.')
@@ -164,6 +164,7 @@ class Retriever:
             if status in REDIRECT_STATUSES:
                 if not headers.get('location'):raise WebError('Redirect has no destination.')
                 destination=web_state.public_url(urljoin(current,headers['location']))
+                if redirect_boundary and not redirect_boundary(destination):raise WebError('This page redirects beyond the approved URL.')
                 if urlsplit(current).scheme=='https' and urlsplit(destination).scheme!='https':raise WebError('TLS downgrade redirects are blocked.')
                 current=destination;conditional=None;continue
             if status==304:

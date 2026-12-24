@@ -9,7 +9,10 @@ export const coordinatorHelp = [['Coordinator', [
   ['Run controls', 'Coding supports Pause and Resume with project validation. Research and media planning support Stop; after interruption, start a new task rather than replaying uncertain work. All local inference shares the existing queue.'],
   ['Model and drafts', 'Models are selected per harness. Coding requires native tool support; research and media use structured responses. Drafts are saved in this browser. Rechoose the Coding project after restarting to restore its native project authorization; profiles and permissions remain in Verification Manager.'],
 ]], ['Research & Knowledge', [
-  ['Start research', 'Uses the configured Web search provider and up to six public sources. Optional URLs seed research. The local model checks source IDs, quotes and answer support; partial coverage and failures remain visible.'],
+  ['Start research', 'The local model can refine queries after reading public pages. Set the rounds, page budget and time limit. Starting URLs come first. Wikipedia covers encyclopedia articles. Choose Brave or SearXNG for general searches.'],
+  ['Permissions', 'Allow searches and page reads automatically or review them individually. To use only supplied URLs, turn off searches and link following and review each page. Allowed sites are exact hostnames for pages and files.'],
+  ['Research activity', 'Review searches, sources, skipped steps and errors. A clarification can inform public queries. Stop research cancels pending work. Tasks started in Chat are also available here.'],
+  ['Review file links', 'Each file requires your approval. Only download trusted files you have permission to use. Downloads are limited to 20 MiB and are never opened automatically.'],
   ['Captured evidence', 'The answer, source provenance and captured source text stay in the saved Coordinator task. Evidence reflects its retrieval time, not a guarantee of current accuracy. Removing the task removes this capture.'],
   ['Save to Knowledge', 'Explicitly index one selected captured source through the existing local embedding queue. This saves source text with provenance, not the generated answer. A receipt confirms indexing or deduplication.'],
 ]], ['Media Librarian', [

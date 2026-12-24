@@ -28,6 +28,9 @@ import { localImageUrl, chatImage } from "../chatImages";
 import { readImageFile } from "../useChatUploads";
 import ImageEditor from "./ImageEditor";
 import WebAccess from "./WebAccess";
+import ChatResearch from './ChatResearch';
+import { ResearchActivity } from './ResearchControls';
+import { researchReply, runChatResearch } from '../research';
 import { isStoredReference } from "../imageRefs";
 import "./ChatComposer.css";
 import { useDismissiblePopup } from '../useDismissiblePopup';
@@ -73,6 +76,8 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
   }, [steerOpen, active]);
   useEffect(() => { setSteerOpen(false); setSteerDraft(''); }, [state.currentSessionId]);
   const [webActivity, setWebActivity] = useState({});
+  const [researchRun, setResearchRun] = useState(null);
+  const researchRequestId = useRef(null);
   const toolBarRef = useRef(null);
   useDismissiblePopup({ open: attachmentMenuOpen && active, container: attachmentMenuRef,
     onDismiss: () => setAttachmentMenuOpen(false), returnFocus: () => attachmentMenuRef.current?.querySelector('button') });
@@ -272,6 +277,10 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
     // Submission starts here: save attachment bytes before capturing the queued
     // turn. sendTextMessage owns ordering; runMessage owns streaming/persistence.
     if(attaching.current || isUploading)return;
+    if (/^\/research(?:\s|$)/i.test(textareaRef.current?.value.trim())) {
+      setOpenTool('research');
+      return;
+    }
     if(!pendingImagesRef.current.length){sendTextMessage();return;}
     attaching.current=true;
     const text=textareaRef.current?.value.trim() || '';
@@ -291,11 +300,11 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
     } finally {attaching.current=false;}
   }
 
-  function sendTextMessage(submittedText, { steerAfter = null, steerReceipt = null, attachmentIds = [] } = {}) {
+  function sendTextMessage(submittedText, { steerAfter = null, steerReceipt = null, attachmentIds = [], research = null } = {}) {
     if (isUploading) { showToast("Wait for the attachment to finish saving before sending.", "error"); return; }
     const text = submittedText ?? textareaRef.current?.value.trim();
     if (!text && !attachmentIds.length) return;
-    if (!steerAfter && isEditCommand(text)) { void startChatEdit(text); return; }
+    if (!research && !steerAfter && isEditCommand(text)) { void startChatEdit(text); return; }
     const sourceId = currentSessionRef.current;
     const documentArtifactId = !steerAfter && documentTargetRef.current?.sessionId === sourceId && /^\/docx\s+(?:append|add|continue)\b/i.test(text) ? documentTargetRef.current.id : undefined;
     // Creating a blank chat is shared by rapid submissions. Navigating away
@@ -315,7 +324,7 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
     const target = sourceId ? Promise.resolve({ id: sourceId }) : refs.pendingChatCreation;
     // Attach a handler immediately, even if the job waits behind another reply.
     const prepared = target.then(session => ({ session }), error => ({ error }));
-    if (!steerAfter && textareaRef.current.value.trim() === text) { textareaRef.current.value = ""; textareaRef.current.style.height = "44px"; selectDocumentTarget(null); }
+    if (!steerAfter && (research || textareaRef.current.value.trim() === text)) { textareaRef.current.value = ""; textareaRef.current.style.height = "44px"; selectDocumentTarget(null); }
     const followUpId = createMessageId();
     const queued = chatSubmissionQueue.enqueue({ id: followUpId, label: text || 'Attachments', session_id: sourceId, session_title: sessionTitle, model: selectedModel, afterId: steerAfter,
       pane_id: pane.id, pane_label: pane.label, onError: error => {
@@ -328,13 +337,13 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
       if (steerAfter && (!steerReceipt?.saved || steerReceipt.requestId !== steerAfter || steerReceipt.sessionId !== session.id)) {
         throw new Error('The partial reply could not be saved. Your steering instruction was kept; copy it from Steer and send it after resolving the save error.');
       }
-      await runMessage(text, session.id, signal, followUpId, documentArtifactId, attachmentIds);
+      await runMessage(text, session.id, signal, followUpId, documentArtifactId, attachmentIds, research);
     } });
     void prepared.then(({ session }) => { if (session) chatSubmissionQueue.setSession(followUpId, session.id); });
     return queued;
   }
 
-  async function runMessage(text, sessionId, signal, requestId, documentArtifactId, attachmentIds) {
+  async function runMessage(text, sessionId, signal, requestId, documentArtifactId, attachmentIds, research) {
     // Called only by chatSubmissionQueue. Build model-specific context, consume
     // api.streamChat (/chat), then save the reply to this captured session ID.
     const progress = (stage, stage_detail) => {
@@ -354,6 +363,7 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
     signal.addEventListener("abort", abort, { once: true });
     refs.abortController = abortController;
     refs.generationRequestId = requestId;
+    if (research) researchRequestId.current = requestId;
     const saveReceipt = { requestId, sessionId, saved: false };
     refs.replySaveReceipt = saveReceipt;
     refs.stopRequested = false;
@@ -366,7 +376,7 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
     let saved;
     const userMsg = { id: createMessageId(), role: "user", content: text };
     const influencePlan=chatInfluences(state);
-    const assistantMsg = { id: createMessageId(), role: "assistant", content: "",influence_settings:influencePlan.summary };
+    const assistantMsg = { id: createMessageId(), role: "assistant", content: "", ...(research ? {} : { influence_settings: influencePlan.summary }) };
     let lastPaint = 0;
     const paintReply = (content, force = false) => {
       if (currentSessionRef.current !== sessionId || (!force && Date.now() - lastPaint < 80)) return;
@@ -400,6 +410,20 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
       nextMemorySummary = saved.memory_summary || "";
       nextSummarizedMessageCount = saved.summarized_message_count || 0;
       showSavedSession(saved);
+      if (research) {
+        if (wasStopped()) return;
+        progress('research', 'Starting public research');
+        const result = await runChatResearch(research, abortController.signal, run => {
+          setResearchRun({ run, sessionId });
+          progress('research', run.phase);
+        });
+        const reply = researchReply(result);
+        fullResponse = reply.content;
+        assistantMsg.research = reply.research;
+        stopped = result.status === 'cancelled';
+        responseCompleted = ['completed', 'needs_review'].includes(result.status);
+        return;
+      }
       const updatedHistory = saved.messages;
       const contextWindow = getSelectedContextWindow();
       const systemPromptValue = getSystemPromptValue();
@@ -504,7 +528,7 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
       // before releasing the queue slot. Consume the remaining stream to EOF.
       if (done) while (!(await reader.read()).done) { /* drain provider cleanup */ }
     } catch (error) {
-      if (error.name === "AbortError" || wasStopped()) stopped = true;
+      if (error.name === "AbortError" || (!research && wasStopped())) stopped = true;
       else {
         responseFailed = true;
         const detail = error.message || "Could not reach the backend";
@@ -513,6 +537,7 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
       }
     } finally {
       savingReply = true;
+      if (research) setResearchRun(null);
       paintReply(fullResponse, true);
       progress("saving", stopped ? "Saving the partial reply" : "Saving the reply to its original conversation");
       try {
@@ -526,7 +551,7 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
           nextSummarizedMessageCount = saved.summarized_message_count || 0;
           replySaved = Boolean(fullResponse);
           showSavedSession(saved);
-          if (!wasStopped()) {
+          if (!research && !wasStopped()) {
             try {
               const rotated = await rotateContextMemory({
                 api: requestApi, sessionId, model: summaryModel || selectedModel, messages: saved.messages,
@@ -552,6 +577,7 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
         signal.removeEventListener("abort", abort);
         setToolReview(null);
         if (refs.generationRequestId === requestId) {
+          researchRequestId.current = null;
           refs.abortController = null;
           refs.generationRequestId = null;
           refs.stopRequested = false;
@@ -569,9 +595,13 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
     if (!refs.abortController || !requestId) return;
     refs.stopRequested = true;
     chatSubmissionQueue.update(requestId, { stage: "cancelling", stage_detail: "Stopping the request and retaining any partial reply" });
-    dispatch({ type: "SET_GENERATING", payload: false });
-    showToast("Stopping generation...", "");
-    void api.stopChat(requestId).catch(() => {});
+    if (researchRequestId.current === requestId) {
+      showToast("Stopping research…", "");
+    } else {
+      dispatch({ type: "SET_GENERATING", payload: false });
+      showToast("Stopping generation...", "");
+      void api.stopChat(requestId).catch(() => {});
+    }
     refs.abortController.abort();
   }
 
@@ -619,6 +649,9 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
       {(openingEdit || selectedEdit) && <div className="chat-edit-selection" role="status"><span>{openingEdit ? "Opening image editor…" : `Edit: ${selectedEdit.image.name}`}</span>{selectedEdit && <button type="button" onClick={() => destinations.clearChatEdit()}>Clear selection</button>}</div>}
       {pendingImages.length>0 && <section aria-label="Pending attachments">{pendingRemoval.toolbar}<div className="pending-chat-images">{pendingImages.map(item=><article key={item.id}>{item.url && <img src={item.url} alt={item.file.name}/>}<span>{item.file.name}</span>{pendingRemoval.controls(item,item.file.name)}</article>)}</div></section>}
       <QueueRequestStatus requestId={refs.generationRequestId} />
+      {researchRun && researchRun.sessionId === currentSessionId && <div className="chat-research-live">
+        <ResearchActivity run={researchRun.run} onStop={stopGenerating} busy={!!refs.stopRequested}/>
+      </div>}
       <small id={pane.domId("chat-clipboard-hint")} className={isUploading ? "chat-upload-status" : "composer-sr-only"} role="status">{isUploading ? "Saving attachment to chat…" : "Paste screenshots or files here with Ctrl+V. Review attachments, then Send."}</small>
       {chatSubmissions.some(job => job.status === "waiting" && job.pane_id === pane.id && job.session_id === currentSessionId) && <div className="chat-pending-requests" aria-label="Waiting chat prompts">
         {chatSubmissions.filter(job => job.status === "waiting" && job.pane_id === pane.id && job.session_id === currentSessionId).map(job => <div key={job.id}><span>{job.label}</span><button type="button" onClick={() => chatSubmissionQueue.cancel(job.id)}>Cancel waiting prompt</button></div>)}
@@ -636,6 +669,16 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
           title={webActivity.error || webActivity.message || "Import a public page"} onClick={() => toggleTool('web')}>
           Internet{webActivity.active ? ' •' : webActivity.error ? ' !' : webActivity.complete ? ' ✓' : ''}
         </button>
+        <button type="button" className="chat-tool-button" aria-expanded={openTool === 'research'}
+          title="Research this question using public sources" onClick={() => toggleTool('research')}>Research</button>
+        {openTool === 'research' && <ChatResearch key={currentSessionId} paneId={pane.id} model={selectedModel}
+          initialGoal={(textareaRef.current?.value || '').trim().replace(/^\/research(?:\s+|$)/i, '')}
+          onEdit={text => { textareaRef.current.value = text; handleInput(); }}
+          onClose={() => setOpenTool(null)} onStart={body => {
+            if (isUploading || pendingImagesRef.current.length) throw Error('Finish or remove pending attachments before starting a text-only research task.');
+            sendTextMessage(body.goal, { research: body });
+            setOpenTool(null);
+          }}/>}
         <section id={pane.domId("chat-web-import")} className="chat-tool-panel chat-web-import" aria-label="Public page import" hidden={openTool !== 'web'}>
           <header><strong>Import a public page</strong><button type="button" className="chat-tool-button" onClick={() => { setOpenTool(null); toolBarRef.current?.querySelector('[aria-label="Internet / page import"]')?.focus(); }}>Close</button></header>
           <WebAccess embedded active={active && openTool === 'web'} onOpenSession={onOpenSession} onActivity={setWebActivity} />
@@ -705,7 +748,7 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
         >
           &#x2191;
         </button>
-        {(steeringJob || steerDraft) && <button type="button" className="chat-steer-button" disabled={(!canSteer && !steerDraft) || isUploading}
+        {!researchRequestId.current && (steeringJob || steerDraft) && <button type="button" className="chat-steer-button" disabled={(!canSteer && !steerDraft) || isUploading}
           title="Save the partial reply, then continue with a new instruction" onClick={() => setSteerOpen(true)}>Steer</button>}
         <button
           id={pane.domId("stop-btn")}

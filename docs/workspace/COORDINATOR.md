@@ -23,11 +23,45 @@ arbitrary project access. Coding retains its existing Pause/Resume/Stop behavior
 
 ## Research & Knowledge
 
-Describe a question, select an installed local model and optionally supply up to
-six public source URLs. Select a page budget from one to six. **Start research**
-uses the search provider configured in [Web](../development/WEB_SYSTEM.md), bounded
-public retrieval and the existing source-ID/quote/support checks. Model output
-and retrieved text remain untrusted; these checks do not guarantee factual truth.
+Describe a goal, select an installed local text model and choose **Start research**.
+The same engine runs from [Chat](../chat/CHAT_GUIDE.md#research-a-question).
+For example, ask for evidence comparing two products, a manual for a specific
+model, a historical timeline or an explanation of conflicting release notes.
+An installed model that supports structured JSON can plan searches, review page
+excerpts and search again for missing details. A task can ask one clarification.
+Review the question before answering. Avoid secrets and personal information.
+
+- **Research limits** bound each run to 1–5 rounds, 1–6 captured pages and
+  1–30 minutes including time spent waiting for replies. Defaults are 3 rounds,
+  4 pages and 15 minutes. Each round can send up to two new queries. Attempts
+  to read pages are capped at three times the page budget. Existing request
+  spacing, site rules and provider limits can further reduce coverage.
+- **Send search queries** can run automatically, ask before each query or stay
+  off. Each run uses the [Web provider](../development/WEB_SYSTEM.md#providers)
+  configured when it starts. Provider preferences are shared. Use Brave or a
+  public SearXNG JSON endpoint for general search. Wikipedia is limited to
+  encyclopedia entries. Supplied URLs take priority in the first round.
+- **Read public pages** can run automatically or require approval for each URL.
+  Reviewed pages cannot redirect to a new URL. **Allowed sites** applies exact
+  hostnames to evidence and file retrieval, including redirects. Search queries
+  still go to the configured provider. To restrict work to supplied URLs, turn
+  off searches and link following and use individual page approval.
+- **Research activity** records queries, page reads, skips, decisions, failures
+  and limits. Choose **Allow once** or **Skip** for a pending request. Both the
+  originating Chat and Coordinator can control the same run. **Stop research**
+  cancels further work and discards temporary evidence. Requests already made
+  cannot be recalled. Interrupted tasks never replay approvals.
+- **Review file links** appears when enabled and the run discovers eligible
+  public HTTPS links to PDF, ZIP, SWF, JSON or CSV files. Each download needs
+  separate confirmation of the exact link. Only download files you trust and
+  have permission to use. The app requests up to 20 MiB, blocks redirects,
+  checks the file type and hands the file to the download manager without
+  opening or extracting it. A retrieval receipt does not confirm a disk save.
+  **Stop download** cancels a pending transfer. File checks cannot guarantee
+  safety or establish a license.
+
+The app checks citations against captured quotes and asks the model to verify
+support. Inspect the sources yourself. These checks cannot guarantee accuracy.
 
 The result shows a cited answer, source links, retrieval/publication dates and
 partial coverage. This harness deliberately retains the answer, provenance and

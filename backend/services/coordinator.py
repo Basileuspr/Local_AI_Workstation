@@ -14,6 +14,7 @@ from config import settings
 from services.coordinator_harnesses import plan_media, snapshot
 from services import review_workflow as media
 from services.request_queue import QueueCancelled
+from services.research_agent import ResearchAgent, ResearchPolicy, retrieve_file, web_slot
 from services.web_research import manager as research
 from services.web_retrieval import Document
 
@@ -26,7 +27,7 @@ class Coordinator:
         self.root.mkdir(parents=True, exist_ok=True)
         self.research = research_adapter or research
         self.media_adapter = media_adapter or plan_media
-        self.tasks, self.cancels = {}, {}
+        self.tasks, self.cancels, self.agents = {}, {}, {}
         self.lock = threading.RLock()
         self.actions = 0
         self.warnings = []
@@ -34,6 +35,7 @@ class Coordinator:
             try:
                 value = self.get(path.stem, private=True)
                 if value['status'] in ACTIVE or value['status'] == 'applying':
+                    value.pop('pending', None)
                     value.update(status='interrupted', phase='App restarted. Inspect saved receipts; actions are not replayed.')
                     self.save(value)
             except (ValueError, OSError, KeyError, TypeError):
@@ -87,12 +89,26 @@ class Coordinator:
             raise ValueError('Remove older Coordinator runs before starting another (100 saved runs maximum).')
         if harness not in {'research', 'media'}:
             raise ValueError('Use the native Coding controls for coding tasks.')
+        if harness == 'research':
+            policy = ResearchPolicy.model_validate(inputs.get('policy', {}))
+            seeds = policy.validate_goal(goal, inputs['urls'], inputs['max_pages'])
+            inputs = {**inputs, 'policy': policy.model_dump(), 'urls': seeds}
         run = {'id': uuid4().hex, 'harness_id': harness, 'harness_version': 1, 'goal': goal,
                'model': model, 'inputs': inputs, 'status': 'queued', 'phase': 'Queued', 'created_at': time.time(),
-               'plan': (['Find and read bounded public sources', 'Verify answer citations', 'Review selected sources for Knowledge'] if harness == 'research'
+               'plan': (['Check permitted public sources', 'Refine searches using the evidence', 'Verify claims and citations'] if harness == 'research'
                         else ['Inspect selected registered metadata', 'Propose tags and categories', 'Review metadata and file plans']),
                'events': [], 'receipts': [], 'result': None, 'documents': {}, 'baseline': [], 'transfer': None}
+        if harness == 'research':
+            def checkpoint(job, round_number):
+                run.update(activity=job['activity'], phase=job['stage'], pending=job['pending'],
+                           progress={'round': round_number, 'pages': len(job['sources']), 'searches': len(job['queries']),
+                                     'deadline': job['created_at'] + policy.minutes * 60,
+                                     'provider': job['provider']})
+                self.save(run)
+            agent = ResearchAgent(policy, checkpoint)
         self.save(run)
+        if harness == 'research':
+            self.agents[run['id']] = agent
         cancel = threading.Event()
         self.cancels[run['id']] = cancel
         self.tasks[run['id']] = asyncio.create_task(self.execute(run, cancel))
@@ -104,23 +120,23 @@ class Coordinator:
             run.update(status='running', phase='Researching public evidence' if run['harness_id'] == 'research' else 'Planning from registered metadata')
             self.save(run)
             if run['harness_id'] == 'research':
-                job = self.research.start(run['goal'], run['model'], run['inputs']['urls'], run['inputs']['max_pages'], True)
+                agent = self.agents[run['id']]
+                job = self.research.start(run['goal'], run['model'], run['inputs']['urls'], run['inputs']['max_pages'],
+                                          agent.policy.follow_links, agent)
                 research_id = job['id']
                 while job['status'] in {'PENDING', 'RUNNING'}:
                     if cancel.is_set():
                         raise asyncio.CancelledError()
-                    if run['phase'] != job['stage']:
-                        run['phase'] = job['stage']
-                        self.save(run)
                     await asyncio.sleep(.25)
                     job = self.research.state(research_id)
                 if job['status'] == 'CANCELLED':
                     raise asyncio.CancelledError()
                 if job['status'] not in {'COMPLETED', 'PARTIAL'}:
                     raise ValueError(job.get('error', 'Research did not produce verified evidence.'))
-                run['result'] = {key: job.get(key) for key in ('answer', 'sources', 'failures', 'queries', 'provider')}
+                run['result'] = {key: job[key] for key in ('answer', 'sources', 'failures', 'queries', 'provider', 'files', 'clarification') if key in job}
                 run['documents'] = {source['id']: asdict(self.research.document(research_id, source['id'])) for source in job['sources']}
-                run.update(status='needs_review' if job['status'] == 'PARTIAL' else 'completed', phase='Cited answer ready; saving to Knowledge is separate')
+                run.update(status='needs_review' if job['status'] == 'PARTIAL' else 'completed',
+                           phase='Cited answer ready' if job['answer'] else 'File links ready for review')
             else:
                 run['result'] = await self.media_adapter(run, cancel)
                 run.update(status='needs_review', phase='Metadata proposals ready; no changes applied')
@@ -133,24 +149,59 @@ class Coordinator:
         except Exception as error:
             run.update(status='failed', phase='Task failed', error=str(error) if isinstance(error, ValueError) else 'The harness could not complete. Check the local model and source availability.')
         finally:
+            self.agents.pop(run['id'], None)
             if research_id:
                 with suppress(ValueError):
                     await self.research.discard(research_id)
+            run.pop('pending', None)
             self.save(run)
 
     async def stop(self, ident):
         self.get(ident)
         task = self.tasks.get(ident)
         if task and not task.done():
-            self.cancels[ident].set()
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+            if not self.cancels[ident].is_set():
+                self.cancels[ident].set()
+                task.cancel()
+            await asyncio.shield(asyncio.gather(task, return_exceptions=True))
+            self.agents.pop(ident, None)
             # A just-created task can be cancelled before execute enters its finally.
             run = self.get(ident, private=True)
             if run['status'] in ACTIVE:
                 run.update(status='cancelled', phase='Stopped before starting')
                 self.save(run)
         return self.get(ident)
+
+    def decide(self, ident, token, approved, reply):
+        agent = self.agents.get(ident)
+        if not agent or self.cancels[ident].is_set():
+            raise ValueError('This research task is no longer waiting for a decision.')
+        agent.decide(token, approved, reply)
+        return {'accepted': True}
+
+    async def download(self, ident, key, expected_url, request):
+        run = self.ready(ident, 'research')
+        policy = ResearchPolicy.model_validate(run['inputs'].get('policy', {'files': 'off'}))
+        item = next((row for row in run['result'].get('files', []) if row['key'] == key), None)
+        if not item or item['url'] != expected_url or policy.files != 'review':
+            raise ValueError('Choose a file from this research task.')
+        cancel = threading.Event()
+        self.actions += 1
+        try:
+            async with asyncio.timeout(120), web_slot(uuid4().hex, cancel, request):
+                content = await self.research.network_work(
+                    retrieve_file(self.research.retriever, item['url'], policy), cancel, request)
+            with self.lock:
+                run = self.ready(ident, 'research')
+                run['receipts'].append({'action': 'file_retrieved', 'at': time.time(), 'file': key, 'bytes': len(content)})
+                self.save(run)
+            return content
+        except asyncio.CancelledError:
+            if asyncio.current_task().cancelling():
+                raise
+            raise ValueError('File retrieval was cancelled.') from None
+        finally:
+            self.actions -= 1
 
     def ready(self, ident, harness):
         run = self.get(ident, private=True)

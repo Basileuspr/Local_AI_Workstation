@@ -5,6 +5,28 @@ A new chat starts unsaved; sending a message or saving an attachment creates its
 session. Typing alone does not. Startup normally opens a blank workspace;
 **Resume Last Chat** restores the previous conversation when enabled.
 
+## Research a question
+
+Choose a local text model. Type a question and select **Research**, or send
+`/research` followed by your question. Review the question, limits and permissions
+and select **Start research**. For example, ask the model to compare two release
+notes and identify changes that affect offline use. Add their public URLs and set
+**Send search queries** to **Never** and turn off link following to read only those
+pages. With automatic searches the model can investigate new leads on its own.
+
+This is a single research turn. It needs structured responses from the model
+and works independently of Chat's optional tool calling. Prior messages, memory,
+attachments and Chat instructions are excluded. Queries can include details from
+the question, clarifications and public evidence. Keep private details out.
+Check the provider before starting. Wikipedia covers encyclopedia articles only.
+
+The original chat receives a cited reply, source links and the activity log.
+**Stop research** ends the task, including while waiting for a decision.
+If the window reloads or loses contact, use **Coordinator → All saved tasks** to
+inspect or stop the run. Removing its Coordinator record leaves the chat copy
+intact and removes access to the saved evidence and pending file downloads.
+See [research permissions and limits](../workspace/COORDINATOR.md#research--knowledge).
+
 ## Compose and control a response
 
 - **Chat options → Chat width** adjusts the centered conversation area from 640

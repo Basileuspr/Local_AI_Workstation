@@ -1,0 +1,47 @@
+/* Shared controls for a chat turn and the saved Coordinator task. */
+.research-settings, .research-activity, .research-files, .research-receipt, .chat-research {
+  box-sizing: border-box; min-width: 0; max-width: 100%; color: var(--text);
+  overflow-wrap: anywhere; font: 13px/1.5 var(--font-body);
+}
+.research-settings { border: 0; padding: 0; margin: 12px 0; width: 100%; }
+.research-settings legend, .research-settings h4 { font-weight: 600; margin: 8px 0 0; padding: 0; font-size: 13px; }
+.research-settings :is(.research-budgets,.research-access) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 94px), 1fr)); gap: 8px; }
+.research-settings .research-access { grid-template-columns: repeat(auto-fit, minmax(min(100%, 121px), 1fr)); }
+.research-settings label, .chat-research > label, .research-decision label {
+  min-width: 0; display: flex; flex-direction: column; gap: 4px; margin: 8px 0; font-size: 12px;
+}
+.research-settings label.research-check { align-items: start; flex-direction: row; gap: 7px; }
+.research-settings label.research-check input { margin: 3px 0; flex: none; }
+.research-settings .research-note, .chat-research .research-note { color: var(--text-dim); margin: 3px 0 9px; font-size: 12px; line-height: 1.45; }
+.research-settings .web-provider-settings { margin: 6px 0 12px; }
+.research-settings .web-provider-settings fieldset { min-width: 0; padding: 5px 10px; border: 1px solid var(--border); }
+.research-settings :is(input:not([type=checkbox]), select, textarea), .chat-research > label textarea, .research-decision textarea {
+  box-sizing: border-box; min-width: 0; width: 100%; background: var(--bg-input); color: var(--text);
+  border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: inherit; resize: vertical;
+}
+.research-settings select { padding-inline: 4px; }
+.chat-research button, .research-activity button, .research-files button {
+  background: var(--bg-input); color: var(--text); border-radius: 6px; padding: 6px 10px; cursor: pointer;
+  border: 1px solid var(--border); font: 12px var(--font-body);
+}
+.chat-research button:disabled, .research-activity button:disabled, .research-files button:disabled { cursor: default; opacity: .55; }
+.chat-research .research-submit, .research-buttons button:first-child { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); }
+.chat-research footer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; position: sticky; bottom: -14px; background: var(--bg-surface); padding: 10px 0; }
+.chat-research [role=alert], .research-activity [role=alert] { color: var(--red); }
+.research-activity { margin: 10px 0; padding: 10px 12px; background: var(--bg-input); border: 1px solid var(--border); border-radius: 8px; }
+.chat-research-live { min-width: 0; width: min(100%, 720px); max-height: 34dvh; overflow: auto; overscroll-behavior: contain; }
+.research-status, .research-buttons { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.research-status > div { flex: 1; min-width: min(128px, 100%); }
+.research-status button { color: var(--red); }
+.research-latest { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
+.research-activity small, .research-reference small { display: block; color: var(--text-dim); font-size: 11px; }
+.research-activity details, .research-files, .coordinator-workspace .research-activity details { margin-top: 8px; }
+:is(.research-settings,.research-activity,.research-files) summary, .research-reference a { cursor: pointer; color: var(--accent); }
+.research-activity ol { padding: 0; margin: 0; list-style: none; max-height: 280px; overflow: auto; }
+.research-activity li, .research-files > div { padding: 8px 0; border-top: 1px solid var(--border); }
+.research-activity li span { display: block; }
+.research-decision { padding: 10px; margin-top: 10px; border-left: 2px solid var(--accent); background: var(--accent-dim); }
+.research-decision p { margin: 5px 0; white-space: pre-wrap; }
+.research-buttons { justify-content: flex-start; }
+.research-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
+.research-reference { margin-top: 8px; }

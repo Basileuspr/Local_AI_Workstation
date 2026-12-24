@@ -1,11 +1,12 @@
 import asyncio
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from fastapi import APIRouter, HTTPException, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from services.coordinator import manager
 from services.coordinator_harnesses import HARNESSES
+from services.research_agent import ResearchPolicy
 
 router = APIRouter(prefix='/coordinator', tags=['coordinator'])
 
@@ -20,6 +21,7 @@ class Start(Strict):
     model: str = Field(min_length=1, max_length=200)
     urls: list[str] = Field(default_factory=list, max_length=6)
     max_pages: int = Field(default=4, ge=1, le=6)
+    policy: ResearchPolicy | None = None
     media_ids: list[str] = Field(default_factory=list, max_length=24)
 
     @field_validator('goal')
@@ -32,6 +34,17 @@ class Start(Strict):
 
 class Confirm(Strict):
     confirmed: Literal[True]
+
+
+class ResearchDecision(Strict):
+    token: str = Field(pattern=r'^[a-f0-9]{32}$')
+    approved: StrictBool
+    reply: str = Field(default='', max_length=500)
+
+
+class ResearchDownload(Confirm):
+    key: str = Field(pattern=r'^[a-f0-9]{64}$')
+    expected_url: str = Field(min_length=1, max_length=2000)
 
 
 class Metadata(Confirm):
@@ -91,13 +104,16 @@ def runs():
 
 @router.post('/runs', status_code=202)
 async def start(body: Start):
-    if body.harness_id == 'media' and (not body.media_ids or body.urls):
+    if body.harness_id == 'media' and (not body.media_ids or body.urls or body.policy):
         raise HTTPException(422, 'Select registered media for Media Librarian.')
     if body.harness_id == 'research' and body.media_ids:
         raise HTTPException(422, 'Research uses public sources, not media IDs.')
     if len(set(body.media_ids)) != len(body.media_ids) or any(len(item) > 360 for item in body.media_ids):
         raise HTTPException(422, 'Use unique bounded registered media IDs.')
-    return checked(manager().start, body.harness_id, body.goal.strip(), body.model, {'urls': body.urls, 'max_pages': body.max_pages, 'media_ids': body.media_ids})
+    inputs = {'urls': body.urls, 'max_pages': body.max_pages, 'media_ids': body.media_ids}
+    if body.policy:
+        inputs['policy'] = body.policy.model_dump()
+    return checked(manager().start, body.harness_id, body.goal.strip(), body.model, inputs)
 
 
 @router.get('/runs/{ident}')
@@ -109,6 +125,21 @@ def read(ident: str):
 async def stop(ident: str):
     checked(manager().get, ident)
     return await manager().stop(ident)
+
+
+@router.post('/runs/{ident}/decision')
+async def decision(ident: str, body: ResearchDecision):
+    return checked(manager().decide, ident, body.token, body.approved, body.reply)
+
+
+@router.post('/runs/{ident}/download')
+async def download(ident: str, body: ResearchDownload, request: Request):
+    try:
+        content = await manager().download(ident, body.key, body.expected_url, request)
+    except (ValueError, OSError, KeyError, TypeError) as error:
+        raise HTTPException(409, str(error) if isinstance(error, ValueError) else 'File unavailable or download timed out.') from None
+    return Response(content, media_type='application/octet-stream',
+                    headers={'Content-Disposition': 'attachment', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store'})
 
 
 @router.post('/runs/{ident}/remove')
