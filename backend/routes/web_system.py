@@ -19,7 +19,7 @@ class ResearchRequest(Strict):
     max_pages:int=Field(default=6,ge=1,le=6)
     follow_links:bool=True
 class SearchConfig(Strict):
-    provider:Literal['wikipedia','searxng','brave']='wikipedia'
+    provider:Literal['wikipedia','searxng','local_searxng','brave']='wikipedia'
     endpoint:str=Field(default='',max_length=2000)
     api_key:SecretStr|None=None
     clear_api_key:bool=False

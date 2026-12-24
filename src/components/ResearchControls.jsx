@@ -42,6 +42,7 @@ export function ResearchSettings({ draft, update, disabled, active }) {
     {draft.searches !== 'off' && <>
       <p className="research-note">Queries go to {provider ? providerName(provider.provider) : 'the configured search provider'}.
         {provider?.provider === 'wikipedia' && ' Choose Brave or SearXNG for general web results.'}
+        {provider?.provider === 'local_searxng' && ' It forwards queries to external search engines.'}
         {provider?.provider === 'brave' && !provider.key_configured && ' Add a Brave key before searching.'}</p>
       {error && <p role="alert">{error}</p>}
       <SearchProviderSettings config={provider} onSaved={setProvider} disabled={disabled}/>

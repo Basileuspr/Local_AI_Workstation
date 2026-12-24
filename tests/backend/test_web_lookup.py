@@ -227,6 +227,10 @@ def test_http_routes_require_session_and_never_return_key(tmp_path, monkeypatch)
             result = await client.put('/web-system/search', json={'provider':'brave','api_key':'fixture-credential'})
             assert result.status_code == 200 and 'fixture-credential' not in result.text
             assert 'fixture-credential' not in (await client.get('/web-system/search')).text
+            result = await client.put('/web-system/search', json={'provider':'local_searxng'})
+            assert result.status_code == 200 and result.json()['provider'] == 'local_searxng'
+            assert 'fixture-credential' not in result.text
+            assert (await client.put('/web-system/search', json={'provider':'local_searxng','endpoint':'http://127.0.0.1:8000/'})).status_code == 400
             assert (await client.post('/web-system/preview', json={'url':'https://127.0.0.1/'})).status_code == 400
             result = await client.post('/web-system/preview', json={'url':'https://site.example.com/article','include_image':False})
             uid = result.json()['id'];await manager.tasks[uid]

@@ -149,6 +149,31 @@ async def test_exact_one_use_reviews_skip_and_clarification(owner):
 
 
 @sync_test
+async def test_local_search_waits_for_permission_before_starting_service(owner, monkeypatch):
+    from services import local_searxng
+    calls = []
+
+    async def respond(query, access):
+        calls.append(query)
+        return json.dumps({'results': [{'url': SITE + '1', 'title': 'Power source'}]}).encode()
+
+    search_config({'provider': 'local_searxng'})
+    monkeypatch.setattr(local_searxng, 'search_body', respond)
+    monkeypatch.setattr(owner.research.retriever, 'access', object(), raising=False)
+    owner.research.plans = [step('wind', 'solar')]
+    ident = start(owner, budget=1, searches='ask')
+    token = await pending(owner, ident, 'search')
+    assert 'Local SearXNG → external search engines' in owner.get(ident)['pending']['value']
+    owner.decide(ident, token, False, '')
+    token = await pending(owner, ident, 'search', token)
+    assert not calls
+    owner.decide(ident, token, True, '')
+    row = await finish(owner, ident)
+    assert calls == ['solar'] and row['status'] == 'completed'
+    assert row['result']['answer'][0]['citations'] == ['S1']
+
+
+@sync_test
 async def test_seed_only_and_failed_verification(owner):
     ident = start(owner, [SITE], searches='off', follow_links=False, files='off')
     row = await finish(owner, ident)

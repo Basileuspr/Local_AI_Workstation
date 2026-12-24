@@ -122,11 +122,13 @@ app.include_router(web_router)
 from routes.web_system import router as web_system_router
 from services.web_research import manager as web_research_manager
 from services.web_lookup import manager as web_lookup_manager
+from services import local_searxng
 app.include_router(web_system_router)
 app.router.add_event_handler('startup', web_research_manager.startup)
 app.router.add_event_handler('shutdown', web_research_manager.close)
 app.router.add_event_handler('startup', web_lookup_manager.startup)
 app.router.add_event_handler('shutdown', web_lookup_manager.close)
+app.router.add_event_handler('shutdown', local_searxng.close)
 app.include_router(browser_media_router)
 from routes.media_generation import router as media_generation_router
 from services.media_generation import jobs as media_generation_jobs

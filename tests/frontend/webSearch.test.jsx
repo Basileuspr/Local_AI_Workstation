@@ -119,6 +119,23 @@ it('saves only explicit provider fields, clears the key input, and never receive
   expect(JSON.stringify(saved.mock.calls)).not.toContain('fixture-credential');
 });
 
+it('uses local SearXNG without submitting a prior endpoint or a hidden Brave key', async () => {
+  const local = {...config,provider:'local_searxng'};
+  webSystem.mockResolvedValue(local);
+  const saved = vi.fn();
+  await mount(<SearchProviderSettings config={{...config,provider:'searxng',endpoint:'https://search.example.com/search'}} onSaved={saved}/>);
+  await change('Search provider','brave');
+  await change('Brave API key','fixture-credential');
+  await change('Search provider','local_searxng');
+  expect(document.querySelector('[aria-label="Public JSON search endpoint"]')).toBeNull();
+  expect(document.querySelector('[aria-label="Brave API key"]')).toBeNull();
+  expect(document.body.textContent).toContain('127.0.0.1 port 8888');
+  expect(document.body.textContent).toContain('configured web engines');
+  await click('Save search provider');
+  expect(webSystem).toHaveBeenCalledWith('/search',{provider:'local_searxng',endpoint:'',clear_api_key:false},'PUT');
+  expect(saved).toHaveBeenCalledWith(local);
+});
+
 it('ignores an old active-job response that arrives after a new submission', async () => {
   let old;
   webSystem.mockImplementation(path => path==='/lookup/active' ? new Promise(resolve=>{old=resolve;}) :

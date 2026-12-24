@@ -30,10 +30,38 @@ and image blobs remain governed by normal explicit storage cleanup.
 
 ## Providers
 
-Wikipedia is the credential-free encyclopedia provider. General search supports
-Brave with your API key or a public HTTPS SearXNG JSON endpoint, usually ending
-in /search. SearXNG must allow JSON responses. Provider failure does not silently
-switch general search to encyclopedia coverage. Direct preview needs no key.
+Chat research, Coordinator, Search & preview and Live research share the saved
+search provider. Wikipedia covers encyclopedia articles. For general web search,
+choose **Local SearXNG (general web, no key)**, a public HTTPS SearXNG JSON
+endpoint, or Brave with your API key. Provider failure does not silently switch
+providers. Direct preview needs no key.
+
+### Local SearXNG
+
+Enable JSON in the SearXNG instance's `search.formats`. The local provider posts
+only the query, format and safe-search level to `http://127.0.0.1:8888/search`.
+It ignores environment proxies, rejects redirects and limits responses to 1 MiB.
+SearXNG forwards queries to its configured external engines. The app counts each
+query against the shared request budget. A single query may contact several
+engines. Their availability and rate limits vary. Result links, page reads and
+downloads still pass through the normal public destination checks.
+
+An independently managed instance can listen on that loopback address. For the
+optional managed Windows installation, the trusted backend environment contains
+`venv/searxng-home.txt` with the absolute local installation directory. That
+directory holds a separate `venv/Scripts/python.exe`, `serve_local.py` and private
+settings. Only register a trusted installation. The backend starts the helper
+with `--workstation` on the first authorized query, waits for its `ready` line
+after binding, and closes its stdin on shutdown. The helper exits on EOF.
+Recreating the backend virtual environment requires restoring the marker.
+Keep the environment, service files and instance secret outside version control.
+
+If a query fails, check whether another process occupies port 8888, whether JSON
+is enabled and whether the engines responded. Use **Search & preview** to test
+the provider independently of a model. The separate remote SearXNG option
+requires a public HTTPS search URL, usually ending in `/search`.
+
+### Brave
 
 The provider receives the submitted query. A Brave key entered in settings stays
 in backend memory; the API reports only presence/source. Remove session key can

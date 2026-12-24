@@ -4,7 +4,7 @@ import os
 import re
 from urllib.parse import quote, urlencode, urlsplit
 
-from services import web_state
+from services import local_searxng, web_state
 from services.web_access import PageText, WebError, normalize_url, MAX_URL
 from services.web_sanitize import clean
 
@@ -28,9 +28,11 @@ def search_config(value=None):
     global _session_key
     if value is not None:
         provider = value.get('provider')
-        if provider not in {'wikipedia', 'searxng', 'brave'}:
+        if provider not in {'wikipedia', 'searxng', 'local_searxng', 'brave'}:
             raise WebError('Select a supported search provider.')
         endpoint = ''
+        if provider == 'local_searxng' and (value.get('endpoint') or value.get('api_key')):
+            raise WebError('Local SearXNG uses a fixed address and needs no API key.')
         if provider == 'searxng':
             raw = value.get('endpoint', '')
             if urlsplit(raw).query or urlsplit(raw).fragment:
@@ -52,12 +54,7 @@ def search_config(value=None):
             'key_source': 'session' if _session_key else ('environment' if api_key() else 'none')}
 
 
-async def search(query, retriever, config):
-    query = query.strip()
-    if not 2 <= len(query) <= 300:
-        raise WebError('Enter a search query between 2 and 300 characters.')
-    if clean(query) != query:
-        raise WebError('Remove credentials from the search query.')
+async def _public_search_body(query, retriever, config):
     provider = config['provider']
     options = {}
     if provider == 'brave':
@@ -87,6 +84,20 @@ async def search(query, retriever, config):
         raise WebError(str(exc) + hint) from None
     if status != 200:
         raise WebError('Search provider unavailable. Check its configuration and try later.')
+    return body
+
+
+async def search(query, retriever, config):
+    query = query.strip()
+    if not 2 <= len(query) <= 300:
+        raise WebError('Enter a search query between 2 and 300 characters.')
+    if clean(query) != query:
+        raise WebError('Remove credentials from the search query.')
+    provider = config['provider']
+    if provider == 'local_searxng':
+        body = await local_searxng.search_body(query, retriever.access)
+    else:
+        body = await _public_search_body(query, retriever, config)
     try:
         data = json.loads(body)
         if not isinstance(data, dict) or data.get('error'):
@@ -99,8 +110,10 @@ async def search(query, retriever, config):
             rows = data['results']
         if not isinstance(rows, list):
             raise ValueError()
-    except (ValueError, KeyError, TypeError, AttributeError):
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         raise WebError('Search provider returned an unreadable response. For SearXNG, verify JSON is enabled.') from None
+    if provider == 'local_searxng' and not rows and data.get('unresponsive_engines'):
+        raise WebError('Local SearXNG received no results and reported unavailable search engines. Try again later.')
     results, seen = [], set()
     for index, row in enumerate(rows[:50]):
         if not isinstance(row, dict):

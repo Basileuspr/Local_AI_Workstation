@@ -1,5 +1,6 @@
 """Deliberate public-page imports. No autonomous browsing or authenticated access."""
 import asyncio
+from contextlib import asynccontextmanager
 import hashlib
 import ipaddress
 import io
@@ -338,6 +339,44 @@ class WebAccess:
                 raise WebError(f"'{host}' resolves to an address that {rejection}. That destination is blocked.")
         return addresses
 
+    @asynccontextmanager
+    async def request_slot(self, job, delay=INTERVAL, space=True, progress=""):
+        """Share pacing and cooldowns. Charge only after destination checks pass."""
+        async with self.lock:
+            limits = self._limits()
+            now = self.now()
+            limits["requests"] = [t for t in limits["requests"] if t > now - 3600]
+            if limits["blocked_until"] > now:
+                raise WebError(f"Site cooldown active. Try again in {int(limits['blocked_until'] - now) + 1} seconds.")
+            if len(limits["requests"]) >= HOURLY_LIMIT:
+                raise WebError(f"Hourly web limit reached ({HOURLY_LIMIT} requests). Try again later.")
+            # A policy learned after robots.txt also applies to the first page.
+            # next_at records at least INTERVAL seconds after completion.
+            if space and limits.get('last_completed') is not None:
+                limits['next_at']=max(limits['next_at'],limits['last_completed']+max(INTERVAL,delay))
+            wait = max(0, limits["next_at"] - now) if space else 0
+            if wait:
+                job.update(status="waiting", message=f"{progress}Respecting request spacing ({wait:.0f}s)")
+                await self.sleep(wait)
+            started = False
+
+            def reserve():
+                nonlocal started
+                limits["requests"].append(self.now())
+                limits["next_at"] = self.now() + max(INTERVAL, delay)
+                atomic_json(self.root / "limits.json", limits)
+                started = True
+
+            try:
+                yield reserve
+            finally:
+                if started:
+                    # Read again to retain any cooldown set by the response.
+                    current = self._limits()
+                    current["last_completed"] = self.now()
+                    current["next_at"] = max(current["next_at"], self.now() + max(INTERVAL, delay))
+                    atomic_json(self.root / "limits.json", current)
+
     async def _request(self, url, job, delay=INTERVAL, space=True, *, max_bytes=MAX_BYTES, image=False, byte_budget=None,
                        conditional=None, allow_http=False, accepted_statuses=(), brave_key=None):
         # A single credentialed API capability, never arbitrary request headers.
@@ -348,23 +387,8 @@ class WebAccess:
                     or target.port not in (None, 443) or target.path != '/res/v1/web/search'
                     or target.userinfo or not re.fullmatch(r'[\x21-\x7e]{1,512}', brave_key)):
                 raise WebError('Invalid Brave search credential or endpoint.')
-        async with self.lock:
-            limits = self._limits()
-            now = self.now()
-            limits["requests"] = [t for t in limits["requests"] if t > now - 3600]
-            if limits["blocked_until"] > now:
-                raise WebError(f"Site cooldown active. Try again in {int(limits['blocked_until'] - now) + 1} seconds.")
-            if len(limits["requests"]) >= HOURLY_LIMIT:
-                raise WebError(f"Hourly web limit reached ({HOURLY_LIMIT} requests). Try again later.")
-            progress = f"Image {job['image_index']} of {job['image_total']} · " if job.get("image_total") else ""
-            # A policy learned after robots.txt also applies to the first page.
-            # next_at records at least INTERVAL seconds after completion.
-            if space and limits.get('last_completed') is not None:
-                limits['next_at']=max(limits['next_at'],limits['last_completed']+max(INTERVAL,delay))
-            wait = max(0, limits["next_at"] - now) if space else 0
-            if wait:
-                job.update(status="waiting", message=f"{progress}Respecting request spacing ({wait:.0f}s)")
-                await self.sleep(wait)
+        progress = f"Image {job['image_index']} of {job['image_total']} · " if job.get("image_total") else ""
+        async with self.request_slot(job, delay, space, progress) as reserve:
             original = httpx.URL(url)
             if original.scheme not in (("https", "http") if allow_http else ("https",)):
                 raise WebError("Unapproved network destination.")
@@ -374,9 +398,7 @@ class WebAccess:
             # Resolving again inside the client would reopen the gap between the
             # answer that was checked and the answer that is connected to.
             pinned = original.copy_with(host=addresses[0])
-            limits["requests"].append(self.now())
-            limits["next_at"] = self.now() + max(INTERVAL, delay)
-            atomic_json(self.root / "limits.json", limits)
+            reserve()
             authority=f'[{hostname}]' if ':' in hostname else hostname
             host_header = authority if original.port is None else f"{authority}:{original.port}"
             headers = {"Host": host_header, "User-Agent": USER_AGENT,
@@ -434,12 +456,6 @@ class WebAccess:
                 raise WebError(f"'{hostname}' returned HTTP {exc.response.status_code}.") from exc
             except httpx.HTTPError as exc:
                 raise WebError(f"The request to '{hostname}' failed ({type(exc).__name__}).") from exc
-            finally:
-                # Completion-to-start spacing also covers errors and cancellation.
-                limits = self._limits()
-                limits['last_completed']=self.now()
-                limits["next_at"] = max(limits["next_at"], self.now() + max(INTERVAL, delay))
-                atomic_json(self.root / "limits.json", limits)
 
     async def _check_robots(self, url, job, space=True):
         parts = httpx.URL(url)

@@ -128,6 +128,8 @@ class ResearchAgent:
     def __init__(self, policy, checkpoint):
         self.policy = policy
         self.config = search_config() if policy.searches != 'off' else {'provider': 'off'}
+        self.provider_label = ('Local SearXNG → external search engines'
+                               if self.config['provider'] == 'local_searxng' else self.config['provider'])
         self.checkpoint = checkpoint
         self.pending = None
         self.round = 0
@@ -215,7 +217,7 @@ class ResearchAgent:
         if clean(query) != query or re.search(r'https?://|\[redacted\]', query, re.I):
             self.log('Skipped', 'Unsafe query withheld.')
             return False
-        destination = self.config.get('endpoint') or self.config['provider']
+        destination = self.config.get('endpoint') or self.provider_label
         detail = f'{destination} · {query}'
         if self.policy.searches == 'ask' and not (await self.ask('search', detail))[0]:
             return False
@@ -224,9 +226,10 @@ class ResearchAgent:
         try:
             async with web_slot(self.job['id'], self.cancel):
                 rows = await self.engine.network_work(search(query, self.engine.retriever, self.config), self.cancel)
-        except WebError:
+        except WebError as exc:
             self.job['failures'].append({'stage': 'search', 'reason': 'provider_failed'})
-            self.log('Search failed', 'Check the provider in Web → Research & Sources or supply public URLs.')
+            self.log('Search failed', clean(str(exc)) if self.config['provider'] == 'local_searxng' else
+                     'Check the provider in Web → Research & Sources or supply public URLs.')
             return True
         terms = set(re.findall(r'\w{3,}', self.job['question'].lower()))
         for row in rows:
@@ -342,7 +345,7 @@ class ResearchAgent:
         job.update(status='RUNNING', activity=[], pending=None, provider=self.config['provider'])
         try:
             async with asyncio.timeout(self.policy.minutes * 60):
-                self.log('Started', f'Search provider · {job["provider"]} · Round limit {self.policy.max_rounds} · Page limit {max_pages}')
+                self.log('Started', f'Search provider · {self.provider_label} · Round limit {self.policy.max_rounds} · Page limit {max_pages}')
                 await self.explore(seeds, max_pages)
                 job['files'] = list(self.files.values())
                 if self.files:
