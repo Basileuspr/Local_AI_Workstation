@@ -98,6 +98,13 @@ class PortraitMotion(Record):
     scale: float = Field(default=1, ge=.8, le=1.3)
 
 
+class BodyMotion(Record):
+    """One fixed-camera shot. Incomplete selections are allowed in saved drafts."""
+    plate_asset_id: AssetId | None = None
+    guide_asset_id: AssetId | None = None
+    face_visible: bool = True
+
+
 class Scene(Record):
     state: SceneState = Field(default_factory=SceneState)
     source_asset_id: AssetId | None = None
@@ -105,6 +112,7 @@ class Scene(Record):
     identity_asset_ids: list[AssetId] = Field(default_factory=list, max_length=8)
     identity_conditioning: Literal["off", "ip_adapter", "follow"] = "off"
     portrait_motion: PortraitMotion | None = None
+    body_motion: BodyMotion | None = None
     reference_scale: float = Field(default=0.6, ge=0, le=1.5)
     continuation_seed: Literal["advance", "fixed"] = "advance"
     model_id: str = Field(default="", max_length=200)
@@ -116,6 +124,8 @@ class Scene(Record):
     @model_validator(mode="after")
     def supported_dimensions(self):
         validate_dimensions(self.width, self.height, self.allow_long_wait)
+        if self.body_motion and (self.identity_conditioning != "follow" or self.portrait_motion):
+            raise ValueError("Full-body guidance requires character following with portrait movement off.")
         return self
 
 

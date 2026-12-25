@@ -122,6 +122,9 @@ service for changes instead of writing another service's JSON/index directly.
 - [sceneSequence.js](../../src/sceneSequence.js) submits one reviewed shot at a
   time. Optional [portrait_motion.py](../../backend/services/image_workflows/portrait_motion.py)
   guides the IP-Adapter source using the original eye line and subject mask.
+  [body_motion.py](../../backend/services/image_workflows/body_motion.py)
+  handles colored full-body guides, the fixed background, approved subject
+  crops and the first face-verified outfit reference for turned views.
   [continuity.py](../../backend/services/image_workflows/continuity.py) checks
   the generated face under the workflow lease. `scenes.advance` promotes the
   output only if its draft revision is still current. The renderer checks that

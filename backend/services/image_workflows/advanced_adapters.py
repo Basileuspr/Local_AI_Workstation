@@ -113,7 +113,13 @@ class ConditioningProvider:
         if stage.operation == 'multi_reference' and not request.references:
             raise ValueError('Choose at least one reference image.')
         context.check_cancelled()
-        source = read_rgb(request.source, (stage.width, stage.height))
+        subject = None
+        if request.body:
+            from .body_motion import prepare
+            subject = prepare(request.body, request.source)
+            source = subject.source
+        else:
+            source = read_rgb(request.source, (stage.width, stage.height))
         if stage.strength == 0:
             return save_result(source, context, {'provider': self.key, 'conditioning_applied': False, 'reason': 'Strength is zero.'})
         if request.portrait_motion is not None:
@@ -147,6 +153,8 @@ class ConditioningProvider:
                     pipeline.set_ip_adapter_scale(stage.reference_scale)
                     # One adapter; the nested list pools every selected reference.
                     args['ip_adapter_image'] = [[read_rgb(path) for path in request.references]]
+                    if subject and subject.previous:
+                        args['ip_adapter_image'][0].append(subject.previous)
                 context.check_cancelled()
                 pipeline.enable_vae_slicing()
                 pipeline.enable_vae_tiling()
@@ -164,7 +172,7 @@ class ConditioningProvider:
                     context.check_cancelled()
                     context.progress(phase='Applying image conditioning', step=step + 1, total_steps=total)
                     return values
-                args.update(image=source, width=stage.width, height=stage.height, strength=stage.strength,
+                args.update(image=source, width=source.width, height=source.height, strength=stage.strength,
                     num_inference_steps=prompt.steps, guidance_scale=prompt.guidance,
                     generator=torch.Generator('cpu').manual_seed(prompt.seed), callback_on_step_end=callback)
                 from services.image_generation import prompt_token_status
@@ -184,9 +192,15 @@ class ConditioningProvider:
                     raise ValueError('Conditioning returned unexpected image dimensions.')
                 if request.portrait_motion is not None:
                     image = Image.composite(image, background, region)
+                if subject:
+                    image = subject.finish(image)
                 return save_result(image, context, {'provider': self.key, 'model_id': stage.model_id,
                     'offload': 'sequential' if sequential else 'model',
                     'portrait_motion': request.portrait_motion.model_dump() if request.portrait_motion else None,
+                    'body_motion': {'plate_sha256': request.body.plate.stem, 'guide_sha256': request.body.guide.stem,
+                                    'previous_subject_sha256': request.source.stem if subject.previous else None,
+                                    'face_visible': request.body.face_visible, 'crop': subject.crop,
+                                    'inference_size': source.size} if subject else None,
                     'seed': prompt.seed, 'steps': prompt.steps, 'strength': stage.strength,
                     'conditioning_applied': (stage.control_scale if self.operation == 'controlnet' else stage.reference_scale) > 0,
                     'control_input': stage.control_input if self.operation == 'controlnet' else None,

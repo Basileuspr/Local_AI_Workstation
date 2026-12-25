@@ -6,6 +6,40 @@ of every feature, provider, installation or device.
 
 ## December 25 character continuity
 
+### Guided full-body turn, walk and boarding
+
+A separate visual judge specified 18 stills and 17 transitions before generation.
+F00 established the character and set. Each transition had to pass identity,
+fixed scenery and movement together. The threshold was 16/17, with a continuous
+turn, four alternating steps and both boots supported on the boat mandatory.
+
+The test used the original harbor portrait, a new 1440 × 896 empty background
+and 18 transparent poses from a custom 3D rig. DreamShaper XL refined the
+subject crop with IP-Adapter Plus, the portrait and the previous approved
+subject. The first attempt stopped at F00 with face similarity 0.4402, below
+0.45. The next run preserved more head detail and reduced denoising from
+0.245 to 0.20. It used 17 steps, guidance 4.4, reference influence 0.44 and
+seeds 64405 through 64422. All 18 jobs completed sequentially. The portrait
+and preceding source hashes matched on every shot. All 22,282,884 pixel
+comparisons outside the guides matched the background exactly.
+
+The judge reviewed every generated still in order against the original and
+F00 and passed **17/17** jointly. The left boot reached the deck in F14 with
+the right still on the pier. Both boots were aboard in F16 and held position
+through F17. F13 partly occluded the left shin, but the raised boot and the
+next split stance resolved the transfer. The walk was somewhat stiff and
+the face more doll-like at this distance. Fine freckles and iris color were
+too small for reliable visual comparison. Face cosines were 0.7546 and
+0.6526 in F00 and F01. The remaining views used appearance checks.
+
+This measures one guided sequence. It does not measure text-only pose
+generation, between-frame animation or performance on other subjects. The
+separate smooth 3D render was excluded from judging. The isolated Chromium
+test also exercised batch upload, numeric filename ordering, switching away
+from portrait mode and use of the last promoted source.
+
+### Guided portrait movement
+
 An isolated GPU run generated an original 832 × 768 animated-style harbor
 portrait with DreamShaper XL. The resulting image defined the reference.
 Each continuation used the previous output, original IP-Adapter Plus
@@ -29,8 +63,8 @@ attempt was stopped before any continuation finished. On the corrected run
 the process exited during model loading for shot eight. Recovery used the
 saved seventh frame and the same planned seed. No completed shot was replaced.
 The result covers one guided portrait sequence. Minor texture changes and
-softness in newly visible areas remain. Other subjects, free-form text-only
-movement and articulated full-body action were not measured. The app's face
+softness in newly visible areas remain. This portrait test did not cover other
+subjects, free-form text-only movement or articulated full-body action. The app's face
 similarity check alone cannot establish this visual score.
 
 The [character benchmark](../../scripts/qa-scene-character.py) packages the

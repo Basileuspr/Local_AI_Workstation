@@ -8,12 +8,12 @@ import { scenePrompt, SCENE_FIELDS, newSceneObject, DENOISE_PRESETS } from "../s
 import ProtectedImage from "../ImagePrivacy";
 import ImageThumbnail from "./ImageThumbnail";
 import FreshFileInput from "./FreshFileInput";
-import { MAX_IMAGE_STEPS, MAX_IMAGE_GUIDANCE } from "../imageGenerationLimits";
+import { MAX_IMAGE_STEPS, MAX_IMAGE_GUIDANCE, imageSizeLimits } from "../imageGenerationLimits";
 import ImageGenerationSizing from "./ImageGenerationSizing";
 import {useImageRemoval} from './ImageRemovalControls';
 import ScenePlanner from './ScenePlanner';
 import SceneContinuity, {ContinuityResult} from './SceneContinuity';
-import {generateSequence, shotFrom} from '../sceneSequence';
+import {bodyShots, generateSequence, shotFrom} from '../sceneSequence';
 import ActionMenu from './ActionMenu';
 import ModelGuidance from './ModelGuidance';
 import GenerationReceipt,{WorkflowReceipts} from './GenerationReceipt';
@@ -48,7 +48,7 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
   const identityRemoval=useImageRemoval(identityImages, removed=>{
     const ids=new Set(removed.map(item=>item.id));
     const remaining=current.current.scene.identity_asset_ids.filter(id=>!ids.has(id));
-    changeScene({identity_asset_ids:remaining,...(!remaining.length ? {identity_conditioning:'off',portrait_motion:null} : {})});
+    changeScene({identity_asset_ids:remaining,...(!remaining.length ? {identity_conditioning:'off',portrait_motion:null,body_motion:null} : {})});
   },{label:'scene identity references',scope:draft?.id,disabled:busy||runIsActive(execution)});
 
   function accept(value) {
@@ -206,11 +206,38 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
       return await api.planScene(current.current,input,signal);
     } finally {actionLock.current=false; setBusy(false);}
   }
+  async function uploadAsset(file) {
+    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())))
+      .map(value => value.toString(16).padStart(2,'0')).join('');
+    accept(await api.upload(current.current, file));
+    return hash;
+  }
+  function uploadMotion(files, plate, enqueue) {
+    return run(async () => {
+      const ids = [];
+      for (const file of files.sort((a,b) => a.name.localeCompare(b.name, undefined, {numeric:true}))) {
+        ids.push(await uploadAsset(file));
+      }
+      const {assets, scene} = current.current;
+      if (plate) {
+        const {width, height} = assets.find(item => item.id === ids[0]);
+        const {min, max} = imageSizeLimits(scene.allow_long_wait, models?.resolution_limits);
+        if ([width, height].some(n => n % 8 || n < min || n > max)) {
+          throw new Error(`Background dimensions must be multiples of 8 from ${min} to ${max} pixels.`);
+        }
+        changeScene({width, height, body_motion:{plate_asset_id:ids[0], guide_asset_id:null, face_visible:true}});
+      } else {
+        const shots = bodyShots(scene, ids);
+        changeScene({body_motion:shots[0].body});
+        if (ids.length > 1) enqueue(shots);
+      }
+      await persist();
+    });
+  }
   async function uploadReferences(files) {
     if (current.current.scene.identity_asset_ids.length + files.length > 8) throw new Error('Choose at most eight reference images.');
     for (const file of files) {
-      const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))).map(value=>value.toString(16).padStart(2,'0')).join('');
-      accept(await api.upload(current.current,file));
+      const hash = await uploadAsset(file);
       changeScene({identity_asset_ids:[...new Set([...current.current.scene.identity_asset_ids,hash])],identity_conditioning:following?'follow':'ip_adapter'});
       await persist();
     }
@@ -218,6 +245,7 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
   }
   const models = catalog?.providers.find(item => item.id === (referenceConditioned ? 'local-sdxl-ip-adapter' : 'local-sdxl'));
   const ready = !!scene?.model_id && models?.available && !runIsActive(execution);
+  const shotReady = ready && (!scene.body_motion || (scene.body_motion.plate_asset_id && scene.body_motion.guide_asset_id));
   return <section className="image-workflows scene-studio" aria-label="Iterative scenes">
     <header className="workflow-heading"><div><p className="workflow-eyebrow">IMAGE WORKFLOWS</p><h1>Iterative scenes</h1></div><span className="workflow-badge">{following ? 'Following one character' : 'Review each result before continuing'}</span></header>
     {error && <p className="workflow-error" role="alert">{error}</p>}{notice && <p className="workflow-notice" role="status">{notice}</p>}
@@ -229,7 +257,7 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
       <select aria-label="Saved iterative scene" value={draft?.id || ""} onChange={e => run(() => load(e.target.value))}><option value="" disabled>Choose a scene</option>{library.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
       <button onClick={() => run(async () => { accept(await api.create("scene")); setFrames([]); setRuns([]); setExecution(null); await refreshLibrary(); })}>+ New iterative scene</button>
       {draft && <button onClick={() => run(async () => { await refreshLibrary(); setNotice("Scene saved."); })}>{saving ? "Saving…" : dirty ? "Save scene" : "Saved"}</button>}
-      {draft && <button className="scene-generate" disabled={!ready} onClick={() => following ? generate() : run(async () => { setExecution(await api.execute(current.current)); await history(current.current.id); })}>{scene.source_asset_id ? "Generate next frame" : "Generate first frame"}</button>}
+      {draft && <button className="scene-generate" disabled={!shotReady || locked} onClick={() => following ? generate() : run(async () => { setExecution(await api.execute(current.current)); await history(current.current.id); })}>{scene.source_asset_id ? "Generate next frame" : "Generate first frame"}</button>}
 <ActionMenu label="Scene options" actions={[
         draft && {label:'Reload saved', disabled:busy, onClick:() => run(async () => { if (!dirty || await confirmAction("Discard unsaved edits and reload the saved scene?")) { if (savingTask.current) await savingTask.current; await load(draft.id); } }, false)},
         {label:'Refresh models and characters', disabled:busy, onClick:() => run(async () => { setCatalog(await api.catalog()); setCharacters((await faces.listCharacters()).characters); await refreshLibrary(); })},
@@ -240,12 +268,13 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
         <section className="workflow-card"><Field label="Scene name"><input maxLength={120} value={draft.name} onChange={e => change({name:e.target.value})} /></Field>
           <details><summary>Source analysis and notes</summary><textarea aria-label="Scene analysis notes" rows={8} maxLength={8000} value={draft.scene_notes} onChange={e => change({scene_notes:e.target.value})} /></details>
           <Field label="Visible action"><textarea maxLength={400} rows={3} value={state.current_action} onChange={e => changeState({current_action:e.target.value})} /></Field>
-          <Field label="Scene continuity"><select value={scene.identity_conditioning || 'off'} onChange={e=>changeScene({identity_conditioning:e.target.value,portrait_motion:null})}>
+          <Field label="Scene continuity"><select value={scene.identity_conditioning || 'off'} onChange={e=>changeScene({identity_conditioning:e.target.value,portrait_motion:null,body_motion:null})}>
             <option value="off">Previous frame and scene description</option>
             <option value="ip_adapter">Reference images and previous frame</option>
             <option value="follow">Follow this character automatically</option>
           </select></Field>
-          {following && <SceneContinuity key={draft.id} scene={scene} changeScene={changeScene} generate={generate} ready={ready}/>}
+          {following && <SceneContinuity key={draft.id} scene={scene} assets={draft.assets} uploadMotion={uploadMotion}
+            changeScene={changeScene} generate={generate} ready={ready}/>}
           <Field label="Visual style"><input maxLength={400} value={state.visual_style} onChange={e => changeState({visual_style:e.target.value})} /></Field>
 
         </section>
@@ -273,7 +302,7 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
           })} />
         <fieldset className="workflow-card" disabled={locked}><h2>{scene.source_asset_id ? "Continue from a source" : "Create the first frame"}</h2>
           {scene.source_asset_id && <><ProtectedImage className="scene-source" src={api.assetUrl(draft.id, scene.source_asset_id)} alt="Source for next frame" /><button type="button" onClick={()=>changeScene({source_asset_id:null,parent_frame:null})}>Remove source image</button></>}
-          <Field label="Starting image"><FreshFileInput type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) run(async () => { const saved = await api.upload(current.current, file); accept(saved); const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))).map(b => b.toString(16).padStart(2,"0")).join(""); changeScene({source_asset_id:hash, parent_frame:null}); await persist(); }); }} /></Field>
+          <Field label="Starting image"><FreshFileInput type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) run(async () => { const hash = await uploadAsset(file); changeScene({source_asset_id:hash, parent_frame:null}); await persist(); }); }} /></Field>
           <Field label="Owned source image"><select value={scene.source_asset_id || ""} onChange={e => changeScene({source_asset_id:e.target.value || null, parent_frame:null})}><option value="">{referenceConditioned ? 'Use first reference as starting image' : 'Text to image (no source)'}</option>{draft.assets.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
           {scene.parent_frame && <p className="workflow-muted">Parent frame: {scene.parent_frame.output_id.slice(0, 8)}. Original references are retained; edit only the scene details that change.</p>}
           <Field label="Installed SDXL model"><select value={scene.model_id} onChange={e => changeScene({model_id:e.target.value})}><option value="">Choose a model</option>{scene.model_id && !models?.models.some(item => item.id === scene.model_id) && <option value={scene.model_id}>Unavailable: {scene.model_id}</option>}{models?.models.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
@@ -292,7 +321,7 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
           <Field label="Seed when continuing"><select value={scene.continuation_seed || 'advance'} onChange={e=>changeScene({continuation_seed:e.target.value})}><option value="advance">Advance seed for each new frame</option><option value="fixed">Keep the same seed</option></select></Field>
           <p className="workflow-muted">Advancing helps avoid repeating texture artifacts. Restore inputs always restores the recorded seed. Neither choice guarantees exact continuity.</p>
           <Field label="Negative prompt"><textarea maxLength={12000} rows={2} value={draft.prompt_settings.negative_prompt} onChange={e => change({prompt_settings:{...draft.prompt_settings,negative_prompt:e.target.value}})} /></Field>
-          <details><summary>Complete prompt for the next frame</summary><p className="workflow-result-text">{scenePrompt(state) || (following && scene.portrait_motion ? "Single character portrait, fixed camera" : "Enter visible scene details above.")}</p></details>
+          <details><summary>Complete prompt for the next frame</summary><p className="workflow-result-text">{scenePrompt(state) || (scene.body_motion ? "Single full-body character, fixed camera" : following && scene.portrait_motion ? "Single character portrait, fixed camera" : "Enter visible scene details above.")}</p></details>
 
           {models && !models.available && <p className="workflow-muted" role="status">{models.unavailable_reason || 'The local SDXL runtime is not ready.'} You can still edit and save scenes.</p>}
         </fieldset>

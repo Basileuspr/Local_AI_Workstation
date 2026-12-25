@@ -112,6 +112,8 @@ class Draft(CreateRequest):
                 scene.identity_asset_ids = [scene.source_asset_id]
             if following and scene.portrait_motion and not self.prompt_settings.prompt:
                 self.prompt_settings.prompt = "Single character portrait, fixed camera"
+            if following and scene.body_motion and not self.prompt_settings.prompt:
+                self.prompt_settings.prompt = "Single full-body character, fixed camera"
             conditioned = scene.identity_conditioning == "ip_adapter" or (following and bool(scene.identity_asset_ids))
             source_id = scene.source_asset_id or (scene.identity_asset_ids[0] if conditioned and scene.identity_asset_ids else None)
             self.stages = [Stage(id="0" * 32, operation="multi_reference" if conditioned else "img2img" if source_id else "txt2img",
@@ -227,10 +229,21 @@ class RunOutput(Record):
     height: int = Field(gt=0)
 
 
+class BodyReference(Record):
+    """Server-recorded provenance of the first face-checked full-body result."""
+    portrait_asset_id: AssetId
+    plate_asset_id: AssetId
+    frame_asset_id: AssetId
+    guide_asset_id: AssetId
+    last_guide_asset_id: AssetId
+
+
 class ContinuityCheck(Record):
     status: Literal["anchored", "matched", "held"]
     message: str
     similarity: float | None = None
+    appearance_similarity: float | None = None
+    body_reference: BodyReference | None = None
     revision: int | None = None
 
 

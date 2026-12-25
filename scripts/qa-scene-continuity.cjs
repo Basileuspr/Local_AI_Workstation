@@ -72,9 +72,36 @@ if(!process.versions.electron){
     assert.equal(await js('document.querySelectorAll(".scene-tracking li").length'),2);
     await js(`document.querySelector('input[type=file][multiple]').closest('details').open=true`);
     fs.writeFileSync(path.join(work,'desktop.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+    await button('Remove');await button('Remove');
+    await js("sceneQA.hold=false;document.querySelectorAll('.scene-tracking input[type=checkbox]')[1].click()");
+    const uploadGuides=names=>js(`(async()=>{
+      const names=${JSON.stringify(names)},dt=new DataTransfer();
+      for(const name of names){
+        const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
+        const ctx=canvas.getContext('2d');ctx.fillStyle='goldenrod';
+        if(name==='plate.png')ctx.fillRect(0,0,512,512);else ctx.fillRect(parseInt(name)*20,48,84,420);
+        dt.items.add(new File([await new Promise(resolve=>canvas.toBlob(resolve))],name,{type:'image/png'}));
+      }
+      const e=document.querySelector('.scene-tracking input[type=file]'+(names.length>1?'[multiple]':':not([multiple])'));
+      e.files=dt.files;e.dispatchEvent(new Event('change',{bubbles:true}));
+    })()`);
+    await uploadGuides(['plate.png']);
+    await until('!!sceneQA.workflow.scene.body_motion?.plate_asset_id && !document.querySelector(".workflow-editor").disabled');
+    await uploadGuides(['10.png','2.png']);
+    await until('document.querySelectorAll(".scene-tracking li").length===2 && !document.querySelector(".workflow-editor").disabled');
+    await button('Generate sequence');
+    await until('sceneQA.submissions.length===5 && !document.querySelector(".workflow-editor").disabled');
+    const [front,turn]=await js('sceneQA.submissions.slice(3).map(w=>w.scene)');
+    assert.equal(front.portrait_motion,null);
+    assert.equal(front.body_motion.face_visible,true);assert.equal(turn.body_motion.face_visible,false);
+    assert.equal(front.body_motion.plate_asset_id,turn.body_motion.plate_asset_id);
+    assert.deepEqual(await js("sceneQA.uploads.slice(-2)"),[front.body_motion.guide_asset_id,turn.body_motion.guide_asset_id]);
+    assert.equal(front.source_asset_id,last);assert.equal(turn.source_asset_id,'4'.padStart(32,'0').repeat(2));
+    assert.deepEqual(front.identity_asset_ids,turn.identity_asset_ids);
+    assert.deepEqual(await js('sceneQA.workflow.assets.slice(-4,-2).map(a=>a.name)'),['2.png','10.png']);
     win.setSize(430,1000);await sleep(150);assert(await js('document.documentElement.scrollWidth<=innerWidth'));
     fs.writeFileSync(path.join(work,'narrow.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
     assert.deepEqual(await js('sceneQA.errors'),[]);
-    console.log(JSON.stringify({ok:true,checks:['Reference uploads and reload','Edits saved before generation','Automatic source and motion sequence','Weak match stops sequence','430px layout'],artifacts:work}));
+    console.log(JSON.stringify({ok:true,checks:['Reference uploads and reload','Edits saved before generation','Automatic source and motion sequence','Weak match stops sequence','Full-body guide upload and ordering','430px layout'],artifacts:work}));
   }).catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>{clearTimeout(timer);win?.destroy();app.exit(process.exitCode||0);});
 }

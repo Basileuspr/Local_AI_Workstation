@@ -44,7 +44,8 @@ window.fetch=async(url,options={})=>{
     const id=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(n=>n.toString(16).padStart(2,'0')).join('');
     blobs.set(id,new Uint8Array(bytes));state.uploads.push(id);
     sessionStorage.setItem('scene-qa-blobs',JSON.stringify([...blobs].map(([key,value])=>[key,Array.from(value)])));
-    workflow={...workflow,revision:workflow.revision+1,assets:[...workflow.assets.filter(a=>a.id!==id),{id,name:file.name,width:32,height:32,suffix:'.png'}]};
+    const {width,height}=await createImageBitmap(file);
+    workflow={...workflow,revision:workflow.revision+1,assets:[...workflow.assets.filter(a=>a.id!==id),{id,name:file.name,width,height,suffix:'.png'}]};
     save();
     return response(workflow);
   }

@@ -2,7 +2,15 @@ import {runIsActive} from './imageWorkflow';
 import * as api from './imageWorkflowApi';
 
 export function shotFrom(scene) {
-  return {action: scene.state.current_action, motion: scene.portrait_motion ?? null};
+  return {action: scene.state.current_action, motion: scene.portrait_motion ?? null,
+    ...(scene.body_motion ? {body:scene.body_motion} : {})};
+}
+
+export function bodyShots(scene, guideIds) {
+  return guideIds.map((guide_asset_id, index) => ({
+    action:scene.state.current_action, motion:null,
+    body:{...scene.body_motion, guide_asset_id, face_visible:index === 0 && scene.body_motion.face_visible},
+  }));
 }
 
 // Keep one run in flight. The backend owns the reference, comparison and
@@ -13,8 +21,9 @@ export async function generateSequence(workflow, shots, control, events) {
     if (workflow.scene.identity_conditioning !== 'follow') throw new Error('Enable character following first.');
     events.progress(index + 1, shots.length);
     const scene = workflow.scene;
-    if (scene.state.current_action !== shot.action || scene.portrait_motion !== shot.motion) {
-      workflow = await api.save({...workflow, scene:{...scene, portrait_motion:shot.motion,
+    if (scene.state.current_action !== shot.action || scene.portrait_motion !== shot.motion ||
+        (scene.body_motion ?? null) !== (shot.body ?? null)) {
+      workflow = await api.save({...workflow, scene:{...scene, portrait_motion:shot.motion, body_motion:shot.body ?? null,
         state:{...scene.state, current_action:shot.action}}});
       events.saved(workflow);
     }

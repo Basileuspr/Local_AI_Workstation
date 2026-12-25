@@ -131,6 +131,7 @@ def choose_frame(workflow_id, request):
                 draft.scene.identity_conditioning = "follow"
                 draft.scene.identity_asset_ids = [draft.scene.source_asset_id]
                 draft.scene.portrait_motion = None
+                draft.scene.body_motion = None
         # Recompile derived prompt/stage fields; publish once after copies exist.
         values = draft.model_dump()
         if request.action != "branch":
@@ -164,6 +165,7 @@ def attach_identity(workflow_id, request):
             scene.identity_conditioning = "ip_adapter"
         # Face Bank crops supply identity, not a whole scene for positioning.
         scene.portrait_motion = None
+        scene.body_motion = None
         scene.state.character.profile_id = bundle["character_id"]
         scene.state.character.name = bundle["name"]
         values = workflow.model_dump()

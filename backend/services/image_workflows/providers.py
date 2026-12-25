@@ -3,11 +3,14 @@
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
-from typing import Protocol
+from typing import Protocol, TYPE_CHECKING
 from typing import Callable
 
 from .contracts import Operation, PromptSettings, Stage
 from .scene_state import PortraitMotion
+
+if TYPE_CHECKING:
+    from .body_motion import BodyInputs
 
 
 @dataclass(frozen=True)
@@ -22,6 +25,7 @@ class PreparedStage:
     references: tuple[Path, ...]
     portrait_motion: PortraitMotion | None = None
     follow_character: bool = False
+    body: "BodyInputs | None" = None
 
 
 @dataclass(frozen=True)

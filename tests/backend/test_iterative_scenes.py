@@ -71,6 +71,10 @@ def runtime(tmp_path, monkeypatch):
         async def execute(self, request, context):
             requests.append(request)
             image = Image.new("RGB", (request.stage.width, request.stage.height), "blue" if request.source is None else "red")
+            if request.body:
+                from services.image_workflows.body_motion import prepare
+                subject = prepare(request.body, request.source)
+                image = subject.finish(subject.source)
             path = context.output_dir / f"{uuid.uuid4().hex}.png"
             image.save(path)
             return StageResult((path,), metadata={"seed":request.prompt_settings.seed,
@@ -283,6 +287,142 @@ def tracker(monkeypatch):
     monkeypatch.setattr(provider, "status", lambda: SimpleNamespace(ready=True))
     monkeypatch.setattr(provider, "detect", lambda image, **kwargs: [face])
     return provider, face
+
+
+def _upload(workflow, image):
+    data = io.BytesIO()
+    image.save(data, "PNG")
+    return store.add_asset(workflow.id, workflow.revision, "guide.png", data.getvalue())
+
+
+def _silhouette(x, coat="gold"):
+    from PIL import ImageDraw
+    image = Image.new("RGBA", (256, 256))
+    draw = ImageDraw.Draw(image)
+    for start, end, color in [(20, 59, "brown"), (60, 139, coat), (140, 199, "navy"), (200, 235, "black")]:
+        draw.rectangle((x, start, x + 50, end), fill=color)
+    return image
+
+
+@pytest.fixture
+def body_scene(runtime, tracker):
+    from services.image_workflows.scene_state import BodyMotion
+    workflow = with_references(runtime[0])
+    for image in (Image.new("RGB", (256, 256), "skyblue"), _silhouette(20), _silhouette(160), _silhouette(130, "purple")):
+        workflow = _upload(workflow, image)
+    plate, start, turn, wrong = (a.id for a in workflow.assets[-4:])
+    workflow.scene.identity_conditioning = "follow"
+    workflow.scene.body_motion = BodyMotion(plate_asset_id=plate, guide_asset_id=start)
+    return scenes.save(workflow), turn, wrong
+
+
+def test_body_motion_links_approved_guides_and_stops_on_wrong_coat(runtime, body_scene, tracker, monkeypatch):
+    from services.image_workflows.advanced_adapters import read_rgb
+    from services.image_workflows.body_motion import prepare
+    workflow, turn, wrong = body_scene
+    _, manager, requests = runtime
+
+    async def scenario():
+        first = await generate(workflow, manager)
+        check = runner.read_run(workflow.id, first["job_id"])["continuity"]
+        active = store.get(workflow.id)
+        assert check["similarity"] == 1 and check["appearance_similarity"] is None
+        assert check["body_reference"]["frame_asset_id"] == active.scene.source_asset_id
+        active.scene.body_motion.face_visible = False
+        active.scene.body_motion.guide_asset_id = turn
+        active = scenes.save(active)
+        monkeypatch.setattr(tracker[0], "detect", lambda *args, **kwargs: [])
+        second = await generate(active, manager)
+        check = runner.read_run(active.id, second["job_id"])["continuity"]
+        assert check["status"] == "matched" and check["similarity"] is None
+        assert check["appearance_similarity"] > .95
+        assert check["body_reference"]["last_guide_asset_id"] == turn
+        assert requests[1].source.stem == active.scene.source_asset_id
+        assert requests[1].references == requests[0].references
+        subject = prepare(requests[1].body, requests[1].source)
+        assert subject.previous.size == (51, 216)
+        assert subject.previous.getpixel((20, 62)) == (255, 215, 0)
+        result = read_rgb(runner.output_path(active.id, second["job_id"], second["output_id"])[0])
+        assert result.getpixel((40, 100)) == (135, 206, 235)  # previous subject is gone
+        assert result.getpixel((180, 100)) == (255, 215, 0)
+        active = store.get(workflow.id)
+        active.scene.body_motion.guide_asset_id = wrong
+        active = scenes.save(active)
+        third = await generate(active, manager)
+        check = runner.read_run(active.id, third["job_id"])["continuity"]
+        assert check["status"] == "held" and check["appearance_similarity"] is not None
+        assert store.get(active.id).scene.parent_frame.model_dump() == second
+        assert store.get(active.id).revision == active.revision
+
+    asyncio.run(scenario())
+
+
+def test_body_motion_rechecks_visible_return_and_never_reuses_foreign_approval(runtime, body_scene, tracker, monkeypatch):
+    from services.faces.providers import DetectedFace
+    workflow, turn, _ = body_scene
+    _, manager, _ = runtime
+
+    async def scenario():
+        await generate(workflow, manager)
+        active = store.get(workflow.id)
+        active.scene.body_motion.face_visible = False
+        active.scene.body_motion.guide_asset_id = turn
+        active = scenes.save(active)
+        face = DetectedFace((10, 10, 110, 120), .95, ((35, 50), (85, 50), (60, 70)), (0., 1.))
+        monkeypatch.setattr(tracker[0], "detect", lambda image, **kw: [tracker[1] if image.width == 48 else face])
+        frame = await generate(active, manager)
+        check = runner.read_run(active.id, frame["job_id"])["continuity"]
+        assert check["status"] == "held" and check["similarity"] == 0
+        assert store.get(active.id).revision == active.revision
+        for field in ("parent", "portrait", "source", "background"):
+            draft = active.model_copy(deep=True)
+            if field == "parent":
+                draft.scene.parent_frame.workflow_id = "b" * 32
+            elif field == "portrait":
+                draft.scene.identity_asset_ids.reverse()
+            elif field == "source":
+                draft.scene.source_asset_id = draft.scene.identity_asset_ids[0]
+            else:
+                draft.scene.body_motion.plate_asset_id = draft.scene.source_asset_id
+            assert any("face-visible" in issue["message"] for issue in runner.preflight(draft)["issues"])
+        reset = scenes.choose_frame(active.id, SceneFrameRequest(revision=active.revision, frame=frame, action="follow"))
+        assert reset.scene.body_motion is None
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("error", ["opaque", "clipped", "missing", "size", "unowned", "turned"])
+def test_body_preflight_rejects_invalid_inputs(body_scene, error):
+    workflow, _, _ = body_scene
+    motion = workflow.scene.body_motion
+    if error == "opaque":
+        motion.guide_asset_id = motion.plate_asset_id
+    elif error == "clipped":
+        workflow = _upload(workflow, _silhouette(0))
+        workflow.scene.body_motion.guide_asset_id = workflow.assets[-1].id
+    elif error == "missing":
+        motion.plate_asset_id = None
+    elif error == "size":
+        motion.plate_asset_id = workflow.scene.identity_asset_ids[0]
+    elif error == "unowned":
+        motion.guide_asset_id = "a" * 64
+    else:
+        motion.face_visible = False
+    report = runner.preflight(workflow)
+    assert not report["ready"] and not report["inputs_valid"]
+    assert "body_motion" in {item["code"] for item in report["issues"]}
+
+
+def test_body_mode_is_exclusive_and_requires_follow(body_scene):
+    from services.image_workflows.scene_state import PortraitMotion
+    workflow, _, _ = body_scene
+    workflow.scene.portrait_motion = PortraitMotion()
+    with pytest.raises(ValueError, match="Full-body guidance"):
+        scenes.save(workflow)
+    workflow.scene.portrait_motion = None
+    workflow.scene.identity_conditioning = "off"
+    with pytest.raises(ValueError, match="Full-body guidance"):
+        scenes.save(workflow)
 
 
 def test_follow_pins_first_face_and_rolls_source_without_user_selection(runtime, tracker):

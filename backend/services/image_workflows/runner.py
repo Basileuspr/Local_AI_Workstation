@@ -59,6 +59,13 @@ def preflight(workflow):
         from .continuity import requirements
         for code, detail in requirements(workflow.scene, catalog):
             issue(code, detail)
+        if workflow.scene.body_motion:
+            from .body_motion import resolve
+            try:
+                resolve(workflow)
+            except (OSError, ValueError, store.Conflict, store.NotFound) as exc:
+                issue("body_motion", str(exc))
+                report["inputs_valid"] = False
     for asset in workflow.assets:
         try:
             _asset(workflow, asset.id)
@@ -260,12 +267,16 @@ class Runner:
                 directory = store.confined(_job_dir(workflow.id, job_id) / "outputs" / stage.id)
                 directory.mkdir(parents=True, exist_ok=True)
                 source = (_asset(workflow, stage.source.id) if stage.source.kind == "asset" else previous[stage.source.id]) if stage.source else None
+                body = None
+                if following and workflow.scene.body_motion:
+                    from . import body_motion
+                    body = body_motion.resolve(workflow)
                 request = PreparedStage(stage, workflow.prompt_settings.model_copy(update={"seed": (seed + number - 1) % 2**32}),
                     source, _asset(workflow, stage.mask_asset_id) if stage.mask_asset_id else None,
                     _asset(workflow, stage.control_asset_id) if stage.control_asset_id else None,
                     tuple(_asset(workflow, ref) for ref in stage.reference_asset_ids),
                     portrait_motion=workflow.scene.portrait_motion if following else None,
-                    follow_character=following)
+                    follow_character=following, body=body)
                 if stage.operation == "inpaint":
                     if _image_size(source) != _image_size(request.mask):
                         raise ValueError("Mask dimensions do not match this stage's source")
@@ -314,7 +325,10 @@ class Runner:
                 from .adapters import thread_work
                 try:
                     anchor = request.references[0] if request.references else None
-                    check = await thread_work(tracking.inspect_frame, (anchor, path), context)
+                    if request.body:
+                        check = await thread_work(body_motion.inspect_frame, (anchor, path, request.body), context)
+                    else:
+                        check = await thread_work(tracking.inspect_frame, (anchor, path), context)
                     context.check_cancelled()
                     continuity = scenes.advance(workflow, job_id, outputs[0], path, seed, check)
                 except (ValueError, OSError, store.Conflict, store.NotFound) as exc:

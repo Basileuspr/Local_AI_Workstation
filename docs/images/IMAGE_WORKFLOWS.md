@@ -145,18 +145,49 @@ It cannot infer hidden scenery or articulate limbs. For freer changes, leave
 movement guidance off and use the action description and denoising controls.
 
 Following requires the local Faces detector and recognition models, SDXL and
-IP-Adapter Plus. Guided movement also requires U²-Net and OpenCV. Install these
+IP-Adapter Plus. Guided portrait movement also requires U²-Net and OpenCV. Install these
 from Faces and the workflow setup tools. No models download automatically.
 On GPUs with 8 GiB or less, following uses sequential CPU offload for reference
 conditioning to reduce VRAM use.
 
-The local face check compares one visible face to the first reference. It
+The default face check compares one visible face to the first reference. It
 stores the cosine similarity in the run record and does not enroll faces or
 save embeddings. A missing or ambiguous face, a similarity below 0.45 or a
 concurrent edit prevents automatic advancement. Review the output, retry, or
 choose a different frame. Similarity is a heuristic. Check clothing, expression,
 body position and background yourself. Strong changes, profiles, obstructed
 faces and multiple people may interrupt the sequence.
+
+### Guide full-body movement
+
+For a turn, walk or transfer between surfaces, prepare an empty fixed-camera
+background and a sequence of transparent PNGs. Each guide shows the **posed
+character in color** in the intended position, with head, clothing and feet
+visible. Keep transparent space on every side and at least 128 pixels of
+character height. Use the same canvas size as the background. A rigged 3D
+render can supply joint motion, foot contact and the views hidden in a portrait.
+The app does not infer that geometry from a text action or a skeleton.
+
+1. Choose **Follow this character automatically** with the original portrait
+   as the first reference. Select **Guide full-body movement**.
+2. Upload **Empty background**. This sets the output dimensions. Set the
+   visible action and shared model settings. Low denoising preserves detail.
+3. Under **Pose guides**, select multiple numbered PNGs to queue them in
+   filename order. The first must show a clear face. Subsequent shots allow
+   profile and back views. Check the order before choosing **Generate sequence**.
+   For different actions per shot, select one guide at a time, set the action
+   and **Allow profile and back views** as appropriate, then **Add current shot**.
+4. Review the result in history. The model refines the posed subject with the
+   original references and a crop of the previous approved subject. The app
+   composites the result onto the empty background to avoid duplicate figures.
+   Use a new face-visible opening after changing the primary portrait, replacing
+   the background or starting a new branch.
+
+In a turned view, the app checks head, torso, leg and footwear colors against
+the first face-matched full-body shot. It still checks recognizable returning
+faces. A weak match pauses the sequence. Appearance similarity cannot confirm
+identity, leg order, contact or motion. Inspect those separately. The app
+reports face and appearance scores independently.
 
 ### Manual references and history
 

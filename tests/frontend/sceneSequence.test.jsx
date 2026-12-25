@@ -1,7 +1,7 @@
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {afterEach, expect, it, vi} from 'vitest';
-import {generateSequence, shotFrom} from '../../src/sceneSequence';
+import {bodyShots, generateSequence, shotFrom} from '../../src/sceneSequence';
 import {sceneDraftFromAnalysis} from '../../src/sceneIteration';
 import SceneContinuity, {ContinuityResult} from '../../src/components/SceneContinuity';
 import * as api from '../../src/imageWorkflowApi';
@@ -49,6 +49,27 @@ it('uses only server-promoted sources for the next shot and keeps the anchor thr
   expect(two.scene).toMatchObject({state:{current_action:'Rises'}, source_asset_id:'output-job-2',
     identity_asset_ids:['source'], portrait_motion:null});
   expect(events.advanced).toHaveBeenCalledTimes(2);
+});
+
+it('queues one guide per shot with the same plate and uses the promoted subject on turns', async () => {
+  const {draft, events} = setup();
+  const scene = {...draft.scene, body_motion:{plate_asset_id:'pier', guide_asset_id:'front', face_visible:true}};
+  const shots = bodyShots(scene, ['front','profile','back']);
+  expect(shots[0]).toEqual(shotFrom(scene));
+  expect(shots.map(s => s.body.face_visible)).toEqual([true,false,false]);
+  await generateSequence({...draft, scene}, shots, {}, events);
+  const sent = api.execute.mock.calls.map(([value]) => value.scene);
+  expect(sent.map(s => s.body_motion.guide_asset_id)).toEqual(['front','profile','back']);
+  expect(sent.every(s => s.body_motion.plate_asset_id === 'pier' && !s.portrait_motion)).toBe(true);
+  expect(sent[1].source_asset_id).toContain('output-job-');
+  expect(sent[2].source_asset_id).not.toBe(sent[1].source_asset_id);
+  expect(sent[2].identity_asset_ids).toEqual(['source']);
+  const html = renderToStaticMarkup(<SceneContinuity scene={scene} ready/>);
+  expect(html).toContain('Guide full-body movement');
+  expect(html).toContain('Pose guides');
+  const feedback = renderToStaticMarkup(<ContinuityResult check={{status:'matched', appearance_similarity:.81}}/>);
+  expect(feedback).toContain('Appearance similarity 0.810');
+  expect(feedback).not.toContain('Face similarity');
 });
 
 it.each([{status:'completed',continuity:{status:'held'}}, {status:'cancelled'}, {status:'failed'}, {status:'completed'}])(
