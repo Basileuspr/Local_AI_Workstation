@@ -7,6 +7,7 @@ from typing import Protocol
 from typing import Callable
 
 from .contracts import Operation, PromptSettings, Stage
+from .scene_state import PortraitMotion
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,8 @@ class PreparedStage:
     mask: Path | None
     control: Path | None
     references: tuple[Path, ...]
+    portrait_motion: PortraitMotion | None = None
+    follow_character: bool = False
 
 
 @dataclass(frozen=True)

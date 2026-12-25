@@ -110,6 +110,56 @@ Start from a reviewed frame and describe the next change. Image-to-image uses
 the previous frame with an editable strength; lower strength generally preserves
 more of the source but cannot guarantee continuity.
 
+### Follow one character
+
+From a generated image, select **Analyze & Iterate → Follow this character**.
+Vision analysis is optional. In an existing scene, use **Follow this character**
+on a history frame to make that frame the new reference and starting image.
+To start from text, choose **Follow this character automatically** under
+**Scene continuity** before generating. The first result with one detectable
+face becomes the reference. Existing scenes keep their saved mode.
+
+Choose an installed SDXL model and describe only the next visible action.
+Each matching frame automatically becomes the next source. The first reference
+stays fixed for the whole sequence. IP-Adapter Plus conditions each continuation
+on the saved references. If you already have references, the first one is the
+face used for comparison. Removing all references turns following off.
+
+For several images, expand **Generate a sequence**. Set the visible action and
+optional movement, then select **Add current shot** for each step. Check the
+list and select **Generate sequence**. Shots share the remaining scene settings.
+The editor submits one run at a time. **Stop sequence** stops further submissions
+and requests cancellation of the current run. Completed results stay in history.
+The unsent list is local to the open scene and clears on scene change, closing
+the app or turning off following. A single **Generate next frame** runs only the
+current fields.
+
+**Guide portrait movement** is optional. Start with a front-facing portrait
+with room around the subject. Set the eye midpoint offset in output pixels,
+clockwise tilt in degrees and size relative to the **first** reference.
+Positive offsets move right and down. For example, try 48 px right, then
+48 px right and 44 px down with a 9° tilt. **Return to original position** sets
+both offsets and tilt to zero and size to 1. This mode keeps the camera fixed
+and uses the first reference as the background. It fits small leans and shifts.
+It cannot infer hidden scenery or articulate limbs. For freer changes, leave
+movement guidance off and use the action description and denoising controls.
+
+Following requires the local Faces detector and recognition models, SDXL and
+IP-Adapter Plus. Guided movement also requires U²-Net and OpenCV. Install these
+from Faces and the workflow setup tools. No models download automatically.
+On GPUs with 8 GiB or less, following uses sequential CPU offload for reference
+conditioning to reduce VRAM use.
+
+The local face check compares one visible face to the first reference. It
+stores the cosine similarity in the run record and does not enroll faces or
+save embeddings. A missing or ambiguous face, a similarity below 0.45 or a
+concurrent edit prevents automatic advancement. Review the output, retry, or
+choose a different frame. Similarity is a heuristic. Check clothing, expression,
+body position and background yourself. Strong changes, profiles, obstructed
+faces and multiple people may interrupt the sequence.
+
+### Manual references and history
+
 In **Character**, upload up to eight reference photos, choose saved scene images,
 or attach approved Character Face Bank references. Uploading or attaching enables
 **Reference images and previous frame**. Each frame then uses the installed

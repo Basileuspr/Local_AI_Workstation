@@ -12,6 +12,8 @@ import { MAX_IMAGE_STEPS, MAX_IMAGE_GUIDANCE } from "../imageGenerationLimits";
 import ImageGenerationSizing from "./ImageGenerationSizing";
 import {useImageRemoval} from './ImageRemovalControls';
 import ScenePlanner from './ScenePlanner';
+import SceneContinuity, {ContinuityResult} from './SceneContinuity';
+import {generateSequence, shotFrom} from '../sceneSequence';
 import ActionMenu from './ActionMenu';
 import ModelGuidance from './ModelGuidance';
 import GenerationReceipt,{WorkflowReceipts} from './GenerationReceipt';
@@ -32,6 +34,12 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
   const [advanced, setAdvanced] = useState(""), [characterId, setCharacterId] = useState("");
   const current = useRef(null), version = useRef(0), savedVersion = useRef(0), savingTask = useRef(null), actionLock = useRef(false);
   const openingScene = useRef(null);
+  const sequence = useRef(null);
+  const [progress, setProgress] = useState('');
+  const scene = draft?.scene, state = scene?.state;
+  const following = scene?.identity_conditioning === 'follow';
+  const referenceConditioned = following || scene?.identity_conditioning === 'ip_adapter';
+  const locked = busy || (following && runIsActive(execution));
   const [removedFrames,setRemovedFrames] = useState([]);
   const frameKey = item => `${draft?.id}:${item.frame.job_id}:${item.frame.output_id}`;
   const visibleFrames = frames.map((item,index) => ({...item,number:frames.length-index})).filter(item => !removedFrames.includes(frameKey(item)));
@@ -40,7 +48,7 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
   const identityRemoval=useImageRemoval(identityImages, removed=>{
     const ids=new Set(removed.map(item=>item.id));
     const remaining=current.current.scene.identity_asset_ids.filter(id=>!ids.has(id));
-    changeScene({identity_asset_ids:remaining,...(!remaining.length ? {identity_conditioning:'off'} : {})});
+    changeScene({identity_asset_ids:remaining,...(!remaining.length ? {identity_conditioning:'off',portrait_motion:null} : {})});
   },{label:'scene identity references',scope:draft?.id,disabled:busy||runIsActive(execution)});
 
   function accept(value) {
@@ -96,6 +104,34 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
     finally { actionLock.current = false; setBusy(false); }
   }
 
+  function generate(shots, advanced = () => {}) {
+    return run(async () => {
+      const control = {stopped:false, record:null};
+      sequence.current = control;
+      try {
+        await generateSequence(current.current, shots || [shotFrom(current.current.scene)], control, {
+          saved:accept, run:setExecution, advanced,
+          progress:(number, total) => setProgress(`Generating shot ${number} of ${total}`),
+        });
+      } finally {
+        sequence.current = null;
+        setProgress('');
+        await history(current.current.id);
+      }
+    });
+  }
+
+  async function stop() {
+    const control = sequence.current;
+    if (control) control.stopped = true;
+    const record = control ? control.record : execution;
+    if (!runIsActive(record)) return;
+    try { setExecution(await api.stop(record.workflow_id, record.id)); }
+    catch (err) { setError(err.message); }
+  }
+
+  useEffect(() => () => { if (sequence.current) sequence.current.detached = true; }, []);
+
   useEffect(() => {
     if (!active || catalog) return;
     let ignore = false;
@@ -111,14 +147,16 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
 
   async function openRequestedScene() {
     await load(sceneToOpen);
-    setNotice("Source image and observed scene details loaded. Review the fields and analysis notes, then describe your next frame.");
+    setNotice(current.current?.scene.identity_conditioning === 'follow'
+      ? "Character reference loaded. Choose an image model and describe the next action."
+      : "Source image and observed scene details loaded. Review the fields and analysis notes, then describe your next frame.");
     onSceneOpened?.(sceneToOpen);
   }
   useEffect(() => {
-    if (!active || !catalog || !sceneToOpen || busy || openingScene.current === sceneToOpen) return;
+    if (!active || !catalog || !sceneToOpen || locked || openingScene.current === sceneToOpen) return;
     openingScene.current = sceneToOpen;
     void run(openRequestedScene);
-  }, [active, catalog, sceneToOpen, busy]);
+  }, [active, catalog, sceneToOpen, locked]);
 
   useEffect(() => {
     if (!dirty || busy || error) return;
@@ -132,12 +170,17 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
   useEffect(() => {
-    if (!runIsActive(execution)) return;
+    if (sequence.current || !runIsActive(execution)) return;
     let ignore = false, timer;
     const poll = async () => {
       try {
         const record = await api.runState(execution.workflow_id, execution.id);
         if (ignore) return;
+        if (record.continuity?.revision && current.current?.id === record.workflow_id && !dirty) {
+          const saved = await api.get(record.workflow_id);
+          if (ignore) return;
+          if (current.current?.revision < saved.revision && version.current === savedVersion.current) accept(saved);
+        }
         setExecution(record);
         if (!runIsActive(record)) { await history(record.workflow_id); return; }
       } catch (err) { if (!ignore) setError(`Run status unavailable: ${err.message}. It may still be running.`); }
@@ -145,12 +188,13 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
     };
     void poll();
     return () => { ignore = true; clearTimeout(timer); };
-  }, [execution?.id, execution?.status]);
+  }, [execution?.id, execution?.status, !!progress]);
 
   async function chooseFrame(frame, action) {
     const value = await api.sceneFrame(current.current, frame, action);
     accept(value); await history(value.id); await refreshLibrary();
-    setNotice(action === "restore" ? "Original state, source and seed restored. Generate creates a new result." : "Selected frame is now the source. Edit only the details that change, then generate.");
+    setNotice(action === "follow" ? "Following the character in this frame. Describe the next action or add a sequence." :
+      action === "restore" ? "Original state, source and seed restored. Generate creates a new result." : "Selected frame is now the source. Edit only the details that change, then generate.");
     setExecution(null);
   }
   async function proposeScene(input, signal) {
@@ -167,43 +211,50 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
     for (const file of files) {
       const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))).map(value=>value.toString(16).padStart(2,'0')).join('');
       accept(await api.upload(current.current,file));
-      changeScene({identity_asset_ids:[...new Set([...current.current.scene.identity_asset_ids,hash])],identity_conditioning:'ip_adapter'});
+      changeScene({identity_asset_ids:[...new Set([...current.current.scene.identity_asset_ids,hash])],identity_conditioning:following?'follow':'ip_adapter'});
       await persist();
     }
     setNotice('Reference images saved and enabled for generation. They stay attached as you continue from reviewed frames.');
   }
-  const scene = draft?.scene, state = scene?.state;
-  const referenceConditioned=scene?.identity_conditioning==='ip_adapter';
   const models = catalog?.providers.find(item => item.id === (referenceConditioned ? 'local-sdxl-ip-adapter' : 'local-sdxl'));
+  const ready = !!scene?.model_id && models?.available && !runIsActive(execution);
   return <section className="image-workflows scene-studio" aria-label="Iterative scenes">
-    <header className="workflow-heading"><div><p className="workflow-eyebrow">PERSISTENT SCENES · ONE FRAME AT A TIME</p><h1>Iterative scenes</h1></div><span className="workflow-badge">Review each result before continuing</span></header>
+    <header className="workflow-heading"><div><p className="workflow-eyebrow">IMAGE WORKFLOWS</p><h1>Iterative scenes</h1></div><span className="workflow-badge">{following ? 'Following one character' : 'Review each result before continuing'}</span></header>
     {error && <p className="workflow-error" role="alert">{error}</p>}{notice && <p className="workflow-notice" role="status">{notice}</p>}
+    {following && !progress && <ContinuityResult check={execution?.continuity}/>}
+    {progress && <div className="workflow-actions"><span role="status">{progress}</span>
+      <button onClick={stop} disabled={execution?.status === 'cancelling'}>Stop sequence</button></div>}
     {error && sceneToOpen && <button disabled={busy} onClick={() => run(openRequestedScene)}>Retry opening analyzed scene</button>}
-    <ScrollToolbar as="fieldset" label="Scene controls" className="workflow-toolbar" disabled={busy}>
+    <ScrollToolbar as="fieldset" label="Scene controls" className="workflow-toolbar" disabled={locked}>
       <select aria-label="Saved iterative scene" value={draft?.id || ""} onChange={e => run(() => load(e.target.value))}><option value="" disabled>Choose a scene</option>{library.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
       <button onClick={() => run(async () => { accept(await api.create("scene")); setFrames([]); setRuns([]); setExecution(null); await refreshLibrary(); })}>+ New iterative scene</button>
       {draft && <button onClick={() => run(async () => { await refreshLibrary(); setNotice("Scene saved."); })}>{saving ? "Saving…" : dirty ? "Save scene" : "Saved"}</button>}
-      {draft && <button className="scene-generate" disabled={runIsActive(execution) || !scene.model_id || !models?.available} onClick={() => run(async () => { setExecution(await api.execute(current.current)); await history(current.current.id); })}>{scene.source_asset_id ? "Generate next frame" : "Generate first frame"}</button>}
+      {draft && <button className="scene-generate" disabled={!ready} onClick={() => following ? generate() : run(async () => { setExecution(await api.execute(current.current)); await history(current.current.id); })}>{scene.source_asset_id ? "Generate next frame" : "Generate first frame"}</button>}
 <ActionMenu label="Scene options" actions={[
         draft && {label:'Reload saved', disabled:busy, onClick:() => run(async () => { if (!dirty || await confirmAction("Discard unsaved edits and reload the saved scene?")) { if (savingTask.current) await savingTask.current; await load(draft.id); } }, false)},
         {label:'Refresh models and characters', disabled:busy, onClick:() => run(async () => { setCatalog(await api.catalog()); setCharacters((await faces.listCharacters()).characters); await refreshLibrary(); })},
       ]}/>
     </ScrollToolbar>
     {!draft ? <div className="workflow-empty"><h2>Keep the scene between frames</h2></div> : <div className="workflow-layout">
-      <fieldset className="workflow-editor" disabled={busy}>
+      <fieldset className="workflow-editor" disabled={locked}>
         <section className="workflow-card"><Field label="Scene name"><input maxLength={120} value={draft.name} onChange={e => change({name:e.target.value})} /></Field>
           <details><summary>Source analysis and notes</summary><textarea aria-label="Scene analysis notes" rows={8} maxLength={8000} value={draft.scene_notes} onChange={e => change({scene_notes:e.target.value})} /></details>
           <Field label="Visible action"><textarea maxLength={400} rows={3} value={state.current_action} onChange={e => changeState({current_action:e.target.value})} /></Field>
+          <Field label="Scene continuity"><select value={scene.identity_conditioning || 'off'} onChange={e=>changeScene({identity_conditioning:e.target.value,portrait_motion:null})}>
+            <option value="off">Previous frame and scene description</option>
+            <option value="ip_adapter">Reference images and previous frame</option>
+            <option value="follow">Follow this character automatically</option>
+          </select></Field>
+          {following && <SceneContinuity key={draft.id} scene={scene} changeScene={changeScene} generate={generate} ready={ready}/>}
           <Field label="Visual style"><input maxLength={400} value={state.visual_style} onChange={e => changeState({visual_style:e.target.value})} /></Field>
 
         </section>
         {SCENE_FIELDS.map(([group, label, fields]) => <details className="workflow-card" key={group} open={group === "character" || group === "body"}><summary><strong>{label}</strong></summary>
           {group === "character" && <>
             <Field label="Upload reference photos"><FreshFileInput type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={busy||runIsActive(execution)} onChange={e=>{const files=[...e.target.files];e.target.value='';if(files.length)void run(()=>uploadReferences(files));}}/></Field>
-            <Field label="Add a saved scene image as reference"><select value="" disabled={identityImages.length>=8} onChange={e=>{if(e.target.value)changeScene({identity_asset_ids:[...scene.identity_asset_ids,e.target.value],identity_conditioning:'ip_adapter'});}}><option value="">Choose a scene image</option>{draft.assets.filter(item=>!scene.identity_asset_ids.includes(item.id)).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
+            <Field label="Add a saved scene image as reference"><select value="" disabled={identityImages.length>=8} onChange={e=>{if(e.target.value)changeScene({identity_asset_ids:[...scene.identity_asset_ids,e.target.value],identity_conditioning:following?'follow':'ip_adapter'});}}><option value="">Choose a scene image</option>{draft.assets.filter(item=>!scene.identity_asset_ids.includes(item.id)).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
             <Field label="Character Face Bank"><select value={characterId} onChange={e => setCharacterId(e.target.value)}><option value="">Choose a saved character</option>{characters.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field><button disabled={!characterId} onClick={() => run(async () => { accept(await api.sceneIdentity(current.current, characterId)); setNotice('Selected identity references copied into this scene and enabled for generation.'); })}>Attach approved identity references</button>
             {identityRemoval.toolbar}<div className="scene-reference-strip">{identityImages.map((image,index) => <div key={image.id}><ImageThumbnail src={api.assetUrl(draft.id, image.id)} alt="Saved character reference" />{identityRemoval.controls(image, `scene reference ${index+1}`)}</div>)}</div>
-            <Field label="Scene continuity"><select value={scene.identity_conditioning || 'off'} onChange={e=>changeScene({identity_conditioning:e.target.value})}><option value="off">Previous frame and scene description</option><option value="ip_adapter">Reference images and previous frame</option></select></Field>
             {referenceConditioned ? <><Field label="Reference influence"><input type="number" min={0} max={1.5} step={.05} value={scene.reference_scale ?? .6} onChange={e=>changeScene({reference_scale:Number(e.target.value)})}/></Field><p className="workflow-muted">Each frame uses all selected references. Without a starting image, the first reference is also the initial source. Influence guides appearance; likeness and exact continuity still need review.</p></> : <p className="workflow-muted">Saved reference photos are not applied until reference continuity is enabled.</p>}
           </>}
           {fields.map(([key, title]) => <Field key={key} label={title}><input maxLength={400} value={state[group][key]} onChange={e => changeState({[group]:{...state[group], [key]:e.target.value}})} /></Field>)}
@@ -220,14 +271,14 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
             accept(await api.applyScenePlan(current.current,planId,selected));
             setNotice('Reviewed visual actions applied. Check the scene fields, then generate when ready.');
           })} />
-        <fieldset className="workflow-card" disabled={busy}><h2>{scene.source_asset_id ? "Continue from a source" : "Create the first frame"}</h2>
+        <fieldset className="workflow-card" disabled={locked}><h2>{scene.source_asset_id ? "Continue from a source" : "Create the first frame"}</h2>
           {scene.source_asset_id && <><ProtectedImage className="scene-source" src={api.assetUrl(draft.id, scene.source_asset_id)} alt="Source for next frame" /><button type="button" onClick={()=>changeScene({source_asset_id:null,parent_frame:null})}>Remove source image</button></>}
           <Field label="Starting image"><FreshFileInput type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) run(async () => { const saved = await api.upload(current.current, file); accept(saved); const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))).map(b => b.toString(16).padStart(2,"0")).join(""); changeScene({source_asset_id:hash, parent_frame:null}); await persist(); }); }} /></Field>
           <Field label="Owned source image"><select value={scene.source_asset_id || ""} onChange={e => changeScene({source_asset_id:e.target.value || null, parent_frame:null})}><option value="">{referenceConditioned ? 'Use first reference as starting image' : 'Text to image (no source)'}</option>{draft.assets.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
           {scene.parent_frame && <p className="workflow-muted">Parent frame: {scene.parent_frame.output_id.slice(0, 8)}. Original references are retained; edit only the scene details that change.</p>}
           <Field label="Installed SDXL model"><select value={scene.model_id} onChange={e => changeScene({model_id:e.target.value})}><option value="">Choose a model</option>{scene.model_id && !models?.models.some(item => item.id === scene.model_id) && <option value={scene.model_id}>Unavailable: {scene.model_id}</option>}{models?.models.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
           <ModelGuidance kind="workflow" model={{id:scene.model_id}} current={scene} resolutionLimits={models?.resolution_limits}
-            entry={scene.identity_conditioning==='ip_adapter'?workflowGuidance({provider_slot:'local-sdxl-ip-adapter'}):guidanceFor(scene.model_id,'image')}
+            entry={referenceConditioned?workflowGuidance({provider_slot:'local-sdxl-ip-adapter'}):guidanceFor(scene.model_id,'image')}
             disabled={busy||runIsActive(execution)} onApply={values=>{
               const {steps,guidance_scale,seed,strength,negative_prompt,...sceneChanges}=values;
               change({scene:{...current.current.scene,...sceneChanges,...(strength!==undefined?{denoise:strength}:{})},
@@ -241,15 +292,38 @@ export default function SceneStudio({ active, sceneToOpen, onSceneOpened }) {
           <Field label="Seed when continuing"><select value={scene.continuation_seed || 'advance'} onChange={e=>changeScene({continuation_seed:e.target.value})}><option value="advance">Advance seed for each new frame</option><option value="fixed">Keep the same seed</option></select></Field>
           <p className="workflow-muted">Advancing helps avoid repeating texture artifacts. Restore inputs always restores the recorded seed. Neither choice guarantees exact continuity.</p>
           <Field label="Negative prompt"><textarea maxLength={12000} rows={2} value={draft.prompt_settings.negative_prompt} onChange={e => change({prompt_settings:{...draft.prompt_settings,negative_prompt:e.target.value}})} /></Field>
-          <details><summary>Complete prompt for the next frame</summary><p className="workflow-result-text">{scenePrompt(state) || "Enter visible scene details above."}</p></details>
+          <details><summary>Complete prompt for the next frame</summary><p className="workflow-result-text">{scenePrompt(state) || (following && scene.portrait_motion ? "Single character portrait, fixed camera" : "Enter visible scene details above.")}</p></details>
 
           {models && !models.available && <p className="workflow-muted" role="status">{models.unavailable_reason || 'The local SDXL runtime is not ready.'} You can still edit and save scenes.</p>}
         </fieldset>
-        {execution && <section className="workflow-card"><h2>Run · {execution.status}</h2><WorkflowReceipts record={execution}/><p role="status">{execution.phase}</p>{execution.total_steps > 0 && <progress value={execution.step} max={execution.total_steps} aria-label="Scene generation progress" />}{execution.error && <p className="workflow-error">{execution.error}</p>}{runIsActive(execution) && <button disabled={execution.status === "cancelling"} onClick={() => { void api.stop(execution.workflow_id, execution.id).then(setExecution).catch(err => setError(err.message)); }}>{execution.status === "cancelling" ? "Stopping safely…" : "Stop generation"}</button>}</section>}
+        {execution && <section className="workflow-card">
+          <h2>Run · {execution.status}</h2>
+          {!following && <ContinuityResult check={execution.continuity}/>}
+          <WorkflowReceipts record={execution}/>
+          <p role="status">{execution.phase}</p>
+          {execution.total_steps > 0 && <progress value={execution.step} max={execution.total_steps} aria-label="Scene generation progress" />}
+          {execution.error && <p className="workflow-error">{execution.error}</p>}
+          {!progress && runIsActive(execution) && <button disabled={execution.status === "cancelling"} onClick={stop}>{execution.status === "cancelling" ? "Stopping safely…" : "Stop generation"}</button>}
+        </section>}
         <section className="workflow-card"><h2>Frame history</h2><button disabled={busy} onClick={() => run(() => history(draft.id))}>Refresh history</button>
-          {frameRemoval.toolbar}{visibleFrames.length < frames.length && <button onClick={() => setRemovedFrames([])}>Restore removed frames</button>}{visibleFrames.map(item => <article className="scene-frame" key={item.frame.output_id}><ImageThumbnail src={api.outputUrl(draft.id,item.frame.job_id,item.frame.output_id)} alt={`Scene frame ${item.number}`} />{frameRemoval.controls(item, `scene frame ${item.number}`)}<p>Frame {item.number} · {item.operation} · seed {item.seed}{item.operation === "img2img" ? ` · denoise ${item.scene.denoise}` : ""}</p><div className="workflow-actions"><button disabled={busy} onClick={() => run(() => chooseFrame(item.frame,"continue"))}>Use as next source</button><button disabled={busy} onClick={() => run(() => chooseFrame(item.frame,"restore"))}>Restore inputs</button><button disabled={busy} onClick={() => run(() => chooseFrame(item.frame,"branch"))}>Branch from frame</button></div><GenerationReceipt value={{...item.scene,...item.prompt_settings,strength:item.scene.denoise,seed:item.seed}}/><details><summary>State, prompt and generation record</summary><pre>{JSON.stringify(item,null,2)}</pre></details></article>)}
+          {frameRemoval.toolbar}
+          {visibleFrames.length < frames.length && <button onClick={() => setRemovedFrames([])}>Restore removed frames</button>}
+          {visibleFrames.map(item => <article className="scene-frame" key={item.frame.output_id}>
+            <ImageThumbnail src={api.outputUrl(draft.id,item.frame.job_id,item.frame.output_id)} alt={`Scene frame ${item.number}`} />
+            {frameRemoval.controls(item, `scene frame ${item.number}`)}
+            <p>Frame {item.number} · {item.operation} · seed {item.seed}{item.operation === "img2img" ? ` · denoise ${item.scene.denoise}` : ""}</p>
+            <ContinuityResult check={item.continuity}/>
+            <div className="workflow-actions">
+              <button disabled={locked} onClick={() => run(() => chooseFrame(item.frame,"follow"))}>Follow this character</button>
+              <button disabled={locked} onClick={() => run(() => chooseFrame(item.frame,"continue"))}>Use as next source</button>
+              <button disabled={locked} onClick={() => run(() => chooseFrame(item.frame,"restore"))}>Restore inputs</button>
+              <button disabled={locked} onClick={() => run(() => chooseFrame(item.frame,"branch"))}>Branch from frame</button>
+            </div>
+            <GenerationReceipt value={{...item.scene,...item.prompt_settings,strength:item.scene.denoise,seed:item.seed}}/>
+            <details><summary>State, prompt and generation record</summary><pre>{JSON.stringify(item,null,2)}</pre></details>
+          </article>)}
           {!frames.length && <p>No frames yet. Your scene can be saved before a model is available.</p>}
-          <details><summary>Analysis and generation attempts</summary>{runs.map(item => <button className="scene-attempt" key={item.id} disabled={busy} onClick={() => run(async () => setExecution(await api.runState(draft.id,item.id)))}>{new Date(item.created_at).toLocaleString()} · {item.status}</button>)}</details>
+          <details><summary>Analysis and generation attempts</summary>{runs.map(item => <button className="scene-attempt" key={item.id} disabled={locked} onClick={() => run(async () => setExecution(await api.runState(draft.id,item.id)))}>{new Date(item.created_at).toLocaleString()} · {item.status}</button>)}</details>
         </section>
       </aside>
     </div>}

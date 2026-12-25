@@ -52,7 +52,23 @@ window.fetch=async(url,options={})=>{
     const body=JSON.parse(options.body);
     if(body.revision!==workflow.revision)return response({detail:'Stale generation revision'},409);
     state.submissions.push(structuredClone(workflow));
+    if(workflow.scene.identity_conditioning==='follow'){
+      const id=String(state.submissions.length).padStart(32,'0');
+      state.run={id,workflow_id:workflow.id,status:'running',phase:'Synthetic generation',total_steps:1};
+      return response(state.run);
+    }
     return response({id:'b'.repeat(32),workflow_id:workflow.id,status:'completed',phase:'Synthetic run completed',total_steps:0});
+  }
+  if(pathname.endsWith('/run')&&state.run){
+    const run=state.run;
+    state.run=null;
+    if(state.hold)return response({...run,status:'completed',continuity:{status:'held',message:'Weak match'}});
+    const source=run.id.repeat(2), revision=workflow.revision+1;
+    blobs.set(source,blobs.get(workflow.scene.identity_asset_ids[0]));
+    workflow={...workflow,revision,assets:[...workflow.assets,{id:source,name:'Synthetic frame'}],
+      scene:{...workflow.scene,source_asset_id:source,parent_frame:{job_id:run.id,output_id:run.id}}};
+    save();
+    return response({...run,status:'completed',continuity:{status:'matched',revision,message:'Matched',similarity:.81}});
   }
   if(pathname===`/image-workflows/${workflow.id}`){
     if(method==='PUT'){

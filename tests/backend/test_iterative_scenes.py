@@ -73,7 +73,9 @@ def runtime(tmp_path, monkeypatch):
             image = Image.new("RGB", (request.stage.width, request.stage.height), "blue" if request.source is None else "red")
             path = context.output_dir / f"{uuid.uuid4().hex}.png"
             image.save(path)
-            return StageResult((path,), metadata={"seed":request.prompt_settings.seed})
+            return StageResult((path,), metadata={"seed":request.prompt_settings.seed,
+                "reference_sha256": [ref.stem for ref in request.references],
+                "conditioning_applied": bool(request.references)})
     monkeypatch.setattr(runner, "provider_factory", lambda: {"local-sdxl":Provider(), "local-sdxl-ip-adapter":Provider()})
     workflow = store.create("Screwdriver scene", "scene")
     workflow.scene.state = initial_state()
@@ -270,3 +272,180 @@ def test_continuation_seed_policy_can_change_after_generation_and_wraps(runtime)
         assert restored.prompt_settings.seed == 4294967295
         assert restored.scene.continuation_seed == "advance"
     asyncio.run(scenario())
+
+
+@pytest.fixture
+def tracker(monkeypatch):
+    from types import SimpleNamespace
+    from services.faces.insight_onnx import provider
+    from services.faces.providers import DetectedFace
+    face = DetectedFace((10, 10, 110, 120), .95, ((35, 50), (85, 50)), (1., 0.))
+    monkeypatch.setattr(provider, "status", lambda: SimpleNamespace(ready=True))
+    monkeypatch.setattr(provider, "detect", lambda image, **kwargs: [face])
+    return provider, face
+
+
+def test_follow_pins_first_face_and_rolls_source_without_user_selection(runtime, tracker):
+    workflow, manager, requests = runtime
+    workflow.scene.identity_conditioning = "follow"
+    workflow = scenes.save(workflow)
+
+    async def scenario():
+        first = await generate(workflow, manager)
+        current = store.get(workflow.id)
+        anchor = current.scene.source_asset_id
+        assert current.scene.identity_asset_ids == [anchor]
+        assert current.scene.parent_frame.model_dump() == first
+        assert requests[0].source is None and requests[0].follow_character
+        assert runner.read_run(workflow.id, first["job_id"])["continuity"]["status"] == "anchored"
+        current = scenes.patch(current.id, ScenePatchRequest(revision=current.revision, changes={"current_action":"leans left"}))
+        second = await generate(current, manager)
+        current = store.get(workflow.id)
+        assert current.scene.source_asset_id != anchor
+        assert current.scene.identity_asset_ids == [anchor]
+        assert current.scene.parent_frame.model_dump() == second
+        assert current.prompt_settings.seed == 44
+        assert current.scene.state.current_action == "leans left"
+        assert requests[1].references == (requests[1].source,)
+        await generate(current, manager)
+        assert requests[2].references == requests[1].references
+        assert requests[2].source.stem == current.scene.source_asset_id
+        check = scenes.frames(workflow.id)["frames"][0]["continuity"]
+        assert check["status"] == "matched" and check["similarity"] == 1
+        assert "embedding" not in str(check)
+        assert store.get_job(workflow.id, first["job_id"])["snapshot"]["scene"]["identity_asset_ids"] == []
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("reason", ["none", "ambiguous", "different", "stale"])
+def test_follow_keeps_old_source_on_uncertain_face_or_new_revision(runtime, tracker, reason, monkeypatch):
+    from dataclasses import replace
+    workflow, manager, _ = runtime
+    provider, face = tracker
+
+    async def scenario():
+        first = await generate(workflow, manager)
+        current = scenes.choose_frame(workflow.id, SceneFrameRequest(revision=workflow.revision, frame=first, action="follow"))
+        assert current.scene.identity_conditioning == "follow"
+        assert current.scene.identity_asset_ids == [current.scene.source_asset_id]
+        def detect(image, **kwargs):
+            if image.getpixel((0, 0)) == (0, 0, 255):
+                return [face]
+            if reason == "stale":
+                scenes.patch(current.id, ScenePatchRequest(revision=current.revision, changes={"current_action":"newer edit"}))
+                return [face]
+            return {"none":[], "ambiguous":[face,face], "different":[replace(face, embedding=(0., 1.))]}[reason]
+        monkeypatch.setattr(provider, "detect", detect)
+        second = await generate(current, manager)
+        after = store.get(current.id)
+        assert after.scene.parent_frame.model_dump() == first
+        assert after.scene.source_asset_id == current.scene.source_asset_id and after.assets == current.assets
+        assert after.prompt_settings.seed == current.prompt_settings.seed
+        if reason == "stale":
+            assert after.scene.state.current_action == "newer edit"
+        record = runner.read_run(current.id, second["job_id"])
+        assert record["continuity"]["status"] == "held" and record["continuity"]["revision"] is None
+        assert len(scenes.frames(workflow.id)["frames"]) == 2
+    asyncio.run(scenario())
+
+
+def test_follow_requires_models_and_nonzero_influence(runtime, tracker, monkeypatch):
+    from types import SimpleNamespace
+    from services.image_workflows.scene_state import PortraitMotion
+    workflow, _, _ = runtime
+    workflow.scene.identity_conditioning = "follow"
+    workflow.scene.portrait_motion = PortraitMotion(x=50)
+    workflow.scene.denoise = 0
+    monkeypatch.setattr(tracker[0], "status", lambda: SimpleNamespace(ready=False))
+    original = runner.provider_catalog()["providers"][0]
+    monkeypatch.setattr(runner, "provider_catalog", lambda: {"providers":[original]})
+    report = runner.preflight(scenes.save(workflow))
+    assert {"portrait_required", "face_unavailable", "adapter_unavailable", "continuity_disabled"} <= {
+        issue["code"] for issue in report["issues"]}
+
+
+def test_portrait_motion_uses_absolute_screen_coordinates_and_rotation(tracker):
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    from services.image_workflows.portrait_motion import pose_matrix
+    from services.image_workflows.scene_state import PortraitMotion
+    from dataclasses import replace
+    _, face = tracker
+    previous = replace(face, landmarks=((100, 90), (160, 90)))
+    motion = PortraitMotion(x=18, y=24, tilt=12, scale=1.1)
+    transform = pose_matrix(previous, face, motion, (256, 256))
+    left, right = np.array([[*point, 1] for point in previous.landmarks]) @ transform.T
+    assert np.allclose((left + right) / 2, [78, 74])
+    assert np.linalg.norm(right - left) == pytest.approx(55)
+    assert np.degrees(np.arctan2(*(right - left)[::-1])) == pytest.approx(12)
+    with pytest.raises(ValueError, match="outside"):
+        pose_matrix(previous, face, PortraitMotion(x=-100), (256, 256))
+    with pytest.raises(ValueError):
+        PortraitMotion(tilt=180)
+
+
+def test_plate_removes_thin_strands_while_retaining_separate_scenery():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    from services.image_workflows.portrait_motion import background_plate
+    rgb = np.full((256, 256, 3), [23, 38, 59], np.uint8)
+    matte = np.zeros((256, 256), np.uint8)
+    matte[40:, 85:172] = 255
+    rgb[matte > 0] = [204, 70, 15]
+    rgb[65, 62:85] = [235, 110, 55]  # Flyaway connected to the hair.
+    rgb[47:97, 35] = [169, 162, 111]  # Isolated mast.
+    rgb[190:210, 70] = [184, 122, 25]  # Fine detail below the eyes.
+    plate = background_plate(rgb, matte, 120)
+    assert np.array_equal(plate[65, 65], rgb[0, 0])
+    assert np.array_equal(plate[:, 35], rgb[:, 35])
+    assert np.array_equal(plate[190:210, 70], rgb[190:210, 70])
+
+
+def test_cancel_during_tracking_never_advances_scene(runtime, tracker, monkeypatch):
+    import threading
+    workflow, manager, _ = runtime
+    workflow.scene.identity_conditioning = "follow"
+    workflow = scenes.save(workflow)
+    started, finish = threading.Event(), threading.Event()
+    def detect(image, **kwargs):
+        started.set()
+        finish.wait(4)
+        return [tracker[1]]
+    monkeypatch.setattr(tracker[0], "detect", detect)
+
+    async def scenario():
+        run = await manager.start(workflow.id, workflow.revision)
+        task = manager.active[workflow.id, run["id"]].task
+        try:
+            assert await asyncio.to_thread(started.wait, 3)
+            await manager.cancel(workflow.id, run["id"])
+            assert runner.gpu_coordinator.current_owner() is not None
+        finally:
+            finish.set()
+        await asyncio.wait_for(task, 4)
+        record = runner.read_run(workflow.id, run["id"])
+        assert record["status"] == "cancelled" and record["continuity"] is None
+        assert runner.gpu_coordinator.current_owner() is None
+        assert store.get(workflow.id) == workflow
+    asyncio.run(scenario())
+
+
+def test_character_benchmark_orchestration_without_inference(runtime, tracker, tmp_path, monkeypatch):
+    import json
+    import runpy
+    from services import image_generation
+    from services.image_workflows import adapters, addon_models
+    _, manager, requests = runtime
+    monkeypatch.setattr(runner, "manager", manager)
+    monkeypatch.setattr(adapters, "vision_models", lambda: [])
+    monkeypatch.setattr(addon_models, "readiness", lambda *_: (True, None))
+    monkeypatch.setattr(image_generation.manager, "unload_for_training", lambda: None)
+    catalog = runner.provider_catalog()
+    for provider in catalog["providers"]:
+        provider["models"] = [{"id":"dreamshaper-xl-1-0"}]
+    monkeypatch.setattr(runner, "provider_catalog", lambda: catalog)
+    script = runpy.run_path(str(Path(__file__).resolve().parents[2] / "scripts/qa-scene-character.py"))
+    asyncio.run(script["benchmark"](tmp_path))
+    assert len(requests) == 11 and requests[0].source is None
+    assert [r.portrait_motion.x for r in requests[1:]] == [shot[0] for shot in script["SHOTS"]]
+    assert len(json.loads((tmp_path / "receipts.json").read_text())) == 11

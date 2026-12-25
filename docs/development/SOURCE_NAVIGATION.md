@@ -116,10 +116,16 @@ service for changes instead of writing another service's JSON/index directly.
   provider contracts. [adapters.py](../../backend/services/image_workflows/adapters.py)
   implements model work, input preparation and cancellation-safe worker cleanup.
 - [scenes.py](../../backend/services/image_workflows/scenes.py) `choose_frame`
-  handles Continue, Branch and Restore. Continue uses the chosen frame as input;
-  original identity assets remain references. Default continuation advances the
-  seed; Restore uses recorded inputs and seed. Selecting a frame does not itself
-  run inference.
+  handles Continue, Branch, Restore and Follow. Follow sets a new primary
+  reference. Continue retains the original references. Restore uses recorded
+  inputs and seed. Selecting a frame does not itself run inference.
+- [sceneSequence.js](../../src/sceneSequence.js) submits one reviewed shot at a
+  time. Optional [portrait_motion.py](../../backend/services/image_workflows/portrait_motion.py)
+  guides the IP-Adapter source using the original eye line and subject mask.
+  [continuity.py](../../backend/services/image_workflows/continuity.py) checks
+  the generated face under the workflow lease. `scenes.advance` promotes the
+  output only if its draft revision is still current. The renderer checks that
+  revision and parent run before submitting the next shot.
 - [scene_planner.py](../../backend/services/image_workflows/scene_planner.py)
   produces a reviewed state-change proposal; applying it is distinct from
   generating a frame. [scene_state.py](../../backend/services/image_workflows/scene_state.py)

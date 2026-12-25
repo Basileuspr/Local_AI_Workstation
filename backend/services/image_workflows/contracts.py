@@ -107,7 +107,12 @@ class Draft(CreateRequest):
             self.scene = self.scene or Scene()
             scene = self.scene
             self.prompt_settings.prompt = build_prompt(scene.state)
-            conditioned = scene.identity_conditioning == "ip_adapter"
+            following = scene.identity_conditioning == "follow"
+            if following and scene.source_asset_id and not scene.identity_asset_ids:
+                scene.identity_asset_ids = [scene.source_asset_id]
+            if following and scene.portrait_motion and not self.prompt_settings.prompt:
+                self.prompt_settings.prompt = "Single character portrait, fixed camera"
+            conditioned = scene.identity_conditioning == "ip_adapter" or (following and bool(scene.identity_asset_ids))
             source_id = scene.source_asset_id or (scene.identity_asset_ids[0] if conditioned and scene.identity_asset_ids else None)
             self.stages = [Stage(id="0" * 32, operation="multi_reference" if conditioned else "img2img" if source_id else "txt2img",
                 source=Source(kind="asset", id=source_id) if source_id else None,
@@ -222,6 +227,13 @@ class RunOutput(Record):
     height: int = Field(gt=0)
 
 
+class ContinuityCheck(Record):
+    status: Literal["anchored", "matched", "held"]
+    message: str
+    similarity: float | None = None
+    revision: int | None = None
+
+
 class RunRecord(Record):
     schema_version: Literal[1] = 1
     id: Id
@@ -241,6 +253,7 @@ class RunRecord(Record):
     stage_results: list[dict] = Field(default_factory=list, max_length=24)
     submitted_settings: list[dict] = Field(default_factory=list, max_length=24)
     accepted_output_ids: list[Id] = Field(default_factory=list, max_length=24)
+    continuity: ContinuityCheck | None = None
 
 
 class AcceptOutputRequest(RevisionRequest):
@@ -254,7 +267,7 @@ class ScenePatchRequest(RevisionRequest):
 
 class SceneFrameRequest(RevisionRequest):
     frame: FrameRef
-    action: Literal["continue", "restore", "branch"]
+    action: Literal["continue", "restore", "branch", "follow"]
 
 
 class SceneIdentityRequest(RevisionRequest):

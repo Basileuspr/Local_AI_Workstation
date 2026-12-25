@@ -101,7 +101,8 @@ class ConditioningProvider:
         from services.image_generation_limits import current_resolution_limits, validate_dimensions
         from .adapters import sdxl_models
         stage, prompt = request.stage, request.prompt_settings
-        validate_dimensions(stage.width, stage.height, stage.allow_long_wait, current_resolution_limits())
+        limits = current_resolution_limits()
+        validate_dimensions(stage.width, stage.height, stage.allow_long_wait, limits)
         model = next((m for m in sdxl_models() if m['id'] == stage.model_id), None)
         if model is None:
             raise ValueError('Select an installed SDXL base model.')
@@ -115,6 +116,10 @@ class ConditioningProvider:
         source = read_rgb(request.source, (stage.width, stage.height))
         if stage.strength == 0:
             return save_result(source, context, {'provider': self.key, 'conditioning_applied': False, 'reason': 'Strength is zero.'})
+        if request.portrait_motion is not None:
+            from .portrait_motion import prepare
+            source, background, region = prepare(request, source, context)
+            context.check_cancelled()
         addon = require_assets('controlnet-canny-sdxl' if self.operation == 'controlnet' else 'ip-adapter-plus-sdxl')
         pipeline = controlnet = encoder = result = None
         args = {}
@@ -145,7 +150,11 @@ class ConditioningProvider:
                 context.check_cancelled()
                 pipeline.enable_vae_slicing()
                 pipeline.enable_vae_tiling()
-                if self.operation == 'controlnet' or stage.allow_long_wait:
+                # Keeping a complete SDXL + IP-Adapter denoiser resident alongside
+                # the desktop can cause sustained VRAM paging on an 8 GiB GPU.
+                sequential = (self.operation == 'controlnet' or stage.allow_long_wait
+                              or (request.follow_character and limits['vram_bytes'] <= 8 * 1024**3))
+                if sequential:
                     pipeline.enable_sequential_cpu_offload()
                 else:
                     pipeline.enable_model_cpu_offload()
@@ -173,7 +182,11 @@ class ConditioningProvider:
                 image = result.images[0].convert('RGB')
                 if image.size != source.size:
                     raise ValueError('Conditioning returned unexpected image dimensions.')
+                if request.portrait_motion is not None:
+                    image = Image.composite(image, background, region)
                 return save_result(image, context, {'provider': self.key, 'model_id': stage.model_id,
+                    'offload': 'sequential' if sequential else 'model',
+                    'portrait_motion': request.portrait_motion.model_dump() if request.portrait_motion else None,
                     'seed': prompt.seed, 'steps': prompt.steps, 'strength': stage.strength,
                     'conditioning_applied': (stage.control_scale if self.operation == 'controlnet' else stage.reference_scale) > 0,
                     'control_input': stage.control_input if self.operation == 'controlnet' else None,

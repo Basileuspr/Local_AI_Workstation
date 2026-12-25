@@ -1,8 +1,43 @@
 # Verification record and open findings
 
-This is the consolidated evidence record, updated December 4, 2026.
+This is the consolidated evidence record, updated December 25, 2026.
 Current guides describe inspected source; dated tests below are not a certification
 of every feature, provider, installation or device.
+
+## December 25 character continuity
+
+An isolated GPU run generated an original 832 × 768 animated-style harbor
+portrait with DreamShaper XL. The resulting image defined the reference.
+Each continuation used the previous output, original IP-Adapter Plus
+reference, explicit portrait movement and a new seed. The run used 24 steps,
+guidance 5, denoising 0.30 and reference influence 0.52. All ten source hashes,
+reference hashes, poses and seeds were checked. A separate visual judge
+set the ten targets before seeing the sequence and reviewed every output.
+
+The first complete sequence passed 4/10 transitions. Six left detached hair
+strands on the sky. With the background correction, **10/10** passed all three
+checks of character identity, fixed scene and movement on the same targets.
+The test required 9/10. The judge checked each image against the original and
+its predecessor, including reversals, a closer lean and a return to the mark.
+Allowances were 16 px per axis, 3.5° roll and 0.05 relative scale, tightened to
+10 px, 3° and 0.04 on return. Major moves had to cover at least half the intended
+change in the requested direction. The boat, pier and lamp had to stay within
+about 12 px where visible. A static duplicate or camera pan failed.
+
+The 8 GiB GPU needed sequential offload for practical throughput. An initial
+attempt was stopped before any continuation finished. On the corrected run
+the process exited during model loading for shot eight. Recovery used the
+saved seventh frame and the same planned seed. No completed shot was replaced.
+The result covers one guided portrait sequence. Minor texture changes and
+softness in newly visible areas remain. Other subjects, free-form text-only
+movement and articulated full-body action were not measured. The app's face
+similarity check alone cannot establish this visual score.
+
+The [character benchmark](../../scripts/qa-scene-character.py) packages the
+same prompts and moves for a fresh local run. Its orchestration also runs
+with synthetic inference in the backend tests. The isolated Chromium
+walkthrough tested reference persistence, a two-shot sequence, stopping on
+a weak match and a 430 px layout. No generated media is in the repository.
 
 ## December 4 application audit
 

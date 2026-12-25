@@ -13,7 +13,7 @@ from services.generation_receipts import workflow_receipts
 from services.request_queue import queue, QueueCancelled, prepare_runtime
 from . import store, providers
 from .adapters import get_providers
-from .contracts import Workflow, RunRecord, PreflightReport
+from .contracts import Workflow, RunRecord, PreflightReport, ContinuityCheck
 from .providers import PreparedStage, ExecutionContext, WorkflowCancelled
 
 ACTIVE = {"queued", "running", "cancelling"}
@@ -55,6 +55,10 @@ def preflight(workflow):
     output_sizes = {}
     def issue(code, message, stage_id=None):
         report["issues"].append({"code": code, "message": message, "stage_id": stage_id})
+    if workflow.scene and workflow.scene.identity_conditioning == "follow":
+        from .continuity import requirements
+        for code, detail in requirements(workflow.scene, catalog):
+            issue(code, detail)
     for asset in workflow.assets:
         try:
             _asset(workflow, asset.id)
@@ -238,6 +242,8 @@ class Runner:
         job_id, job = snapshot["id"], active.job
         failure = None
         outcome = "completed"
+        following = workflow.scene is not None and workflow.scene.identity_conditioning == "follow"
+        continuity = None
         outputs, stage_results, previous = [], [], {}
         try:
             await queue.wait(job)
@@ -257,7 +263,9 @@ class Runner:
                 request = PreparedStage(stage, workflow.prompt_settings.model_copy(update={"seed": (seed + number - 1) % 2**32}),
                     source, _asset(workflow, stage.mask_asset_id) if stage.mask_asset_id else None,
                     _asset(workflow, stage.control_asset_id) if stage.control_asset_id else None,
-                    tuple(_asset(workflow, ref) for ref in stage.reference_asset_ids))
+                    tuple(_asset(workflow, ref) for ref in stage.reference_asset_ids),
+                    portrait_motion=workflow.scene.portrait_motion if following else None,
+                    follow_character=following)
                 if stage.operation == "inpaint":
                     if _image_size(source) != _image_size(request.mask):
                         raise ValueError("Mask dimensions do not match this stage's source")
@@ -301,6 +309,16 @@ class Runner:
                 _patch(workflow.id, job_id, outputs=outputs, stage_results=stage_results)
             if job.cancel_event.is_set():
                 raise WorkflowCancelled("Workflow stopped")
+            if following:
+                from . import continuity as tracking, scenes
+                from .adapters import thread_work
+                try:
+                    anchor = request.references[0] if request.references else None
+                    check = await thread_work(tracking.inspect_frame, (anchor, path), context)
+                    context.check_cancelled()
+                    continuity = scenes.advance(workflow, job_id, outputs[0], path, seed, check)
+                except (ValueError, OSError, store.Conflict, store.NotFound) as exc:
+                    continuity = ContinuityCheck(status="held", message=f"Could not advance the scene. {exc}")
         except (WorkflowCancelled, QueueCancelled, asyncio.CancelledError):
             outcome = "cancelled"
             job.cancel_event.set()
@@ -309,7 +327,7 @@ class Runner:
         finally:
             try:
                 _patch(workflow.id, job_id, status=outcome, phase=outcome.capitalize(), error=failure,
-                       outputs=outputs, stage_results=stage_results)
+                       outputs=outputs, stage_results=stage_results, continuity=continuity)
             finally:
                 queue.finish(job, failure)
                 self.active.pop((workflow.id, job_id), None)

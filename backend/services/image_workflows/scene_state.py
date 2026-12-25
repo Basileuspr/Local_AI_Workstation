@@ -90,12 +90,21 @@ class FrameRef(Record):
     output_id: Id
 
 
+class PortraitMotion(Record):
+    """Absolute composition relative to the original portrait, never incremental."""
+    x: int = Field(default=0, ge=-512, le=512)
+    y: int = Field(default=0, ge=-512, le=512)
+    tilt: float = Field(default=0, ge=-25, le=25)
+    scale: float = Field(default=1, ge=.8, le=1.3)
+
+
 class Scene(Record):
     state: SceneState = Field(default_factory=SceneState)
     source_asset_id: AssetId | None = None
     parent_frame: FrameRef | None = None
     identity_asset_ids: list[AssetId] = Field(default_factory=list, max_length=8)
-    identity_conditioning: Literal["off", "ip_adapter"] = "off"
+    identity_conditioning: Literal["off", "ip_adapter", "follow"] = "off"
+    portrait_motion: PortraitMotion | None = None
     reference_scale: float = Field(default=0.6, ge=0, le=1.5)
     continuation_seed: Literal["advance", "fixed"] = "advance"
     model_id: str = Field(default="", max_length=200)

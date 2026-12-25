@@ -51,23 +51,27 @@ export default function SceneIterationDialog({ image, onClose, onOpenScene }) {
     } catch (failure) { closing.current = false; setError(failure.message); }
   }
   function close() { if (lock.current) return; if (running) void stop(true); else onClose(); }
+  async function ensureSource() {
+    if (!work.current) work.current = await api.create();
+    if (!work.current.assets.length) work.current = await api.importSource(work.current, sourceFor(image));
+  }
   async function analyze() {
     if (lock.current || running) return;
     lock.current = true; setBusy(true); setError(""); closing.current = false;
     try {
-      if (!work.current) work.current = await api.create();
-      if (!work.current.assets.length) work.current = await api.importSource(work.current, sourceFor(image));
+      await ensureSource();
       const stage = { ...newStage(work.current, "describe"), provider_slot: "ollama-vision", model_id: model, analysis_kind: "scene" };
       work.current = await api.save({ ...work.current, name: `Analyze - ${image.name}`.slice(0, 120), stages: [stage] });
       setRecord(await api.execute(work.current));
     } catch (failure) { setError(failure.message); }
     finally { lock.current = false; setBusy(false); }
   }
-  async function openScene() {
+  async function openScene(follow) {
     if (lock.current) return;
     lock.current = true; setBusy(true); setError("");
     try {
-      work.current = await api.save(sceneDraftFromAnalysis(work.current, analysis, imageModel));
+      await ensureSource();
+      work.current = await api.save(sceneDraftFromAnalysis(work.current, analysis, imageModel, follow));
       onOpenScene(work.current.id);
     } catch (failure) { setError(failure.message); }
     finally { lock.current = false; setBusy(false); }
@@ -76,6 +80,8 @@ export default function SceneIterationDialog({ image, onClose, onOpenScene }) {
     <header><div><h2>Analyze &amp; Iterate</h2><p>Build an editable scene from this image.</p></div><button type="button" disabled={busy} onClick={close} aria-label="Close scene analysis">Close ×</button></header>
     <div className="iterate-body">
       <figure className="iterate-source"><ProtectedImage src={image.url} alt={image.name} /><figcaption>{image.name}</figcaption></figure>
+      <div className="iterate-actions"><button type="button" disabled={busy || running} onClick={() => openScene(true)}>Follow this character</button></div>
+      <p className="iterate-help">Open a scene with this image as the fixed reference. Use one clear face. Vision analysis is optional.</p>
       <label>Vision analysis model<select value={model} disabled={busy || running} onChange={event => setModel(event.target.value)}><option value="">Choose a local vision model</option>{visionModels.map(item => <option key={item.id} value={item.id}>{item.name || item.id}</option>)}</select></label>
       {catalog && !visionModels.length && <p role="status">No local vision models are installed. Add an image-capable model in Ollama, then reopen this dialog.</p>}
       {error && <p role="alert" className="workflow-error">{error}</p>}{record?.error && <p role="alert" className="workflow-error">{record.error}</p>}
@@ -87,7 +93,7 @@ export default function SceneIterationDialog({ image, onClose, onOpenScene }) {
         {analysis.suggestions.length > 0 && <><h4>Possible next steps</h4><ul>{analysis.suggestions.map((item, i) => <li key={i}>{item}</li>)}</ul></>}
         <label>Image model for the scene (optional)<select value={imageModel} onChange={event => setImageModel(event.target.value)}><option value="">Choose later in the scene editor</option>{imageModels.map(item => <option key={item.id} value={item.id}>{item.name || item.id}</option>)}</select></label>
 
-        <button type="button" disabled={busy} onClick={openScene}>Open scene draft</button>
+        <button type="button" disabled={busy} onClick={() => openScene(false)}>Open scene draft</button>
       </section>}
     </div>
   </dialog>;

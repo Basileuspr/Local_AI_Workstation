@@ -1,7 +1,9 @@
 """Scene operations over owned workflow assets and immutable run snapshots."""
+import hashlib
+
 from . import store, runner
-from .contracts import Draft, UpdateRequest, Workflow
-from .scene_state import Scene, patch_state
+from .contracts import ContinuityCheck, Draft, UpdateRequest, Workflow
+from .scene_state import FrameRef, patch_state
 
 
 def require_scene(workflow):
@@ -46,7 +48,8 @@ def frames(workflow_id):
             result.append({"frame": {"workflow_id": workflow_id, "job_id": job["id"], "output_id": output["id"]},
                 "created_at": run["created_at"], "output": output, "scene": scene,
                 "prompt_settings": snapshot["prompt_settings"], "seed": run["seed"], "status": run["status"],
-                "operation": snapshot["stages"][0]["operation"], "stage_results": run["stage_results"]})
+                "operation": snapshot["stages"][0]["operation"], "stage_results": run["stage_results"],
+                "continuity": run["continuity"]})
     return {"frames": result, "warnings": warnings}
 
 
@@ -59,6 +62,36 @@ def _add_copy(workflow, name, content, origin):
         store._atomic_bytes(store._directory(workflow.id) / "assets" / f"{asset.id}{asset.suffix}", content)
         workflow.assets.append(asset)
     return asset.id
+
+
+def _set_source(draft, ref, output, content, seed):
+    if hashlib.sha256(content).hexdigest() != output["sha256"]:
+        raise store.Conflict("The frame changed on disk. Review the original run.")
+    draft.scene.source_asset_id = _add_copy(draft, f"Frame {ref.job_id[:8]}.png", content,
+        {"workflow_id": ref.workflow_id, "job_id": ref.job_id, "stage_id": output["stage_id"]})
+    draft.scene.parent_frame = ref
+    draft.prompt_settings.seed = (seed + int(draft.scene.continuation_seed == "advance")) % 2**32
+
+
+def advance(workflow, job_id, output, path, seed, check):
+    """Publish a checked source only if this exact draft is still current."""
+    if check.status == "held":
+        return check
+    with store._lock:
+        draft = store.get(workflow.id)
+        if draft.revision != workflow.revision:
+            return ContinuityCheck(status="held", similarity=check.similarity,
+                message="The scene changed during generation. Your edits and the previous source were kept.")
+        for asset_id in draft.scene.identity_asset_ids:
+            runner._asset(draft, asset_id)
+        ref = FrameRef(workflow_id=draft.id, job_id=job_id, output_id=output["id"])
+        _set_source(draft, ref, output, path.read_bytes(), seed)
+        draft.revision += 1
+        draft.updated_at = store._now()
+        draft = Workflow.model_validate(draft.model_dump())
+        store._write(store._directory(draft.id) / "workflow.json", draft.model_dump())
+        check.revision = draft.revision
+        return check
 
 
 def choose_frame(workflow_id, request):
@@ -84,8 +117,7 @@ def choose_frame(workflow_id, request):
         # Reusing identical noise on its own output can compound texture artifacts.
         # Advance deterministically by default; restore always reproduces the input.
         seed = run["seed"]
-        draft.prompt_settings.seed = ((seed + 1) % (2 ** 32)
-            if request.action != "restore" and draft.scene.continuation_seed == "advance" else seed)
+        draft.prompt_settings.seed = seed
         if request.action == "branch":
             draft = store._create(Draft.model_validate({k: v for k, v in draft.model_dump().items() if k in Draft.model_fields}),
                 assets=[a.model_copy(deep=True) for a in current.assets], parent={"workflow_id": current.id, "revision": current.revision})
@@ -94,9 +126,11 @@ def choose_frame(workflow_id, request):
                 source, _ = store.asset_path(current.id, asset.id)
                 store._atomic_bytes(store._directory(draft.id) / "assets" / source.name, source.read_bytes())
         if request.action != "restore":
-            draft.scene.source_asset_id = _add_copy(draft, f"Frame {ref.job_id[:8]}.png", path.read_bytes(),
-                {"workflow_id": ref.workflow_id, "job_id": ref.job_id, "stage_id": output["stage_id"]})
-            draft.scene.parent_frame = ref
+            _set_source(draft, ref, output, path.read_bytes(), seed)
+            if request.action == "follow":
+                draft.scene.identity_conditioning = "follow"
+                draft.scene.identity_asset_ids = [draft.scene.source_asset_id]
+                draft.scene.portrait_motion = None
         # Recompile derived prompt/stage fields; publish once after copies exist.
         values = draft.model_dump()
         if request.action != "branch":
@@ -126,7 +160,10 @@ def attach_identity(workflow_id, request):
             ids.append(_add_copy(workflow, f"{bundle['name']} reference.png", content, {
                 "character_id": bundle["character_id"], "dataset_id": entry["dataset_id"], "face_id": entry["face_id"]}))
         scene.identity_asset_ids = list(dict.fromkeys(ids))
-        scene.identity_conditioning = "ip_adapter"
+        if scene.identity_conditioning != "follow":
+            scene.identity_conditioning = "ip_adapter"
+        # Face Bank crops supply identity, not a whole scene for positioning.
+        scene.portrait_motion = None
         scene.state.character.profile_id = bundle["character_id"]
         scene.state.character.name = bundle["name"]
         values = workflow.model_dump()
