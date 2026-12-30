@@ -82,6 +82,7 @@ function applicationMenu(request, openDesignMirror = () => {}) {
             { label: 'UI Design Mirror…', accelerator: 'CmdOrCtrl+Alt+D', click: () => { void openDesignMirror(); } },
         ] },
         { role: 'windowMenu' },
+        { label: 'GitHub CLI', submenu: [{ label: 'Copy • ' + 'gh repo clone Basileuspr/Local_AI_Workstation', click: () => { void require('electron').clipboard.writeText('gh repo clone Basileuspr/Local_AI_Workstation'); } }] },
     ];
 }
 
