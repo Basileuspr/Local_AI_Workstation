@@ -5,7 +5,7 @@ jsonschema>=4.23,<5
 langchain-text-splitters
 python-docx
 python-multipart
-pypdf>=7.1,<8
+pypdf>=7.2,<8
 pypdfium2
 SQLAlchemy>=2.0,<3.0
 uvicorn

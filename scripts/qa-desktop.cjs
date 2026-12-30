@@ -3,13 +3,24 @@
 const { app, BrowserWindow } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
-if (!process.env.LAW_USER_DATA_DIR || !process.env.LAW_DATA_DIR || !process.env.LAW_QA_RESULT) throw new Error("Isolated QA paths are required");
+for (const key of ["LAW_USER_DATA_DIR", "LAW_DATA_DIR", "LAW_LOG_DIR", "LAW_MODELS_DIR", "LAW_IMAGE_MANAGER_DIR", "LAW_QA_RESULT", "LAW_PORT"]) {
+    if (!process.env[key]) throw new Error("Missing isolated QA setting " + key);
+}
 let finished = false;
+// The desktop shutdown handler calls app.exit(0) after awaiting its backend.
+// Preserve that cleanup and propagate failure only in this QA process.
+let failed = true;
+const exit = app.exit.bind(app);
+app.exit = code => exit(code || (failed ? 1 : 0));
 function finish(result) {
     if (finished) return;
     finished = true;
-    fs.writeFileSync(process.env.LAW_QA_RESULT, JSON.stringify(result, null, 2));
-    app.quit();
+    try {
+        fs.writeFileSync(process.env.LAW_QA_RESULT, JSON.stringify(result, null, 2));
+        failed = Boolean(result.error);
+    } finally {
+        app.quit();
+    }
 }
 setTimeout(() => finish({error: "Desktop QA timed out"}), 55000);
 require("../electron/main");
@@ -22,6 +33,11 @@ app.whenReady().then(async () => {
                 const result = await win.webContents.executeJavaScript(`(async () => {
                     const connection = window.workstationDesktop?.connection;
                     if (!connection?.token) return {error:'Missing desktop bridge credential'};
+                    if (!document.querySelector('#root')?.textContent.trim()) return {pending:true};
+                    try {
+                        const health = await fetch(connection.base + '/health', {signal:AbortSignal.timeout(1500)});
+                        if (!health.ok) return {pending:true};
+                    } catch { return {pending:true}; }
                     const paths = ['/sessions/list','/image-generation/models','/image-workflows','/faces/characters','/queue','/system/stats'];
                     const status = {};
                     for (const path of paths) status[path] = (await fetch(connection.base + path, {headers:{'X-LAW-Session':connection.token}})).status;
@@ -30,6 +46,15 @@ app.whenReady().then(async () => {
                     return {status, denied, desktop, credentialInUrl: location.href.includes('apiToken'), title:document.title,
                         rendered:!!document.querySelector('#root')?.textContent.trim(), origin:location.origin};
                 })()`);
+                if (result.pending) {
+                    await new Promise(resolve => setTimeout(resolve, 300));
+                    continue;
+                }
+                if (result.error) return finish(result);
+                if (result.origin !== 'app://local' || !result.rendered || result.credentialInUrl ||
+                    result.denied !== 403 || Object.values(result.status).some(code => code !== 200)) {
+                    return finish({...result, error: 'Desktop origin, rendering or API access check failed'});
+                }
                 if (process.env.LAW_QA_SCENES === "1") {
                     result.scenes = await win.webContents.executeJavaScript(`(async () => {
                         const pause = ms => new Promise(resolve => setTimeout(resolve,ms));

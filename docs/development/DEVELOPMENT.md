@@ -91,17 +91,13 @@ even though the environment override itself works.
 
 ### Desktop startup smoke check
 
-`scripts/qa-desktop.cjs` requires `LAW_USER_DATA_DIR`, `LAW_DATA_DIR` and
-`LAW_QA_RESULT`; also isolate logs, models and catalogs and select a free
-loopback `LAW_PORT`. This is separate from synthetic renderer walkthroughs.
-The helper currently checks a loaded renderer before confirming backend readiness,
-and writes failures to its JSON result without reliably returning a failing exit
-code. A zero process exit alone is not a passing desktop check. Require a result
-artifact without `error`, successful authenticated route statuses, rejection of
-an unauthenticated request, and a rendered trusted application origin. Wait for
-`/health` before probing the routes, and verify owned processes stop afterward.
-The [December 4 audit](VERIFICATION.md#december-4-application-audit) records a
-readiness-aware check and retains this helper limitation as an open finding.
+Run `node_modules\.bin\electron.cmd scripts/qa-desktop.cjs` with the four
+isolated paths above, a fresh `LAW_USER_DATA_DIR`, a new `LAW_QA_RESULT` JSON
+path in an existing temporary directory and a free loopback `LAW_PORT`.
+The helper waits for a rendered desktop and a successful health response.
+It checks six authenticated routes, denied anonymous session access, the
+trusted origin and the absence of an API token parameter. Require exit zero,
+a result without `error` and release of the listener after shutdown.
 
 ### Build and acceptance boundaries
 
@@ -239,9 +235,13 @@ Selected Android changes also require native unit/lint/adapter checks. It does n
 sign/install an APK or certify fresh Python installation or real GPU/voice quality.
 
 Only allowed source and explicitly regenerated public reader assets are staged.
-Credentials, private paths, non-test email addresses, runtime data, private reports,
-models, caches, APKs and signing material are excluded. Pattern checks supplement
-human review. Licensed bundled assets have exact size/hash exceptions.
+The publisher checks for credentials, private paths, non-test email addresses
+and private network addresses. Loopback defaults and network definitions are
+allowed. Tests can contain sample addresses, but credential-like URLs can block
+even synthetic fixtures. Review filenames and commit messages as well as contents.
+Direct Git pushes bypass these app checks. Git operation logs record exit codes
+without raw Git output. Validation tools still write private diagnostic logs.
+Licensed bundled assets have exact size/hash exceptions.
 Never publish local reader snapshots simply because a build created them.
 
 Progress/logs and review records stay in the private desktop profile. Completed

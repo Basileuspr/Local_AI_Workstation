@@ -23,7 +23,7 @@ from PIL import Image, UnidentifiedImageError
 from config import settings
 from services import image_store
 
-USER_AGENT = "LocalAIWorkstation/1.0 (+https://github.com/Basileuspr/Local_AI_Workstation)"
+USER_AGENT = "LocalAIWorkstation/1.0"
 ACCEPT = "text/html,application/xhtml+xml;q=0.9,text/plain;q=0.8,*/*;q=0.1"
 ROOT = settings.data_dir / "web"
 INTERVAL = 10.0

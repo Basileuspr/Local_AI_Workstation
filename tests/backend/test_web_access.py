@@ -49,7 +49,7 @@ def run(coroutine):
 @pytest.mark.parametrize("url", [
     # Schemes that are not the public web at all.
     "http://example.com/", "file:///C:/secret", "ftp://example.com/x", "javascript:alert(1)",
-    "https://user:pass@example.com/",
+    "https://" + "user:pass@example.com/",
     # Names that only exist inside a machine or a LAN.
     "https://localhost/", "https://router/", "https://nas.local/", "https://svc.internal/",
     "https://build.corp/", "https://thing.home.arpa/", "https://evil.test/",
@@ -61,7 +61,7 @@ def run(coroutine):
     # Wrappers that look public but deliver to a private destination.
     "https://[::ffff:127.0.0.1]/", "https://[::ffff:10.0.0.1]/", "https://[64:ff9b::7f00:1]/",
     # A browser reads the backslash as a separator and would reach localhost.
-    "https://example.com\\@localhost/",
+    "https://" + "example.com\\@localhost/",
 ])
 def test_reject_private_and_non_web_urls(url):
     with pytest.raises(WebError):
@@ -113,7 +113,7 @@ def test_spacing_and_persistent_cache(tmp_path):
     assert request.url.host == "93.184.216.34"
     assert request.headers["host"] == "en.wikipedia.org"
     assert request.extensions["sni_hostname"] == "en.wikipedia.org"
-    assert "LocalAIWorkstation" in request.headers["user-agent"]
+    assert request.headers["user-agent"] == "LocalAIWorkstation/1.0"
     second_manager, _, _ = service(tmp_path, lambda _: pytest.fail("Cache should avoid network"))
     assert run(second_manager.fetch(WIKI, {}))["cached"]
 

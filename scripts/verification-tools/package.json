@@ -5,5 +5,10 @@
     "stylelint": "17.16.0",
     "stylelint-config-standard": "40.0.0",
     "typescript": "6.0.3"
+  },
+  "overrides": {
+    "html-validate": {
+      "glob": "14.0.9"
+    }
   }
 }

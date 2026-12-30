@@ -1,8 +1,39 @@
 # Verification record and open findings
 
-This is the consolidated evidence record, updated December 25, 2026.
+This is the consolidated evidence record, updated December 30, 2026.
 Current guides describe inspected source; dated tests below are not a certification
 of every feature, provider, installation or device.
+
+## December 30 publication privacy and dependency review
+
+The app publisher now checks literal network endpoints and credential-bearing
+URLs, limits Git logging to operation status and isolates validation profiles
+and image catalogs. The web fetch service sends a product identifier without
+the repository URL. Desktop and phone production builds passed. Existing
+dependency eval and bundle size warnings remain.
+
+- A clean npm installation and the separate verification-tool installation
+  both reported zero audit findings. The lockfiles use overrides for the
+  HTML parser's DOM utilities and the HTML validator's glob dependency.
+  Recheck these overrides when updating either parent. The frontend suite
+  passed 1,867 tests with three skips. Media Manager passed 149 checks.
+  Focused publication, web access and bridge/publisher UI runs passed 47,
+  81 and nine tests respectively.
+- Python compatibility passed after updating filelock and pypdf. The installed
+  environment audit dropped from 48 to 17 advisory rows. Bleach, ChromaDB,
+  orjson and Pillow had no fix version in that feed. Torch requires setuptools
+  below the reported fixes. The Transformers finding concerns its standalone
+  serve command. A model-stack upgrade needs separate compatibility testing.
+  The feed did not cover the CUDA Torch and torchvision builds.
+- The isolated desktop rendered the trusted origin, returned 200 on six
+  authenticated routes and 403 for anonymous session access. No API token
+  parameter appeared in the URL. A disposable copy with a missing route
+  returned 404 and exited with status one. Both runs released their listener.
+  This resolves the December 4 smoke helper finding.
+
+The review did not exercise physical devices, remote pairing, GPU inference
+or training. Pattern checks cannot establish that every possible identifier
+or secret is absent.
 
 ## December 25 character continuity
 

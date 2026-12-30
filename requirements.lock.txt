@@ -40,7 +40,7 @@ durationpy==0.10
 executing==2.2.1
 fastapi==0.141.1
 fastjsonschema==2.22.1
-filelock==4.2.10
+filelock==4.3.0
 flatbuffers==25.12.19
 fqdn==1.5.1
 frozenlist==1.8.0
@@ -137,7 +137,7 @@ pydantic==2.12.5
 pydantic_core==2.41.5
 Pygments==2.21.0
 pyparsing==3.3.2
-pypdf==7.1.0
+pypdf==7.2.0
 pypdfium2==5.13.0
 PyPika==0.51.1
 pyproject_hooks==1.2.0

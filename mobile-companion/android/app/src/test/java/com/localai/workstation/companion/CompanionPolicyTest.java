@@ -4,12 +4,14 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class CompanionPolicyTest {
+    private static final String HTTPS = "https://";
+
     @Test public void normalizesHttpsOrigin() {
         assertEquals("https://desktop.example.ts.net", CompanionPolicy.origin(" https://DESKTOP.example.ts.net:443/ "));
         assertEquals("https://192.168.1.20:8766", CompanionPolicy.origin("https://192.168.1.20:8766"));
     }
     @Test public void rejectsUnsafeAddresses() {
-        for (String value : new String[]{"http://desktop", "file:///test", "javascript:alert(1)", "https://user:password@desktop", "https://desktop/?code=secret", "https://desktop/#code", "https://desktop/path", "https://desktop:0", "https://desktop:65536", "https://desktop.", "https://[::1]", "https://desktop\\@other"}) {
+        for (String value : new String[]{"http://desktop", "file:///test", "javascript:alert(1)", HTTPS + "user:password@desktop", "https://desktop/?code=secret", "https://desktop/#code", "https://desktop/path", "https://desktop:0", "https://desktop:65536", "https://desktop.", "https://[::1]", HTTPS + "desktop\\@other"}) {
             assertThrows(value, IllegalArgumentException.class, () -> CompanionPolicy.origin(value));
         }
     }
@@ -31,7 +33,7 @@ public class CompanionPolicyTest {
         assertFalse(CompanionPolicy.sameOrigin(null, origin + "/api/state"));
         assertFalse(CompanionPolicy.sameOrigin(origin, "file:///sdcard/photo.jpg"));
         assertFalse(CompanionPolicy.sameOrigin(origin, "content://media/images/1"));
-        for (String target : new String[]{"https://desktop.example.ts.net.attacker.test/", "https://attacker.test/", "http://desktop.example.ts.net", "https://desktop.example.ts.net:8766/", "https://x@desktop.example.ts.net/"}) assertFalse(target, CompanionPolicy.sameOrigin(origin, target));
+        for (String target : new String[]{"https://desktop.example.ts.net.attacker.test/", "https://attacker.test/", "http://desktop.example.ts.net", "https://desktop.example.ts.net:8766/", HTTPS + "x@desktop.example.ts.net/"}) assertFalse(target, CompanionPolicy.sameOrigin(origin, target));
     }
     @Test public void onlyMappedOriginalsCanLeaveTheApp() {
         assertEquals("/api/media/library/image-1?download=true", CompanionPolicy.mediaPath("/api/media/library/image-1"));

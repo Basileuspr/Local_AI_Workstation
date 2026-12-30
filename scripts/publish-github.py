@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -29,7 +30,43 @@ BUNDLED_ASSETS.update({
 TOKEN = re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|hf_[A-Za-z0-9]{25,}|sk-(?:proj-)?[A-Za-z0-9_-]{30,}|AKIA[A-Z0-9]{16}|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}')
 HOME = re.compile(r'(?i)[a-z]:[\\/]+Users[\\/]+(?!Public\b|Default\b)[^\\/\s"\'<>]+|/(?:home|Users)/[^/\s"\'<>]+')
 SECRET = re.compile(r'''(?i)(?:api[_-]?key|access[_-]?token|password|secret)\s*[:=]\s*["'][^"'\r\n]{8,}["']''')
-EMAIL = re.compile(r'(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}')
+EMAIL = re.compile(r'(?i)[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,253}\.[a-z]{2,}')
+URL_SECRET = re.compile(
+    r'(?i)(?:https?|wss?|ftp)://[^\s/@?#]+@|'
+    r'\bBearer\s+[a-z0-9._~+-]{20,}|'
+    r'[?&](?:law_token|api_?token|access_token|refresh_token|api_?key|password|signature|token)=[\w.%~+-]{12,}'
+)
+ADDRESS = re.compile(
+    r'(?<!\d)(?:\d{1,3}\.){3}\d{1,3}(?!\d)|'
+    r'(?i:(?<![\w:])(?:[a-f0-9]{0,4}:){2,7}[a-f0-9]{0,4}(?![\w:]))'
+)
+SHARED = ipaddress.ip_network('100.64.0.0/10')
+
+
+def private_endpoint(text):
+    for match in ADDRESS.finditer(text):
+        try:
+            address = ipaddress.ip_address(match.group())
+        except ValueError:
+            continue
+        if address.is_loopback or address.is_unspecified:
+            continue
+        # A public IP in a literal URL can identify a personal server too.
+        preceding = text[max(0, match.start() - 4):match.start()]
+        if preceding.endswith(('://', '://[')):
+            return True
+        if not (address.is_private or address in SHARED):
+            continue
+        # Permit network definitions used by address validation.
+        prefix = re.match(r'/\d{1,3}\b', text[match.end():match.end() + 5])
+        if prefix:
+            try:
+                if ipaddress.ip_network(str(address) + prefix.group()).num_addresses > 1:
+                    continue
+            except ValueError:
+                pass
+        return True
+    return False
 
 
 def emit(kind, **values):
@@ -86,10 +123,15 @@ def privacy_problem(name, raw):
         return 'Binary or non-UTF-8 file'
     if '\0' in text:
         return 'Binary file'
-    if TOKEN.search(text):
+    if TOKEN.search(text) or URL_SECRET.search(text) or TOKEN.search(name):
         return 'Possible credential or private key'
-    if not name.startswith(('tests/', 'mobile-companion/tests/', 'mobile-companion/android/app/src/test/')) and (HOME.search(text) or SECRET.search(text) or EMAIL.search(text)):
-        return 'Possible personal path or embedded credential'
+    if EMAIL.search(name) or private_endpoint(name):
+        return 'Possible personal information in filename'
+    if not name.startswith(('tests/', 'mobile-companion/tests/', 'mobile-companion/android/app/src/test/')):
+        if HOME.search(text) or SECRET.search(text) or ('@' in text and EMAIL.search(text)):
+            return 'Possible personal path or embedded credential'
+        if private_endpoint(text):
+            return 'Possible identifying network address'
     return None
 
 
@@ -112,7 +154,8 @@ def run(args, cwd, log, *, label='Git operation', input=None, timeout=120):
     result = subprocess.run(args, cwd=cwd, input=input, capture_output=True, timeout=timeout, env=environment,
                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     with log.open('ab') as handle:
-        handle.write((label + '\n').encode() + result.stdout + result.stderr)
+        # Git output includes raw blobs, filenames and potentially credentialed URLs.
+        handle.write(f'{label} exit={result.returncode}\n'.encode())
     if result.returncode:
         raise RuntimeError(label + ' failed. See the publication log; sign in with Git for Windows if authentication is required.')
     return result.stdout
@@ -172,14 +215,16 @@ def prepare(root, storage):
     capture = folder / 'capture'
     capture.mkdir()
     emit('progress', phase='Capturing source changes')
-    for name in sorted((names | deleted) & {name for name in names | deleted if allowed(name)}):
+    resolved_root = root.resolve()
+    for name in sorted(filter(allowed, names | deleted)):
         source = root / name
         if name in deleted and not source.exists() and name in public:
             changes.append({'path': name, 'status': 'deleted', 'bytes': 0, 'sha256': None})
             continue
         if not source.is_file():
             continue
-        if source.is_symlink() or source.resolve() != source.absolute() or not source.resolve().is_relative_to(root.resolve()):
+        resolved = source.resolve()
+        if source.is_symlink() or resolved != source.absolute() or not resolved.is_relative_to(resolved_root):
             blocked.append({'path': name, 'reason': 'Linked or external source file'})
             continue
         before = source.stat()
@@ -253,7 +298,8 @@ def validate(root, folder, paths):
     if not node or not npm_cli.is_file():
         raise ValueError('Install Node.js with npm before publishing.')
     environment = {**publication_environment(), 'LAW_PYTHON': sys.executable, 'LAW_DATA_DIR': str(folder / 'test-data'),
-                   'LAW_LOG_DIR': str(folder / 'test-data/logs'), 'LAW_MODELS_DIR': str(folder / 'test-models')}
+                   'LAW_LOG_DIR': str(folder / 'test-data/logs'), 'LAW_MODELS_DIR': str(folder / 'test-models'),
+                   'LAW_USER_DATA_DIR': str(folder / 'test-profile'), 'LAW_IMAGE_MANAGER_DIR': str(folder / 'test-catalog')}
     commands = [('Installing isolated dependencies', [node, str(npm_cli), 'ci', '--no-fund', '--no-audit']),
                 ('Checking JavaScript dependencies', [node, str(npm_cli), 'audit']),
                 ('Checking Python dependencies', [sys.executable, '-m', 'pip', 'check']),

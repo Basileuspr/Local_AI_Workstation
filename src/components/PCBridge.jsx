@@ -139,7 +139,7 @@ export default function PCBridge({ active = true }) {
     {!!status?.network?.addresses?.length && <div className="bridge-actions" aria-label="Detected network addresses">{status.network.addresses.map(item => <button key={`${item.name}-${item.address}`} disabled={status.running || busy} aria-pressed={address === item.address} onClick={() => setAddress(item.address)}>{item.name} · {item.address}</button>)}</div>}
     <div className="bridge-fields">
       <label>PC name<input maxLength={60} value={name} disabled={status?.running || busy} onChange={event => setName(event.target.value)} /></label>
-      <label>This PC’s private IPv4 address<input list="bridge-local-addresses" placeholder="192.168.1.20" value={address} disabled={status?.running || busy} onChange={event => setAddress(event.target.value)} /></label>
+      <label>This PC’s private IPv4 address<input list="bridge-local-addresses" placeholder="Select a local address" value={address} disabled={status?.running || busy} onChange={event => setAddress(event.target.value)} /></label>
       <datalist id="bridge-local-addresses">{status?.network?.addresses?.map(item => <option key={`${item.name}-${item.address}`} value={item.address}>{item.name}</option>)}</datalist>
       <label>Port<input type="number" min={1024} max={65535} value={port} disabled={status?.running || busy} onChange={event => setPort(Number(event.target.value))} /></label>
     </div>

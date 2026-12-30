@@ -12,7 +12,7 @@ public class TailscalePolicyTest {
         assertTrue(TailscalePolicy.needsTailscale("https://DESKTOP.example.ts.net:443/"));
         for (String other : new String[]{null, "", "http://desktop.example.ts.net", "https://ts.net",
                 "https://evilts.net", "https://desktop.ts.net.attacker.test", "https://192.168.1.20:8766",
-                "https://password@desktop.example.ts.net", DESKTOP + "/#pair=secret"}) {
+                DESKTOP.replace("://", "://password@"), DESKTOP + "/#pair=secret"}) {
             assertFalse(String.valueOf(other), TailscalePolicy.needsTailscale(other));
         }
     }

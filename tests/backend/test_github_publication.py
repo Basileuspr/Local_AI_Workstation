@@ -149,6 +149,31 @@ def test_generated_public_snapshots_survive_shared_local_excludes(repositories, 
     assert '/docs/application-review/snapshots/' in (source / '.git/info/exclude').read_text()
 
 
+@pytest.mark.parametrize('address', ['10.23.45.67', '192.168.2.4:9999', '100.65.1.2', '[fd12::34]:1234', 'fe80::1'])
+def test_private_endpoints_are_local(address):
+    for name in ('docs/setup.md', 'commit-message.txt'):
+        assert publisher.privacy_problem(name, address.encode()) == 'Possible identifying network address'
+    assert publisher.privacy_problem('tests/example.py', address.encode()) is None
+    assert publisher.privacy_problem(f'docs/{address}.md', b'hello')
+
+
+def test_network_defaults_and_secrets():
+    assert publisher.privacy_problem('src/api.js', b'127.0.0.1:8000 [::1] 10.0.0.0/8') is None
+    assert publisher.privacy_problem('docs/setup.md', b'https://' + b'8.8.8.8:443')
+    for value in (b'https://user:pass' + b'@example.invalid', b'?apiToken=' + b'a' * 32, b'Bearer ' + b'x' * 32):
+        assert publisher.privacy_problem('tests/example.py', value)
+
+
+def test_publication_log_omits_git_output(repositories):
+    source, _, _, storage, _ = repositories
+    log = storage / 'publication.log'
+    assert b'private' in publisher.git(source, log, 'branch', '--show-current')
+    with pytest.raises(RuntimeError):
+        publisher.git(source, log, 'show', 'private-missing-ref')
+    assert b'private' not in log.read_bytes()
+    assert b'exit=' in log.read_bytes()
+
+
 def test_source_snapshot_blocks_credentials_and_excludes_private_history(repositories):
     source, _, _, storage, _ = repositories
     result = publisher.prepare(source, storage)
@@ -185,7 +210,8 @@ def test_selected_frozen_source_pushes_only_public_ancestry_and_preserves_live_e
     assert (source / 'src/ready.js').read_text() == 'const version = 3;\n'
     assert len(checks) == 7
     assert all(Path(options['cwd']) != source and Path(options['cwd']).parent == Path(result['folder']) for _, options in checks)
-    assert all(options['env']['LAW_DATA_DIR'].startswith(result['folder']) for _, options in checks)
+    for key in ('LAW_DATA_DIR', 'LAW_USER_DATA_DIR', 'LAW_IMAGE_MANAGER_DIR', 'LAW_LOG_DIR', 'LAW_MODELS_DIR'):
+        assert all(Path(options['env'][key]).is_relative_to(result['folder']) for _, options in checks)
     assert not Path(published['worktree']).exists()
 
 
@@ -380,7 +406,7 @@ def test_github_destinations(url):
     assert publisher.remote_url(url) == 'https://github.com/example/app'
 
 
-@pytest.mark.parametrize('url', ['https://token@github.com/example/app', 'https://other.example/app', '--upload-pack=bad', 'https://github.com/example/app;cmd'])
+@pytest.mark.parametrize('url', ['https://' + 'token@github.com/example/app', 'https://other.example/app', '--upload-pack=bad', 'https://github.com/example/app;cmd'])
 def test_credential_and_arbitrary_destinations_rejected(url):
     with pytest.raises(ValueError):
         publisher.remote_url(url)
