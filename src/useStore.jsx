@@ -491,14 +491,21 @@ function reduceState(state, action) {
         roleplay: defaultRoleplayConfig,
       };
 
+    case "APPLY_LOOK": {
+      const appearance = normalizeAppearance(action.payload);
+      if (JSON.stringify(appearance) === JSON.stringify(state.appearance)) return state;
+      return { ...state, appearance, previousLook: state.appearance };
+    }
+    case "UNDO_LOOK":
+      return state.previousLook ? { ...state, appearance: state.previousLook, previousLook: null } : state;
     case "SET_APPEARANCE":
-      return { ...state, appearance: normalizeAppearance({ ...state.appearance, ...action.payload }) };
+      return { ...state, previousLook: null, appearance: normalizeAppearance({ ...state.appearance, ...action.payload }) };
 
     case "SET_CHAT_WIDTH":
       return { ...state, chatWidth: normalizeChatWidth(action.payload) };
 
     case "RESET_APPEARANCE":
-      return { ...state, appearance: { ...defaultAppearance } };
+      return { ...state, previousLook: null, appearance: { ...defaultAppearance } };
 
     case "RESET_PREFERENCES":
       return {
@@ -583,7 +590,7 @@ export function ChatStoreProvider({ children }) {
       localDispatch(action);return;
     }
     if (["SHOW_TOAST", "SET_SESSIONS", "SESSION_TITLE_UPDATED", "SET_SESSION_IMAGES", "SET_KB_DOCUMENTS", "OPEN_INDEX_ENTRY", "OPEN_KNOWLEDGE_NODE",
-      "OPEN_IMAGE_WORKFLOW", "OPEN_ITERATIVE_SCENE", "SET_ACTIVE_LORA_PROJECT", "SET_APPEARANCE", "RESET_APPEARANCE", "SET_CHAT_WIDTH", "SET_STARTUP_BEHAVIOR", "SET_SOUND_OUTPUT", "SET_SOUND_MIXER"].includes(action.type)
+      "OPEN_IMAGE_WORKFLOW", "OPEN_ITERATIVE_SCENE", "SET_ACTIVE_LORA_PROJECT", "SET_APPEARANCE", "RESET_APPEARANCE", "APPLY_LOOK", "UNDO_LOOK", "SET_CHAT_WIDTH", "SET_STARTUP_BEHAVIOR", "SET_SOUND_OUTPUT", "SET_SOUND_MIXER"].includes(action.type)
       || action.type === "SET_SIDEBAR_TAB") parentDispatch(action);
     else localDispatch(action);
   }, [parentDispatch]);

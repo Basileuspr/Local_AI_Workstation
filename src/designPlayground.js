@@ -1,4 +1,4 @@
-import { appearanceThemes, appearanceVariables, defaultAppearance, normalizeAppearance } from './appearance';
+import { appearanceScheme, appearanceVariables, defaultAppearance, normalizeAppearance } from './appearance';
 import { previewDocument } from './codePreview';
 import { stylingExamples, stylingExampleCSS } from './stylingLibrary';
 
@@ -50,7 +50,7 @@ export function designCSS(value) {
   const primary = appearance.buttons === 'outline' ? 'transparent' : appearance.buttons === 'soft' ? 'var(--accent-dim)' : 'var(--accent)';
   const primaryText = ['outline', 'soft'].includes(appearance.buttons) ? 'var(--accent)' : 'var(--on-accent)';
   return `/* Local AI Workstation · UI Playground */
-:root { color-scheme: ${appearanceThemes[appearance.theme].scheme};
+:root { color-scheme: ${appearanceScheme(appearance)};
 ${Object.entries(tokens).map(([key, value]) => `  ${key}: ${value};`).join('\n')}
 }
 * { box-sizing: border-box; }
@@ -99,7 +99,7 @@ export function designDocument(value) {
 
 export function designExampleCSS(example, value) {
   const { appearance } = normalizeDesign(value);
-  return `${stylingExampleCSS(example, appearanceThemes[appearance.theme].scheme)}
+  return `${stylingExampleCSS(example, appearanceScheme(appearance))}
 ${designCSS(value)}
 :root { --bg: var(--bg-primary); --ink: var(--text); --muted: var(--text-dim); --surface: var(--bg-card); }
 body { display: grid; place-items: center; min-height: 100vh; }

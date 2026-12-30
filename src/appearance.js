@@ -1,3 +1,5 @@
+import { normalizeAtlas } from './atlasLive';
+import { inks } from './atlasStyles';
 // Local fonts and complete palettes; no font downloads or arbitrary CSS.
 export const interfaceFonts = {
   segoe: { label: "Segoe UI (default)", family: "'Segoe UI', system-ui, sans-serif" },
@@ -56,7 +58,9 @@ export const defaultAppearance = { theme: "midnight", font: "segoe", codeFont: "
 const validKey = (catalog, value, fallback) => typeof value === "string" && Object.hasOwn(catalog, value) ? value : fallback;
 export function normalizeAppearance(value) {
   value = value && typeof value === "object" ? value : {};
+  const atlas = normalizeAtlas(value.atlas);
   return {
+    ...(atlas ? { atlas } : {}),
     theme: validKey(appearanceThemes, value.theme, defaultAppearance.theme),
     font: validKey(interfaceFonts, value.font, defaultAppearance.font),
     codeFont: validKey(codeFonts, value.codeFont, defaultAppearance.codeFont),
@@ -96,10 +100,26 @@ function readableText(candidate, original, surfaces) {
   return mixColor(candidate, original, high);
 }
 
+export function appearanceScheme(value) {
+  const palette = inks[normalizeAtlas(value?.atlas)?.ink];
+  return palette ? (luminance(palette[0]) > .4 ? 'light' : 'dark') : appearanceThemes[value.theme].scheme;
+}
+
 export function appearanceColors(value) {
-  const appearance = normalizeAppearance(value), theme = appearanceThemes[appearance.theme];
+  const appearance = normalizeAppearance(value), palette = inks[appearance.atlas?.ink];
+  const scheme = appearanceScheme(appearance);
+  const theme = appearanceThemes[palette ? (scheme === 'light' ? 'paper' : 'midnight') : appearance.theme];
   const colors = { ...theme.colors };
-  if (appearance.accent !== 'theme') {
+  if (palette) {
+    const [bg, card, text, accent] = palette;
+    Object.assign(colors, {
+      'bg-primary': bg, 'bg-sidebar': bg, 'bg-input': bg, 'bg-card': card, 'bg-surface': card,
+      accent, text, 'text-muted': mixColor(card,text,.84), 'text-dim': mixColor(card,text,.84),
+      'accent-dim': mixColor(card,accent,.13), 'user-bubble': mixColor(card,accent,.13),
+      border: mixColor(card,text,.20), 'border-active':mixColor(card,text,.44), 'user-border':mixColor(card,text,.44)
+    });
+    colors.accent = readableText(accent, text, [bg, card, colors['accent-dim']]);
+  } else if (appearance.accent !== 'theme') {
     colors.accent = accentColors[appearance.accent][theme.scheme];
     colors['accent-dim'] = mixColor(colors['bg-primary'], colors.accent, .16);
   }
@@ -135,11 +155,11 @@ export function appearanceVariables(value) {
 }
 
 export function applyAppearance(value, root = document.documentElement) {
-  const appearance = normalizeAppearance(value), theme = appearanceThemes[appearance.theme];
+  const appearance = normalizeAppearance(value);
   root.dataset.theme = appearance.theme;
   root.dataset.uiContrast = String(appearance.contrast);
   for (const key of ['corners', 'density', 'surface', 'buttons', 'motion']) root.dataset[`ui${key[0].toUpperCase()}${key.slice(1)}`] = appearance[key];
-  root.style.colorScheme = theme.scheme;
+  root.style.colorScheme = appearanceScheme(appearance);
   // Change UI palette tokens rather than filtering the window or its media.
   for (const [key, value] of Object.entries(appearanceVariables(appearance))) root.style.setProperty(key, value);
 }

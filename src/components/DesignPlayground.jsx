@@ -41,7 +41,7 @@ export default function DesignPlayground({ active = true, incomingExample, onEdi
     setNotice('Example added to the component board below.');
   }, [incomingExample]);
 
-  function updateAppearance(patch) { setDraft(current => ({ ...current, appearance: normalizeAppearance({ ...current.appearance, ...patch }) })); setNotice(''); }
+  function updateAppearance(patch) { setDraft(current => ({ ...current, appearance: normalizeAppearance({ ...current.appearance, ...patch, ...((patch.theme || patch.accent) && { atlas: { ...current.appearance.atlas, ink: 'Workstation colors' } }) }) })); setNotice(''); }
   function togglePiece(id) { setDraft(current => ({ ...current, pieces: current.pieces.includes(id) ? current.pieces.filter(piece => piece !== id) : [...current.pieces, id] })); }
   function movePiece(index, offset) {
     setDraft(current => { const pieces = [...current.pieces]; const [item] = pieces.splice(index, 1); pieces.splice(index + offset, 0, item); return { ...current, pieces }; });
@@ -113,8 +113,8 @@ export default function DesignPlayground({ active = true, incomingExample, onEdi
           <div className="dp-preview-footer"><span>Try the fields, focus states, and buttons.</span><div><button type="button" onClick={() => openPreviewCode('css')}>Open preview CSS</button><button type="button" onClick={() => openPreviewCode('html')}>Open preview HTML</button></div></div>
         </section>
         <section className="dp-apply-panel"><div><h3>Bring this look into your app</h3><p>Apply colors, fonts, contrast, and shared control treatments. Sample layouts and library components stay in the playground.</p></div>
-          <div className="dp-actions"><button type="button" className="dp-apply" disabled={sameAppearance} onClick={() => { setUndo({ previous: applied, applied: draft.appearance }); dispatch({ type: 'SET_APPEARANCE', payload: draft.appearance }); setNotice('Appearance applied to the app.'); }}>Apply to app</button>
-            <button type="button" disabled={!canUndo} onClick={() => { dispatch({ type: 'SET_APPEARANCE', payload: undo.previous }); setUndo(null); setNotice('Previous app appearance restored. Your draft is still available.'); }}>Undo application</button>
+          <div className="dp-actions"><button type="button" className="dp-apply" disabled={sameAppearance} onClick={() => { setUndo({ previous: applied, applied: draft.appearance }); dispatch({ type: 'SET_APPEARANCE', payload: { atlas: null, ...draft.appearance } }); setNotice('Appearance applied to the app.'); }}>Apply to app</button>
+            <button type="button" disabled={!canUndo} onClick={() => { dispatch({ type: 'SET_APPEARANCE', payload: { atlas: null, ...undo.previous } }); setUndo(null); setNotice('Previous app appearance restored. Your draft is still available.'); }}>Undo application</button>
             <button type="button" onClick={() => { setDraft(current => ({ ...current, appearance: applied })); setNotice('Current app appearance loaded into the preview.'); }}>Use app appearance</button></div>
         </section>
         <details className="dp-saved"><summary>Save, load &amp; export designs <span>{presets.length} saved</span></summary><div className="dp-saved-content">

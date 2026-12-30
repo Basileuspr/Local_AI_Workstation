@@ -1,0 +1,109 @@
+.atlas-profiles {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  min-width: 0;
+}
+.atlas-profiles:empty,
+.atlas-profiles p:empty {
+  display: none;
+}
+.atlas-profiles label {
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+  min-width: 0;
+  color: var(--text-dim);
+}
+.atlas-profiles :is(input, select, button) {
+  font: 12px var(--font-body);
+  border-radius: 7px;
+  padding: 8px 10px;
+  color: var(--text);
+  border: 1px solid var(--border-active);
+  background: var(--bg-input);
+  min-width: 0;
+  max-width: 100%;
+}
+.atlas-profiles select {
+  width: 165px;
+}
+.atlas-profiles button {
+  cursor: pointer;
+}
+.atlas-profiles button.atlas-apply {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.atlas-profiles p {
+  width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.atlas-dock {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 8px;
+  padding: 6px 12px;
+  overflow: auto;
+  background: var(--bg-surface);
+  border-block: 1px solid var(--border);
+  font-size: 12px;
+}
+.atlas-dock > * {
+  flex: none;
+  white-space: nowrap;
+}
+.atlas-dock button,
+.atlas-dock input {
+  background: var(--bg-input);
+  border: 1px solid var(--border-active);
+  padding: 7px 11px;
+  font: 12px var(--font-body);
+  border-radius: var(--ui-radius);
+  color: var(--text);
+}
+.atlas-dock button {
+  cursor: pointer;
+}
+.atlas-dock button:is(:hover, [aria-current]) {
+  background: var(--accent-dim);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.atlas-dock[data-place='bottom'] {
+  order: 10;
+  justify-content: safe center;
+}
+.atlas-dock[data-place='cards'] button {
+  flex: 1 0 auto;
+  min-height: 48px;
+  text-align: left;
+  border-left: 3px solid var(--accent);
+}
+@media (min-width: 901px) {
+  #app.atlas-right {
+    flex-direction: row-reverse;
+  }
+}
+@container workspace (max-width:660px) {
+  .atlas-dock[data-place='cards'] button {
+    min-height: 30px;
+  }
+  .atlas-dock {
+    padding: 4px;
+  }
+}
+@media (max-height: 620px) {
+  .atlas-dock[data-place='cards'] button {
+    min-height: 28px;
+  }
+  .atlas-dock {
+    padding: 3px;
+  }
+}

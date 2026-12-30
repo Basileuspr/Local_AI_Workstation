@@ -4,6 +4,7 @@ import { useDispatch, useStore } from "../useStore";
 import { appearanceColors, appearanceThemes, codeFonts, defaultAppearance, interfaceFonts, uiContrastRange } from "../appearance";
 import "./AppearanceSettings.css";
 import WindowRenderingSettings from './WindowRenderingSettings';
+import AtlasProfiles from './AtlasProfiles';
 
 export default function AppearanceSettings({ onOpenDesign }) {
   const contrastId = useChatPane().domId("ui-contrast");
@@ -13,9 +14,11 @@ export default function AppearanceSettings({ onOpenDesign }) {
   const colors = appearanceColors(appearance), contrast = appearance.contrast ?? uiContrastRange.default;
   return <section className="appearance-settings" aria-label="Appearance settings">
     <h2>Appearance</h2>
+    <AtlasProfiles />
 
     <div className="appearance-fields">
-      <label>Color theme<select value={appearance.theme} onChange={event => update({ theme: event.target.value })}>
+      <label>Color theme<select value={appearance.atlas?.ink && appearance.atlas.ink !== 'Workstation colors' ? 'atlas' : appearance.theme} onChange={event => update({ theme: event.target.value, atlas: { ...appearance.atlas, ink: 'Workstation colors' } })}>
+        {appearance.atlas?.ink && appearance.atlas.ink !== 'Workstation colors' && <option disabled value="atlas">{appearance.atlas.ink}</option>}
         {Object.entries(appearanceThemes).map(([id, item]) => <option key={id} value={id}>{item.label}</option>)}
       </select></label>
       <label>Interface font<select value={appearance.font} onChange={event => update({ font: event.target.value })}>

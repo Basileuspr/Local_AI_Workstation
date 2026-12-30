@@ -1,9 +1,11 @@
+import { defaults, treatments, normalizeAtlas } from './atlasLive';
+import { normalizeAppearance } from './appearance';
 import { designCSS, designHTML, designExampleCSS, normalizeDesign } from './designPlayground';
 import { previewDocument } from './codePreview';
 import { stylingExamples } from './stylingLibrary';
 import { presets } from './atlasPresets';
 import { pages } from './atlasPages';
-import { base, inks, paint, sets } from './atlasStyles';
+import { base, inks, sets } from './atlasStyles';
 import * as actions from './atlasActions';
 import actionSource from './atlasActions.js?raw';
 
@@ -18,12 +20,15 @@ export const collections = {
     .map((name) => ({ name, colors: inks[name] })),
   Library: stylingExamples.map((e) => ({ ...e, name: e.title, tip: e.description })),
 };
-export const defaults = { ink: 'Workstation colors', Buttons: '', Motion: '', Surfaces: '' };
+export { defaults };
 export function restoreMix(value) {
-  const mix = { ...defaults, design: normalizeDesign(value?.design ?? presets[0].design) };
-  if (Object.hasOwn(inks, value?.ink)) mix.ink = value.ink;
-  for (const key of Object.keys(sets)) if (Object.hasOwn(sets[key], value?.[key])) mix[key] = value[key];
-  return mix;
+  const design = normalizeDesign(value?.design ?? presets[0].design);
+  const style = treatments({ ...design.appearance.atlas, ...value });
+  delete design.appearance.atlas;
+  return { ...style, design };
+}
+export function liveAppearance(mix, layout = '') {
+  return normalizeAppearance({ ...mix.design.appearance, atlas: normalizeAtlas({ ...mix, layout }) });
 }
 export function selectItem(mix, group, item) {
   if (group === 'Presets') return restoreMix({ design: item.design });
@@ -35,7 +40,6 @@ function treatment(mix) {
   const { Buttons, Motion, Surfaces } = mix;
   const reduced = mix.design.appearance.motion === 'reduced';
   return [
-    paint(mix.ink),
     Buttons && `button:not(:disabled):not([aria-pressed=true]){${sets.Buttons[Buttons]}}`,
     Surfaces && `:is(article,section.card,.card,.sample-panel,form,details){${sets.Surfaces[Surfaces]}}`,
     Motion &&
@@ -48,7 +52,7 @@ function treatment(mix) {
 }
 // Only built-in samples reach this renderer. User code stays in the existing script-free viewers.
 export function buildPreview(mix, item) {
-  const { design } = mix;
+  const design = { ...mix.design, appearance: liveAppearance(mix) };
   const page = pages.includes(item),
     library = stylingExamples.find((e) => e.id === item?.id);
   const effect = collections.Effects.includes(item);

@@ -3,7 +3,8 @@ import { DesktopCapabilitiesProvider, StartupNotice, WorkspaceBoundary } from ".
 import DeferredWorkspace from './DeferredWorkspace';
 import "./AppLayout.css";
 import { ChatPinControls, WorkspacePinControls } from "../ChatWorkspace";
-import { useStore } from "../useStore";
+import { useStore, useDispatch } from "../useStore";
+import { layouts, liveCSS } from '../atlasLive';
 import ResizableDivider from "./ResizableDivider";
 import { AppearanceDialog } from "./AppearanceSettings";
 import DisclosurePanel from "./DisclosurePanel";
@@ -26,12 +27,28 @@ import { useWorkspaceModalOpen } from '../useWorkspaceModalOpen';
 const compactLayout = "(max-width: 900px)";
 export const NavigationOpenContext = createContext(false);
 const titles = { ...appTabLabels, chats: "Chats", generate: "Generate Images" };
+function LayoutDock({ layout, activeTab }) {
+  const [label, place, routes] = layout;
+  const dispatch = useDispatch();
+  const [query,setQuery] = useState('');
+  const links = query ? Object.keys(appTabLabels).filter(id => appTabLabels[id].toLowerCase().includes(query.toLowerCase())) : routes;
+  return <nav className="atlas-dock" aria-label="Layout shortcuts" data-place={place}>
+    <strong>{label}</strong>
+    {place === 'search' && <input type="search" aria-label="Find workspace" placeholder="Find workspace" value={query} onChange={event => setQuery(event.target.value)} />}
+    {links.map(id => <button key={id} type="button" aria-current={activeTab === id ? 'page' : undefined}
+      onClick={() => dispatch({type:'SET_SIDEBAR_TAB',payload:id})}>{titles[id]}</button>)}
+    {!links.length && <span>No workspace found</span>}
+  </nav>;
+}
 for (const tool of designTools) titles[tool.id] = `Design & Programming · ${tool.label}`;
 
 export default function AppLayout({ activeTab, sidebar, children, onRefresh, refreshing = false, pinnedTab = null, pinnedTitle, onUnpin, pinNotice }) {
-  const sessionId = useStore()?.currentSessionId || "draft";
+  const store = useStore(), sessionId = store?.currentSessionId || "draft";
+  const atlas = store?.appearance?.atlas;
+  const dock = layouts[atlas?.layout];
   const [layout, setLayout] = useState(loadWorkspaceLayout);
   const [compact, setCompact] = useState(() => window.matchMedia(compactLayout).matches);
+  const right = !compact && dock?.[1] === 'right';
   const [open, setOpen] = useState(false);
   const modalOpen = useWorkspaceModalOpen();
   const [appearanceOpen, setAppearanceOpen] = useState(false);
@@ -151,7 +168,7 @@ export default function AppLayout({ activeTab, sidebar, children, onRefresh, ref
   }
 
   return <DesktopCapabilitiesProvider><WorkspaceInfoContext.Provider value={setLoraLearningRate}><div id="app"
-    className={`${drawerOpen ? "navigation-open " : ""}${!compact && layout.sidebarCollapsed ? "sidebar-collapsed " : ""}${resizing ? "layout-resizing" : ""}`.trim()}
+    className={`${right ? "atlas-right " : ""}${drawerOpen ? "navigation-open " : ""}${!compact && layout.sidebarCollapsed ? "sidebar-collapsed " : ""}${resizing ? "layout-resizing" : ""}`.trim()}
     style={{ "--sidebar-width": `${sidebarWidth}px` }}>
     <div id="app-navigation" className="sidebar-shell" ref={navigation} inert={navigationHidden} aria-hidden={navigationHidden || undefined}
       role={compact ? "dialog" : "navigation"} aria-label="App navigation" aria-modal={drawerOpen || undefined}
@@ -163,7 +180,7 @@ export default function AppLayout({ activeTab, sidebar, children, onRefresh, ref
       hidden={compact || layout.sidebarCollapsed} value={sidebarWidth} min={SIDEBAR_MIN} max={sidebarMax}
       defaultValue={SIDEBAR_DEFAULT} step={10} valueText={`${Math.round(sidebarWidth)} pixels`}
       onChange={sidebarWidth => setLayout(current => ({ ...current, sidebarWidth }))} onDragging={setResizing}
-      pointerValue={event => event.clientX - DIVIDER_SIZE / 2} />
+      pointerValue={event => (right ? window.innerWidth - event.clientX : event.clientX) - DIVIDER_SIZE / 2} />
     {drawerOpen && <div className="navigation-backdrop" aria-hidden="true" onClick={closeNavigation} />}
     <div id="main" inert={drawerOpen}>
       <div className="workspace-navigation">
@@ -192,6 +209,8 @@ export default function AppLayout({ activeTab, sidebar, children, onRefresh, ref
       </div>
       <div id="workspace-find-slot" />
       <StartupNotice />
+      {atlas && <style>{liveCSS(atlas, store.appearance.motion === 'reduced')}</style>}
+      {dock && <LayoutDock key={atlas.layout} layout={dock} activeTab={activeTab} />}
       {pinNotice && <p className="chat-pin-notice" role="status">{pinNotice}</p>}
       <FloatingToolBoundsContext.Provider value={floatingToolBounds}><NavigationOpenContext.Provider value={drawerOpen || modalOpen || resizing}><div ref={panes}
         id="app-workspace-panes" className={`workspace-panes${split ? " split-chat" : ""}${split && stacked ? " split-stacked" : ""}`}

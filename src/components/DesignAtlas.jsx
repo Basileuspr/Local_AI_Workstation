@@ -16,6 +16,8 @@ import { collections, defaults, restoreMix, selectItem, buildPreview } from '../
 import { inks, sets } from '../atlasStyles';
 import { downloadBlob } from '../downloadBlob';
 import './DesignAtlas.css';
+import AtlasProfiles from './AtlasProfiles';
+import { layouts } from '../atlasLive';
 
 const key = 'local-ai-workstation-atlas-v1';
 const appearanceFields = {
@@ -89,6 +91,9 @@ function load() {
 }
 export default function DesignAtlas({ active, draft, onUse, onEdit }) {
   const [saved] = useState(load);
+  const [layout, setLayout] = useState(() =>
+    saved?.layout === '' || Object.hasOwn(layouts, saved?.layout) ? saved.layout : null,
+  );
   const [mix, setMix] = useState(() => restoreMix(saved)),
     [group, setGroup] = useState(() => (Object.hasOwn(collections, saved?.group) ? saved.group : 'Presets')),
     [query, setQuery] = useState(''),
@@ -115,17 +120,19 @@ export default function DesignAtlas({ active, draft, onUse, onEdit }) {
   );
   useEffect(() => {
     try {
-      localStorage.setItem(key, JSON.stringify({ ...mix, group, item: item?.name }));
+      localStorage.setItem(key, JSON.stringify({ ...mix, group, item: item?.name, layout }));
     } catch {
       setMessage('Cannot save this mix locally. Export HTML to keep it.');
     }
-  }, [mix, group, item]);
+  }, [mix, group, item, layout]);
   function update(patch) {
     setMessage('');
     setMix({ ...mix, ...patch });
   }
   function choose(x) {
     setMix(selectItem(mix, group, x));
+    if (group === 'Pages' || group === 'Presets') setLayout(null);
+    else if (group === 'Effects' || group === 'Library') setLayout(liveLayout);
     setMessage('');
     if (group !== 'Palettes') setItem(x);
   }
@@ -134,6 +141,13 @@ export default function DesignAtlas({ active, draft, onUse, onEdit }) {
     ...Object.fromEntries(collections.Pages.map((p) => [p.name, p.name])),
   };
   const selectedPage = collections.Pages.includes(item);
+  const liveLayout = layout ?? (selectedPage ? item.name : design.layout);
+  function loadLook(profile) {
+    setMix(restoreMix(profile));
+    setLayout(profile.layout);
+    setItem(collections.Pages.find((p) => p.name === profile.layout) ?? null);
+    setMessage('');
+  }
   return (
     <section className="da-shell" aria-label="Design Atlas">
       <div className="da-bar">
@@ -202,8 +216,11 @@ export default function DesignAtlas({ active, draft, onUse, onEdit }) {
             </button>
             <button
               onClick={() => {
-                update({ ...defaults, design: draft });
-                setItem(null);
+                loadLook({
+                  design: draft,
+                  ...draft.appearance.atlas,
+                  layout: draft.appearance.atlas?.layout ?? draft.layout,
+                });
               }}
             >
               Load Playground draft
@@ -234,6 +251,7 @@ export default function DesignAtlas({ active, draft, onUse, onEdit }) {
                 ...layoutOptions,
               }}
               change={(name) => {
+                setLayout(null);
                 setItem(collections.Pages.find((p) => p.name === name) || null);
                 if (Object.hasOwn(designLayouts, name)) update({ design: { ...design, layout: name } });
               }}
@@ -259,6 +277,22 @@ export default function DesignAtlas({ active, draft, onUse, onEdit }) {
               change={(width) => update({ design: { ...design, width } })}
             />
           </div>
+          <Field
+            label="Live workspace layout"
+            options={{
+              '': 'Original layout',
+              ...Object.fromEntries(
+                Object.entries(layouts).map(([key, [name, place]]) => [key, name + ' · ' + place]),
+              ),
+            }}
+            value={liveLayout}
+            change={setLayout}
+          />
+          <AtlasProfiles draft={{ ...mix, layout: liveLayout }} onLoad={loadLook} />
+          <p>
+            Apply uses real workspace shortcuts and panel placement. The sample data, preview width and library
+            board stay here. Saved looks switch immediately.
+          </p>
           <details>
             <summary>Fine-tune appearance & library pieces · {design.pieces.length} selected</summary>
             <div className="da-fields">

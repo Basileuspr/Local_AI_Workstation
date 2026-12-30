@@ -14,33 +14,6 @@ export const inks = {
   'Lavender fog': ['#ece6ff', '#f8f6ff', '#27184c', '#592da1'],
 };
 
-export function paint(ink) {
-  if (!inks[ink]) return '';
-  let [bg, card, fg, accent] = inks[ink],
-    light = parseInt(bg.slice(1, 3), 16) > 150;
-  return (
-    '\n:root{color-scheme:' +
-    (light ? 'light' : 'dark') +
-    ';--bg-primary:' +
-    bg +
-    ';--bg-surface:' +
-    card +
-    ';--bg-card:' +
-    card +
-    ';--bg-input:' +
-    bg +
-    ';--bg-sidebar:' +
-    bg +
-    ';--text:' +
-    fg +
-    ';--text-dim:color-mix(in srgb,var(--text) 84%,var(--bg-card));--text-muted:var(--text-dim);--accent:' +
-    accent +
-    ';--on-accent:' +
-    card +
-    ';--accent-dim:color-mix(in srgb,var(--accent) 13%,var(--bg-card));--border:color-mix(in srgb,var(--text) 20%,var(--bg-card));--border-active:color-mix(in srgb,var(--text) 44%,var(--bg-card));--user-bubble:var(--accent-dim);--user-border:var(--border-active);--green:var(--accent);--green-dim:var(--accent-dim);--orange-dim:var(--bg-primary)}'
-  );
-}
-
 export const sets = {
   Buttons: {
     'Offset print': 'box-shadow:4px 4px 0 var(--accent);border-color:var(--accent)',
@@ -62,13 +35,13 @@ export const sets = {
   },
   Surfaces: {
     'Dot paper':
-      'background:radial-gradient(var(--border-active) 1px,transparent 1px) 0 0/14px 14px var(--bg-card)',
-    Grid: 'background:linear-gradient(var(--border) 1px,transparent 1px) 0 0/22px 22px,linear-gradient(90deg,var(--border) 1px,transparent 1px) 0 0/22px 22px var(--bg-card)',
+      'background:radial-gradient(color-mix(in srgb,var(--border-active) 42%,transparent) 1px,transparent 1px) 0 0/14px 14px var(--bg-card)',
+    Grid: 'background:linear-gradient(color-mix(in srgb,var(--border) 42%,transparent) 1px,transparent 1px) 0 0/22px 22px,linear-gradient(90deg,color-mix(in srgb,var(--border) 42%,transparent) 1px,transparent 1px) 0 0/22px 22px var(--bg-card)',
     Frost:
       'background:color-mix(in srgb,var(--bg-card) 76%,transparent);backdrop-filter:blur(16px);border-color:#ffffff55',
     Aurora:
       'background:radial-gradient(at 90% 0,var(--accent-dim),transparent 65%),radial-gradient(at 0 100%,var(--green-dim),transparent 60%),var(--bg-card)',
-    Hatching: 'background:repeating-linear-gradient(135deg,var(--bg-card) 0 8px,var(--border) 9px 10px)',
+    Hatching: 'background:repeating-linear-gradient(135deg,var(--bg-card) 0 8px,color-mix(in srgb,var(--border) 40%,var(--bg-card)) 9px 10px)',
     Stack: 'box-shadow:0 7px var(--border-active),0 14px var(--accent-dim)',
     Editorial: 'border:0;border-block:3px double var(--text);border-radius:0;font-family:Georgia',
     Console:
