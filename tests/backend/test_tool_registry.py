@@ -67,6 +67,16 @@ def test_phone_discovery_is_interactive_not_model_execution(client):
     assert tool["endpoint"] is None
 
 
+def test_reference_desk_editor_is_discoverable_only_as_a_workspace(client):
+    tools = client.get("/tools/registry").json()["tools"]
+    editor, = [tool for tool in tools if tool["workspace"] == "reference-desk"]
+    assert editor["id"] == "reference_desk_ui"
+    assert editor["availability"] == "ui_only"
+    assert editor["llm_callable"] is False
+    assert editor["endpoint"] is None
+    assert not any((tool["endpoint"] or {}).get("path", "").startswith("/reference-desk") for tool in tools)
+
+
 def test_reverse_engineer_discovery_is_interactive_not_model_execution(client):
     tool = client.get("/tools/registry/reverse_engineer_ui").json()["tool"]
     assert tool["workspace"] == "reverse-engineer"

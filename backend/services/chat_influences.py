@@ -17,6 +17,12 @@ def receipt(payload, *, mode="chat", context=None):
         content = str(message.get("content") or "")
         role = message.get("role", "unknown")
         label = "Conversation message"
+        if payload.get("_context_reference_followup") and index >= len(messages) - 2:
+            # Receipts are saved with the chat. Keep the count and status only.
+            records.append({"position": index + 1, "role": role, "label": "Reference Desk",
+                            "text": "[Reference text omitted]", "characters": len(content),
+                            "truncated": False, "images": 0})
+            continue
         if role == "system":
             label = "System instructions / context"
             if content.startswith("Rolling session context from earlier in this chat."):

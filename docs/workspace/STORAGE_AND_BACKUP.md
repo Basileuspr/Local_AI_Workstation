@@ -72,11 +72,17 @@ The reset dialog offers three modes:
   Retain only the validated HTTPS origin, listener address/port and certificate
   file paths. Certificate contents are not copied; access stays off.
 - **Clear all app data, including phone setup**: also forget the connection setup.
-- **Choose specific sections**: select chats, memory, Knowledge/Index, app media
+- **Choose specific sections** lets you select chats, memory, Reference Desk, Knowledge/Index, app media
   and documents, workflows, characters/faces/LoRAs, web research, audit records,
   logs/Trash/recovery copies, phone access/jobs, PC bridge, library registrations,
   desktop settings/storage, or remaining app data. Nothing is selected initially.
   Phone setup retention is optional when phone access is selected.
+
+[Reference Desk](../chat/CHAT_GUIDE.md#request-an-approved-reference) stores
+drafts, approved entries and the access switch in `reference_desk.sqlite3`
+under the app data directory. Full app backups can include these details.
+The dedicated reset section clears the database and its SQLite sidecars.
+Saved answers, thinking traces and backups are separate.
 
 Confirmation uses the final action button; no typed word is required. Opening
 the dialog or changing sections does not start deletion. **Keep app data** cancels

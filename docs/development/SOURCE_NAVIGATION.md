@@ -38,7 +38,14 @@ identifiers and [chatPins.js](../../src/chatPins.js) for simultaneous panes.
 4. [main.py](../../backend/main.py) `chat` owns queue admission and cleanup.
    `_chat` prepares model inputs and selects ordinary chat, document, canvas,
    image-transcription or tool execution. Its inner `generate` streams inference.
-5. [chat_context.py](../../backend/services/chat_context.py) `fit_payload` budgets
+5. [chat_round.py](../../backend/services/chat_round.py) streams ordinary and
+   tool-enabled Chat rounds. It can recognize a complete model request for
+   [Reference Desk](../chat/CHAT_GUIDE.md#request-an-approved-reference).
+   [reference_desk.py](../../backend/services/reference_desk.py) checks the
+   switch, approval, scope and type before matching. The
+   [owner page](../../src/components/ReferenceDesk.jsx) uses separate
+   [management routes](../../backend/routes/reference_desk.py).
+   [chat_context.py](../../backend/services/chat_context.py) `fit_payload` budgets
    inference copies; `open_chat_stream` sends bounded provider requests and
    retries context overflows before output begins.
    [chat_model_runtime.py](../../backend/services/chat_model_runtime.py)

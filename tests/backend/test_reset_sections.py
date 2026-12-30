@@ -43,6 +43,20 @@ def test_selected_memory_clears_sidecars_and_preserves_other_sections(data):
             assert (data / name).read_bytes() == content
 
 
+def test_reference_desk_reset_is_separate_from_memory_and_removes_database_sidecars(data):
+    paths = [data / ('reference_desk.sqlite3' + suffix) for suffix in ('', '-wal', '-shm', '-journal')]
+    for path in paths:
+        path.write_bytes(b'private reference')
+    report = maintenance.inventory(data)
+    section = next(item for item in report['reset_sections'] if item['id'] == 'reference_desk')
+    assert section['label'] == 'Reference Desk' and section['files'] == len(paths)
+    assert 'private reference' not in json.dumps(report)
+    reset(data, options('reference_desk'))
+    assert all(not path.exists() for path in paths)
+    assert (data / 'memory.db').read_bytes() == b'memory'
+    assert (data / 'sessions/private.txt').exists()
+
+
 def test_full_reset_with_reconnect_keeps_only_setup_not_access_or_jobs(data):
     setup = read_setup(data)
     reset(data, options(*SECTIONS, keep=True))

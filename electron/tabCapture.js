@@ -11,6 +11,7 @@ TAB_LABELS['testing-lab'] = 'Testing Lab';
 TAB_LABELS['reverse-engineer'] = 'Reverse Engineer';
 TAB_LABELS.phone = 'Phone';
 TAB_LABELS.memory = 'Memory';
+TAB_LABELS['reference-desk'] = 'Reference Desk';
 TAB_LABELS.actions = 'Actions';
 Object.assign(TAB_LABELS, {'reels-analyzer': 'Reels Analyzer', 'web-system': 'Web Research & Sources'});
 

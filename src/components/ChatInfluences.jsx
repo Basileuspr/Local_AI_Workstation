@@ -25,6 +25,7 @@ export default function ChatInfluences({onOpenSettings}){
       <dt>Knowledge retrieval</dt><dd>{plan.summary.knowledge==='selected'?`${state.knowledgeDocIds?.length||0} selected documents`:plan.summary.knowledge}. Retrieved excerpts are confirmed per reply.</dd>
       <dt>Conversation</dt><dd>Recent messages{state.memorySummary?' and rolling summary':''}</dd>
       <dt>Durable memory library</dt><dd><button type="button" onClick={() => { onOpenSettings?.(); dispatch({ type: 'SET_SIDEBAR_TAB', payload: 'memory' }); }}>Browse saved memories</button></dd>
+      <dt>On-demand references</dt><dd><button type="button" onClick={() => { onOpenSettings?.(); dispatch({type:'SET_SIDEBAR_TAB',payload:'reference-desk'}); }}>Open Reference Desk</button> One Chat access switch covers both panes, including roleplay.</dd>
     </dl>
     {workspace?.selected&&<div className="influence-controls"><span>Character Creator: <strong>{workspace.selected.name}</strong></span><button type="button" disabled={busy} onClick={loadSelected}>Load {workspace.selected.name} into roleplay</button></div>}
 
@@ -48,13 +49,18 @@ export function ReplyInfluences({message}){
   if(!actual)return <details className="reply-influences"><summary>Response influences · not recorded</summary><p>This reply has no backend request record. Current chat settings cannot tell us exactly what was supplied for it.</p></details>;
   const local=actual.mode==='image_conversion';
   const transcription=actual.mode==='image_transcription';
-  return <details className="reply-influences"><summary>Response influences · {local?'local conversion':`${transcription?'image transcription · ':configured?.roleplay?.name?configured.roleplay.name+' · ':''}${actual.model||'model request'}`}</summary>
+  const desk = actual.reference_desk;
+  const excerpts = desk?.count === 1 ? '1 excerpt' : `${desk?.count || 0} excerpts`;
+  return <details className="reply-influences"><summary>Response influences · {local?'local conversion':`${transcription?'image transcription · ':configured?.roleplay?.name?configured.roleplay.name+' · ':''}${actual.model||'model request'}`}
+    {desk?.kind && ` · Reference Desk · ${desk.count ? excerpts : desk.status}`}</summary>
     {local?<p>Local image conversion. No chat model, roleplay prompt, or retrieved context was used.</p>:<>
       <p>Request assembled {new Date(actual.prepared_at).toLocaleString()} for this reply. This records app inputs, not proof that the model followed every source. Provider errors may mean the request was not processed.</p>
       {transcription&&<p>Image transcription uses your transcription request and attached pixels. This record shows the latest image request in the batch.</p>}
       {configured&&!transcription&&<p>At Send: {configured.roleplay?`Roleplay ${configured.roleplay.name}`:'Roleplay off'}; general prompt {configured.generalPrompt?'included':'off'}; style {configured.responseStyle||'off'}.</p>}
       <p>Saved user memories: <strong>{actual.durable_memory?.status||'not recorded'}</strong>. Knowledge: <strong>{actual.knowledge?.status||'not recorded'}</strong> ({actual.knowledge?.mode||'unknown'} scope).</p>
       {actual.knowledge?.sources?.length>0&&<ul>{actual.knowledge.sources.map((source,index)=><li key={index}>{source.filename} · excerpt {source.chunk_index+1} · {source.characters} characters</li>)}</ul>}
+      {desk && <p>Reference Desk · {desk.status}
+        {desk.kind && ` · ${desk.kind} · ${excerpts} · ${desk.characters} characters`}</p>}
       {(actual.notices||[]).map((notice,index)=><p key={index}>{notice.message}</p>)}
       <p>{actual.message_count} messages and {actual.image_count} image inputs in the model request. {actual.structured_output?'Structured output was required. ':''}Message order is shown below; it is not a guarantee of which conflicting instruction wins.</p>
       <details><summary>Effective model options</summary><pre>{JSON.stringify({model:actual.model,...actual.options,think:actual.think},null,2)}</pre></details>

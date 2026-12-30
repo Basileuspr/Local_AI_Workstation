@@ -3,6 +3,7 @@
 export const featureVisuals = {
   actions: ['document', 'nodes', 'Routine notes', 'Nest and arrange', 'Your Actions canvas'],
   memory: ['stack', 'tag', 'Saved facts', 'Review and organize', 'Useful context'],
+  'reference-desk': ['chat', 'text', 'Model request', 'Filter by scope', 'Matching excerpts'],
   phone: ['status', 'check', 'Phone tools', 'Check local folders', 'Setup & Companion'],
   'reverse-engineer': ['code', 'nodes', 'Compiled program', 'Choose a tool', 'Analysis workspace'],
   'testing-lab': ['sliders', 'check', 'Your test cases', 'Compare over time', 'Saved evidence'],

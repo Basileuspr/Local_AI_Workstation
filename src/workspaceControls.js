@@ -29,6 +29,17 @@ export const workspaceControls = {
     ['Refresh', 'Reload current saved entries without discarding editor text. If an entry changed elsewhere, refresh and reopen it before saving; stale edits are rejected.'],
     ['Export filtered memories', 'Save a JSON copy of the entries matching the current filters, including their full text. This is a readable export, not a full app backup or automatic import.'],
   ]]],
+  'reference-desk': [['Entries and access', [
+    ['Chat access', 'Access starts off. When you turn it on, ordinary desktop Chat models get a short hint about how to ask. They receive no entry text until they ask. Approved matches are shared automatically without a second confirmation.'],
+    ['New entry / Edit', 'Keep each entry about one topic. Add alternative names in Tags. A match can include the title, an excerpt of the reference text and the source. Leave out passwords, private keys and sensitive links.'],
+    ['Starter references', 'Choose a guide about image formats, selected documents, context limits, source navigation or research. Each opens as an unsaved private draft that you can personalize.'],
+    ['Type / Scope', 'Choose context, decision, preference, resource or procedure. Use General or name a project. Each request must match one type and the whole scope name, ignoring capitalization. Either Chat pane can ask about any scope.'],
+    ['Approve for model requests', 'New entries start as private drafts. Review the entry before approving and saving it. Clear approval and save, or delete the entry, to prevent future matches. Saved replies and backups can retain earlier information.'],
+    ['Search entries / Use in preview', 'Browse drafts and approved entries by text, type, scope or status. Choose Use in preview on an approved entry to fill in a sample request.'],
+    ['Preview request', 'Test a lookup locally even with Chat access off. Each significant keyword must occur in the title, text, tags or source of the same approved entry. A request with no matches returns no excerpts.'],
+    ['Copy chat prompt', 'Copy a prompt that asks the model to issue a one-line request. Paste it in Chat when access is on. The prompt includes the type, scope and keywords.'],
+    ['Request limits', 'A model can request references once per turn without native tools. Echoing a request from the chat does not trigger a lookup. It receives up to three excerpts within 1,200 characters in total. The reply can quote results. The app does not automatically add the excerpts to future prompts.'],
+  ]]],
   phone: [['Phone tools and Companion', [
     ['Refresh detection', 'Inspect local Windows installation folders without starting tools, ADB, device connections or notification tests. Core files found checks the main executables and scrcpy server; it does not verify signatures, runtime dependencies or phone connectivity. Results refresh when you return to Phone.'],
     ['Choose folder / Use automatic detection', 'Choose a local KDE Connect installation or extracted scrcpy release folder. KDE Connect can be selected at its root or bin folder; scrcpy supports nested release folders. Choices are saved in the local desktop profile. Automatic detection checks standard KDE Connect locations, extracted scrcpy releases in Downloads and local PATH folders. Store-only or custom packages may require manual selection. An incomplete or missing selected folder remains visible until changed or reset.'],

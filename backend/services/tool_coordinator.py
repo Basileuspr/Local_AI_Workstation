@@ -1,5 +1,6 @@
 """Sequential Ollama tool loop on the existing chat stream and shared inference queue."""
 import asyncio
+from contextlib import aclosing
 import json
 import time
 
@@ -9,7 +10,7 @@ from services.tool_execution import (validate_call, dispatch, create_plan, plan_
 from services.tool_registry import build_registry
 from services.request_queue import queue, prepare_runtime, QueueCancelled
 from services.context_awareness import payload_usage
-from services.chat_context import open_chat_stream
+from services.chat_round import stream_round
 from services.chat_model_runtime import prepare_chat_model
 
 
@@ -17,7 +18,7 @@ def event(value):
     return f'data: {json.dumps(value)}\n\n'
 
 
-async def stream_tools(client, base_url, payload, request, client_request, trace=None):
+async def stream_tools(client, base_url, payload, request, client_request, trace=None, *, context=None):
     """Run selected model tools, handing validated actions to tool_execution.
 
     The loop owns per-turn budgets and queue suspension/reacquisition. Review
@@ -43,33 +44,26 @@ async def stream_tools(client, base_url, payload, request, client_request, trace
         else: messages.append({'role': 'system', 'content': 'Tool budget reached. Answer using results already received.'})
         content, thinking, calls = [], [], []
         provider_done = False
-        async with open_chat_stream(client, base_url, current, client_request.is_disconnected) as response:
-            messages = current['messages']
-            for adjustment in current.get('_context_notices', []):
-                yield event({'notice': {'kind': 'context_budget', 'message': adjustment}})
-            from services.chat_influences import event as influence_event
-            yield influence_event(current, mode='tools')
-            if response.is_error:
-                raise ValueError(f'Ollama tool request failed ({response.status_code}); choose a model supporting tool calls or disable tool use.')
-            async for line in response.aiter_lines():
-                if await client_request.is_disconnected(): raise QueueCancelled()
-                if not line: continue
-                chunk = json.loads(line)
-                if chunk.get('error'): raise ValueError(str(chunk['error']))
+        allow_desk = (round_index == 0 and getattr(request, "use_reference_desk", False) and request.use_memory)
+        async with aclosing(stream_round(client, base_url, current, client_request.is_disconnected,
+                                         trace, tools=True, allow_desk=allow_desk, context=context)) as stream:
+            async for item in stream:
+                if isinstance(item, str):
+                    yield item
+                    continue
+                chunk, token, thought = item.chunk, item.token, item.thought
                 message = chunk.get('message') or {}
-                token, thought = trace.chunk(chunk) if trace else (message.get('content', ''), message.get('thinking', ''))
                 if token:
                     content.append(token)
                     yield event({'token': token, 'done': False})
                 if thought:
-                    current['_context_thinking_emitted'] = True
                     thinking.append(thought)
                     yield event({'thinking': thought, 'done': False})
                 calls.extend(message.get('tool_calls') or [])
                 if len(calls) > 8: raise ValueError('The model exceeded the per-round tool-call limit.')
                 if chunk.get('done'):
                     provider_done = True
-                    break
+        messages = current['messages']
         if not provider_done: raise ValueError('The tool model stream ended before completion.')
         if not calls:
             if not ''.join(content).strip(): yield event({'token': '[The model finished without an answer.]'})

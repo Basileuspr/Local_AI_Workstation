@@ -481,6 +481,7 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
         systemPrompt: systemPromptValue, options: getModelOptions(), sessionId, requestId,
         think: state.thinking,
         useDurableMemory:influencePlan.useDurableMemory,
+        useReferenceDesk: true,
         signal: abortController.signal,
         replyMessageId: assistantMsg.id,
         documentArtifactId,

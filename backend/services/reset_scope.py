@@ -3,6 +3,8 @@
 SECTIONS = {
     'chats': ('Chats', 'Saved conversations. Copies in memory, recovery history and phone/PC jobs are separate sections.', ('sessions',)),
     'memory': ('Durable memory', 'Remembered facts and their database sidecars.', ('memory.db', 'memory.db-wal', 'memory.db-shm', 'memory.db-journal')),
+    'reference_desk': ('Reference Desk', 'Drafts, approved references and the Chat access setting. Saved replies and backups are separate.',
+                       ('reference_desk.sqlite3', 'reference_desk.sqlite3-wal', 'reference_desk.sqlite3-shm', 'reference_desk.sqlite3-journal')),
     'knowledge': ('Knowledge and Index', 'Indexed documents, graph, saved Index entries and drafts.', ('knowledge_base', 'prompt_index.json', 'prompt_index_draft.json')),
     'media': ('App media and documents', 'App-data images, generated videos, blobs, Hidden/Locked images, documents, canvas and reels. Saved chats may reference these files.', ('artifacts', 'blobs', 'generated_images', 'generated_media', 'image_library', 'locked_images', 'reels')),
     'workflows': ('Image workflows', 'Saved workflows and their app-data assets and results.', ('image_workflows',)),

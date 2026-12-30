@@ -6,6 +6,7 @@ const groups = [
     { id: "library", label: "Index" },
     { id: "knowledge", label: "Knowledge" },
     { id: "memory", label: "Memory", title: "Durable Memory · saved facts, preferences, categories and priorities" },
+    { id: "reference-desk", label: "Reference Desk", title: "Reference Desk · on-demand context, decisions, preferences, resources and procedures for Chat" },
     { id: "canvas", label: "Canvas" },
     { id: "actions", label: "Actions", title: "Actions · expandable notes and routine cards on a canvas" },
     { id: "converter", label: "File Converter" },

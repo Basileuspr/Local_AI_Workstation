@@ -94,7 +94,9 @@ def fit_payload(payload, *, ratio=1):
         message['content'] = clip_text(original, allowance)
         if original != message['content']: changes.append('Working memory or retrieved context was shortened for this request.')
     # Protect the current user turn, pending attachment messages and tool results.
-    last_user = next((i for i in range(len(messages) - 1, -1, -1) if messages[i].get('role') == 'user'), len(messages))
+    # Protect the original question alongside both transient reference messages.
+    end_of_chat = len(messages) - (2 if current.get('_context_reference_followup') else 0)
+    last_user = next((i for i in range(end_of_chat - 1, -1, -1) if messages[i].get('role') == 'user'), end_of_chat)
     protected = last_user
     while protected > 0 and messages[protected - 1].get('role') == 'user': protected -= 1
     removed = []
@@ -128,6 +130,10 @@ def fit_payload(payload, *, ratio=1):
         options['num_predict'] = reserve
         budget = max(0, min(int(limit * ratio), limit - reserve - safety))
         changes.append('Reply length was reduced to leave room for the current request.')
+    hint = current.get('_context_reference_hint')
+    if hint and cost() > budget and {'role': 'system', 'content': hint} in messages:
+        messages.remove({'role': 'system', 'content': hint})
+        changes.append('Reference Desk was omitted to fit the current question.')
     if cost() > budget:
         # Never silently discard the latest question or the explicit instructions.
         raise ValueError('The current message, images, or system instructions exceed this model’s input budget. '

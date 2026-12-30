@@ -51,6 +51,7 @@ const DesignPlayground = lazy(() => import('./components/DesignPlayground'));
 const Coordinator = lazy(() => import('./components/Coordinator'));
 const TestingLab = lazy(() => import('./components/TestingLab'));
 const DurableMemory = lazy(() => import('./components/DurableMemory'));
+const ReferenceDesk = lazy(() => import('./components/ReferenceDesk'));
 const ReverseEngineer = lazy(() => import('./components/ReverseEngineer'));
 const PhoneWorkspace = lazy(() => import('../mobile-companion/desktop/PhoneWorkspace'));
 const ViewerBrowser = lazy(() => import('./components/ViewerBrowser'));
@@ -407,6 +408,9 @@ function AppInner() {
   // Keep chat mounted while dedicated workspaces occupy the main pane.
   const activeTab = resolveActiveTab(state.activeSidebarTab);
   const visible = tab => workspaceVisible(activeTab, chatWorkspace.pin, tab, chatWorkspace.workspacePin);
+  const deskVisible = visible('reference-desk');
+  const [deskUsed, setDeskUsed] = useState(false);
+  useEffect(() => { if (deskVisible) setDeskUsed(true); }, [deskVisible]);
   const pinnedTab = activeTab === "chats"
     ? dualChat ? "second-chat" : chatWorkspace.pin?.kind === "tool" ? chatWorkspace.pin.tab : chatWorkspace.pin ? "chat-attachment" : null
     : chatWorkspace.workspacePin?.tab || null;
@@ -452,6 +456,9 @@ function AppInner() {
           <div className="pane" data-capture-tab="image-manager" hidden={!visible("image-manager")}><ImageManager active={visible("image-manager")} /></div>
           <div className="pane" data-capture-tab="knowledge" hidden={!visible("knowledge")}><KnowledgeVault active={visible("knowledge")} /></div>
           <div className="pane" data-capture-tab="memory" hidden={!visible('memory')}><Suspense fallback={<p>Opening Memory…</p>}><DurableMemory active={visible('memory')} /></Suspense></div>
+          <div className="pane" data-capture-tab="reference-desk" hidden={!deskVisible}>
+            {(deskVisible || deskUsed) && <Suspense fallback={<p>Opening Reference Desk…</p>}><ReferenceDesk active={deskVisible} /></Suspense>}
+          </div>
           <div className="pane" data-capture-tab="tools" hidden={!visible("tools")}><Tools /></div>
           <div className="pane" data-capture-tab="shortcuts" hidden={!visible("shortcuts")}><ShortcutRegistry /></div>
           {designPane('design-programming', (designVisible || designUsed) && <Suspense fallback={<p>Opening UI Playground…</p>}><DesignPlayground active={designVisible} incomingExample={designExample} onEdit={openBrowserSource} /></Suspense>)}

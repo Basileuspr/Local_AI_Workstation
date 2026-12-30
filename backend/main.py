@@ -57,6 +57,7 @@ from routes.audio import router as audio_router
 from routes.files import router as files_router
 from routes.export import router as export_router
 from routes.memory import router as memory_router
+from routes.reference_desk import router as reference_desk_router
 from routes.prompt_index import router as prompt_index_router
 from routes.image_generation import router as image_generation_router
 from routes.lora import router as lora_router
@@ -186,6 +187,7 @@ async def close_coordinator():
     await coordinator_manager().close()
 app.router.add_event_handler('shutdown', close_coordinator)
 app.include_router(memory_router)
+app.include_router(reference_desk_router)
 app.include_router(prompt_index_router)
 app.include_router(image_generation_router)
 app.include_router(lora_router)
@@ -282,6 +284,8 @@ class ChatRequest(BaseModel):
     # Auxiliary prompt reviews must neither consume nor create chat memories.
     use_memory: bool = True
     use_durable_memory: bool = True
+    # Only the regular desktop chat composer opts in to the owner's gate.
+    use_reference_desk: StrictBool = False
     system_prompt: str | None = None
     options: ModelOptions | None = None
     think: StrictBool | str | None = None
@@ -1231,9 +1235,9 @@ async def _chat(request: ChatRequest, client_request: Request):
                         yield event
                     return
                 if request.tool_ids:
-                    yield chat_influences.event(ollama_payload, context=influence_context)
                     from services.tool_coordinator import stream_tools
-                    tool_stream = stream_tools(client, OLLAMA_BASE_URL, ollama_payload, request, client_request, trace)
+                    tool_stream = stream_tools(client, OLLAMA_BASE_URL, ollama_payload, request, client_request, trace,
+                                               context=influence_context)
                     try:
                         async for data in tool_stream:
                             if data.startswith('data: '):
@@ -1247,81 +1251,56 @@ async def _chat(request: ChatRequest, client_request: Request):
                     if memory_session_id and full_response_parts:
                         await run_in_threadpool(save_message, memory_session_id, 'assistant', ''.join(full_response_parts))
                     return
-                provider_done = False
-                from services.chat_context import open_chat_stream
-                async with open_chat_stream(client, OLLAMA_BASE_URL, ollama_payload, client_request.is_disconnected,
-                    progress=lambda detail: queue.set_stage(job, 'preparing_model', detail) if job else None) as response:
-                    yield chat_influences.event(ollama_payload, context=influence_context)
-                    for adjustment in ollama_payload.get('_context_notices', []):
-                        yield f"data: {json.dumps({'notice': {'kind': 'context_budget', 'message': adjustment}})}\n\n"
-                    if response.is_error:
-                        raw_error = await response.aread()
-                        try:
-                            error_detail = json.loads(raw_error).get("error")
-                        except (json.JSONDecodeError, AttributeError):
-                            error_detail = raw_error.decode("utf-8", errors="replace").strip()
-                        error_detail = error_detail or response.reason_phrase
-                        message = (
-                            f"[Error: Ollama request failed ({response.status_code}): "
-                            f"{error_detail}]"
-                        )
-                        trace_status = "Ollama request failed"
-                        yield f"data: {json.dumps({'token': message, 'error': message, 'done': True})}\n\n"
-                        return
+                from contextlib import aclosing
+                from services.chat_round import stream_round
+                stream = stream_round(client, OLLAMA_BASE_URL, ollama_payload, client_request.is_disconnected, trace,
+                    allow_desk=request.use_memory and request.use_reference_desk, context=influence_context,
+                    progress=lambda detail: queue.set_stage(job, 'preparing_model', detail) if job else None)
+                async with aclosing(stream):
+                    async for item in stream:
+                        if isinstance(item, str):
+                            yield item
+                            continue
+                        chunk, token, thinking_token = item.chunk, item.token, item.thought
+                        if job and job.stage != "responding":
+                            queue.set_stage(job, "responding", f"{request.model} is responding")
+                            yield f"data: {json.dumps({'runtime_status': chat_runtime_activity(job)})}\n\n"
+                        if token:
+                            full_response_parts.append(token)
+                        done = chunk.get("done", False)
 
-                    async for line in response.aiter_lines():
-                        if await client_request.is_disconnected():
-                            trace_status = "Response cancelled by client disconnect"
-                            return
-                        if line:
-                            if job and job.stage != "responding":
-                                queue.set_stage(job, "responding", f"{request.model} is responding")
-                                yield f"data: {json.dumps({'runtime_status': chat_runtime_activity(job)})}\n\n"
-                            chunk = json.loads(line)
-                            if chunk.get("error"):
-                                raise ValueError(str(chunk["error"]))
-                            token, thinking_token = trace.chunk(chunk)
-                            if thinking_token:
-                                ollama_payload['_context_thinking_emitted'] = True
-                            if token:
-                                full_response_parts.append(token)
-                            done = chunk.get("done", False)
+                        event = {"token": token, "done": done}
+                        if done:
+                            event["context_usage"] = payload_usage(ollama_payload, chunk)
+                        if thinking_token:
+                            event["thinking"] = thinking_token
+                        if done and chunk.get("done_reason") == "length":
+                            trace_status = "Output limit reached; trace may be incomplete"
+                            if not "".join(full_response_parts).strip():
+                                event["token"] = "[The model reached its output limit while thinking. Open Thinking to view the captured trace; increase Maximum output tokens, within the model context limit, to allow an answer.]"
+                            event["notice"] = {"kind": "output_limit", "message": "The model reached its output limit. The answer and thinking trace may be incomplete."}
+                        elif done:
+                            trace_status = "Response complete"
+                            if not "".join(full_response_parts).strip():
+                                event["token"] = "[The model finished without an answer. Open Thinking to inspect any emitted trace, then retry.]"
+                        yield f"data: {json.dumps(event)}\n\n"
 
-                            event = {"token": token, "done": done}
-                            if done:
-                                event["context_usage"] = payload_usage(ollama_payload, chunk)
-                            if thinking_token:
-                                event["thinking"] = thinking_token
-                            if done and chunk.get("done_reason") == "length":
-                                trace_status = "Output limit reached; trace may be incomplete"
-                                if not "".join(full_response_parts).strip():
-                                    event["token"] = "[The model reached its output limit while thinking. Open Thinking to view the captured trace; increase Maximum output tokens, within the model context limit, to allow an answer.]"
-                                event["notice"] = {"kind": "output_limit", "message": "The model reached its output limit. The answer and thinking trace may be incomplete."}
-                            elif done:
-                                trace_status = "Response complete"
-                                if not "".join(full_response_parts).strip():
-                                    event["token"] = "[The model finished without an answer. Open Thinking to inspect any emitted trace, then retry.]"
-                            yield f"data: {json.dumps(event)}\n\n"
-
-                            if done:
-                                provider_done = True
-                                trace.finish(trace_status)
-                                if memory_session_id and full_response_parts:
-                                    try:
-                                        # A commit at the tail of the stream;
-                                        # off-loop so the final chunk is not
-                                        # held up by an fsync.
-                                        await run_in_threadpool(
-                                            save_message,
-                                            memory_session_id,
-                                            "assistant",
-                                            "".join(full_response_parts),
-                                        )
-                                    except Exception:
-                                        logger.exception("Could not record assistant message in durable memory")
-                                break
-                    if not provider_done:
-                        raise ValueError("The model stream ended before completion. Any partial thinking is available in Thinking.")
+                        if done:
+                            trace.finish(trace_status)
+                            if memory_session_id and full_response_parts:
+                                try:
+                                    # A commit at the tail of the stream;
+                                    # off-loop so the final chunk is not
+                                    # held up by an fsync.
+                                    await run_in_threadpool(
+                                        save_message,
+                                        memory_session_id,
+                                        "assistant",
+                                        "".join(full_response_parts),
+                                    )
+                                except Exception:
+                                    logger.exception("Could not record assistant message in durable memory")
+                            break
 
         except asyncio.CancelledError:
             trace_status = "Response stopped by user"

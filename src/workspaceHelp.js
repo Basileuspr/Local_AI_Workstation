@@ -11,6 +11,10 @@ const overview = {
     purpose: 'Inspect and manage lasting facts and preferences used by the assistant, with categories, priorities and reversible pause controls.',
     example: 'Add “Use metric units in recipes,” choose preference and priority 4, then save. Search for recipes later to edit it or pause it. Next candidate marks a memory on the current ordinary-chat shortlist, not proof that it was used in a reply.',
   },
+  'reference-desk': {
+    purpose: 'Keep a local collection of short references that Chat can consult only when a model asks for a specific type, scope and set of keywords.',
+    example: 'Choose New entry. Save “File formats” as a resource in General with the text “Use PNG for diagrams and PDF for proofs.” Approve the entry. With Chat access off, preview the keywords “file formats” for that type and scope. Switch the type to preference and preview again. The resource drops out of the results.',
+  },
   phone: {
     purpose: 'Find KDE Connect and scrcpy installations on Windows, follow official setup guides, and use existing Workstation Companion controls.',
     example: 'Open Phone and refresh detection. If scrcpy is not found, choose the folder containing its extracted Windows release. Use Companion for existing pairing and remote chat controls. Core files found means installation files are present; it does not establish a phone connection.',

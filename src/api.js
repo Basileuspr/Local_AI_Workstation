@@ -340,6 +340,7 @@ export async function streamChat({
   canvasContext,
   useMemory = true,
   useDurableMemory = true,
+  useReferenceDesk = false,
   systemPrompt,
   options,
   think,
@@ -360,6 +361,7 @@ export async function streamChat({
       canvas_context: canvasContext,
       use_memory: useMemory,
       use_durable_memory:useDurableMemory,
+      use_reference_desk: useReferenceDesk,
       system_prompt: systemPrompt,
       options,
       think,
@@ -428,6 +430,30 @@ export async function compactMemory({ model, previousSummary, messages, targetTo
   }
   return await res.json();
 }
+
+async function deskRequest(path = "", method = "GET", body) {
+  const res = await fetch(apiUrl(`/reference-desk${path}`), {
+    method, cache: 'no-store',
+    ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data) {
+    const detail = Array.isArray(data?.detail)
+      ? data.detail.map(item => item.msg).join(' ')
+      : data?.detail;
+    const error = new Error(detail || 'Reference Desk is unavailable. Please try again.');
+    error.status = res.status;
+    throw error;
+  }
+  return data;
+}
+
+export const getReferenceDesk = () => deskRequest();
+export const createReferenceEntry = fields => deskRequest('/entries', 'POST', fields);
+export const updateReferenceEntry = (id, fields) => deskRequest(`/entries/${encodeURIComponent(id)}`, 'PUT', fields);
+export const deleteReferenceEntry = (id, revision) => deskRequest(`/entries/${encodeURIComponent(id)}?revision=${encodeURIComponent(revision)}`, 'DELETE');
+export const setReferenceDeskEnabled = enabled => deskRequest('/settings', 'PUT', { enabled });
+export const previewReferenceRequest = request => deskRequest('/preview', 'POST', { request });
 
 export async function saveDurableMemory({ memoryText, memoryType = "general", importance = 3 }) {
   const res = await fetch(apiUrl(`/memory`), {

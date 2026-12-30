@@ -51,6 +51,15 @@ describe('chat influence contract',()=>{
     expect(JSON.stringify(context)).not.toContain('influence_');
     expect(JSON.stringify(context)).toContain('Hello');
   });
+  it('shows a request outcome on the reply without exposing the query',()=>{
+    const renderDesk=(count,status)=>renderToStaticMarkup(<ReplyInfluences message={{influence_receipt:{
+      model:'test',mode:'chat',messages:[],reference_desk:{kind:'resource',count,status,characters:count*125}
+    }}}/>);
+    const success=renderDesk(1,'supplied');
+    expect(success.split('</summary>')[0]).toContain('Reference Desk · 1 excerpt');
+    expect(success).toContain('resource · 1 excerpt · 125 characters');
+    expect(renderDesk(0,'no results').split('</summary>')[0]).toContain('Reference Desk · no results');
+  });
   it('renders historical records and distinguishes unknown records from current settings',()=>{
     const html=renderToStaticMarkup(<ReplyInfluences message={{influence_settings:{roleplay:{name:'Earlier character'},generalPrompt:false},influence_receipt:{model:'earlier-model',prepared_at:'2026-01-01T00:00:00Z',mode:'chat',message_count:2,image_count:0,messages:[],durable_memory:{status:'off'},knowledge:{status:'included',mode:'selected',sources:[{filename:'Scene.md',chunk_index:0,characters:42}]}}}}/>);
     expect(html).toContain('Earlier character');expect(html).toContain('earlier-model');expect(html).toContain('Scene.md');

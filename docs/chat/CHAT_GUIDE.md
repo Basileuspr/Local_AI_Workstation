@@ -5,6 +5,50 @@ A new chat starts unsaved; sending a message or saving an attachment creates its
 session. Typing alone does not. Startup normally opens a blank workspace;
 **Resume Last Chat** restores the previous conversation when enabled.
 
+## Request an approved reference
+
+Open **Workspace → Reference Desk**. Use this page for details that belong in
+a reply only when the model asks for them. The page starts empty with **Chat
+access** off. It has its own storage and never imports saved memories or chats.
+
+1. Choose **New entry** or open **Starter references** for an editable example.
+   Give the entry a type, scope, short title and reference text. Tags can supply
+   alternate search terms. A source is a label, path or link. Chat never opens it.
+2. Save a private draft or check **Approve for model requests** and confirm
+   the save. Only approve details that any of your desktop chats may receive.
+   Keep credentials and sensitive links out of the library.
+3. Choose **Use in preview**, then **Preview request**. Change the type or
+   scope and try again. The preview works with Chat access off and runs no model.
+4. Turn on **Chat access**. Choose **Copy chat prompt** or ask naturally.
+   For the image example, try “Request the General resource about file formats
+   from Reference Desk. Which format keeps transparency?”
+5. Expand **Response influences** on the reply to check whether the model
+   requested anything and how much fit.
+
+Both desktop Chat panes, including roleplay, use the same switch. The model
+receives a short instruction explaining how to ask. It receives no titles,
+scope list, tags or entries up front. With a custom scope, name it in your
+question. A model can ask once by making its entire first response a line like
+`ASK resource | General | file formats`. There is no need to enable local
+model tools. Pasting this example into Chat does not run a search. Some models
+answer directly or miss the format. Try the copied prompt if that happens.
+
+Only one type (context, decision, preference, resource or procedure) and
+one exact scope can match, ignoring capitalization. Each significant keyword
+must occur in the same approved entry. The service ranks title and tag matches
+first and never widens a failed search. It returns up to three excerpts within
+1,200 characters total, including titles and sources. Small context windows
+can fit fewer. The same model then answers the original question automatically.
+If native tools are selected, the reference request must come before any
+tool call. Workstation disables actions for the answer using the excerpts.
+
+The request and raw results stay out of the saved response record and the next
+turn's automatic context. A model may repeat details in a saved answer or
+thinking trace. Revoking approval prevents future retrieval. It cannot remove
+copies already shared. Scopes filter results and do not grant separate permissions.
+Specialized document, canvas, image processing, research and background tasks
+do not run this Chat protocol.
+
 ## Research a question
 
 Choose a local text model. Type a question and select **Research**, or send
