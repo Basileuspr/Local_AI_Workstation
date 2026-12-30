@@ -17,7 +17,7 @@ export function AnalyzeIterateProvider({ children }) {
       return target.kind === "prompts"
         ? <PromptIterationDialog key={key} {...props} preferences={promptPreferences} onPreferences={setPromptPreferences} />
         : <SceneIterationDialog key={key} {...props} image={target.image} onOpenScene={id => {
-            dispatch({ type: "OPEN_ITERATIVE_SCENE", payload: id });
+            dispatch({ sourceTab: target.owner?.dataset.captureTab, type: "OPEN_ITERATIVE_SCENE", payload: id });
             close(target);
           }} />;
     })}

@@ -51,6 +51,7 @@ Keep environments, models and runtime data local to each computer.
 | `node scripts/qa-model-guidance.cjs` | Verify preset preview/apply boundaries, atomic chat profiles, image/media controls, audio input preservation, read-only supporting guides and 390-pixel layout in isolated Chromium |
 | `node scripts/qa-settings-experience.cjs` | Verify immutable generation receipts, batch increments, hint dismissal, emoji movement/collapse, caret preservation, saved placement and narrow layout with synthetic inputs |
 | `node scripts/qa-hardening.cjs` | Verify deferred workspace mounting, preserved drafts/background jobs, completed-message rendering, checklist actions and slow Face/LoRA polling in an isolated production renderer |
+| `node scripts/qa-workspace-pairs.cjs` | Check every ordered workspace pair in wide and stacked layouts and exercise cross-pane navigation, content panels, drag targets and Find in isolated Chromium with simulated APIs |
 | `node scripts/qa-gallery-live.cjs` | Verify live Gallery updates beside Generate/Chat, Qwen completion, collection navigation, disconnection recovery, split-view previews, nested dialogs, sending a first message in both pane orders and every pinned tool guide beside an editable Chat with synthetic APIs in isolated production Chromium |
 | `node scripts/qa-media-generation.cjs` | Verify Qwen reference uploads, Wan settings, cancellation and narrow layouts with synthetic jobs in isolated Chromium |
 | `node scripts/qa-media-navigation.cjs` | Verify editor drafts and undo history, live batch/Qwen groups, generated video decoding, filtered Media Manager order and fullscreen navigation with synthetic media in isolated Chromium |
@@ -182,8 +183,11 @@ shared provider, keep one request per pane with `usePaneRequests`. Reserve
 window-wide dialogs for application settings and other app-wide operations.
 Use `placePopover` and `trackPopover` for top-layer menus and tooltips.
 
-Tool links dispatch `SET_SIDEBAR_TAB` as usual. When the destination is already
-pinned, the store preserves the primary workspace. Set `primary: true` for
+Tool links dispatch `SET_SIDEBAR_TAB` as usual. PaneDispatch supplies the source
+workspace for actions within the pane. Providers outside the pane must capture
+the source before awaiting a request and pass it as `sourceTab`. A visible
+destination receives its payload in place. A third tool opens in the initiating
+pane for this visit without changing saved pairings. Set `primary: true` for
 explicit navigation controls that must change the primary workspace.
 
 Use `confirmAction` for asynchronous in-page confirmations, with `await` before

@@ -2,6 +2,7 @@ const {randomUUID} = require('node:crypto');
 const {createNativeMixer} = require('./soundMixer');
 const {browserUrl,allowedBrowserRequest} = require('./browserPolicy');
 const {REMOTE_PREFERENCES,installBrowserSession,originOf} = require('./browserSession');
+const {pageOperation} = require('./browserPageTools');
 const {createBrowserProfiles} = require('./browserProfiles');
 const {createBrowserWorkflows,checkpointMatches,sourceIdentity} = require('./browserWorkflows');
 const {placeBrowserView} = require('./browserPlacement');
@@ -27,10 +28,10 @@ function inspectDocument() {
     return items;
 }
 
-function createViewerBrowser({WebContentsView, session, getWindow, dialog, allowRequest, watchFind, profileDirectory, profileRegistry, workflowDirectory, workflowStore, reelsPane=false, prepareMedia, cancelMedia, tabClock, beforeClearProfile}) {
+function createViewerBrowser({WebContentsView, session, getWindow, dialog, allowRequest, watchFind, profileDirectory, profileRegistry, workflowDirectory, workflowStore, pane='browser', prepareMedia, cancelMedia, tabClock, beforeClearProfile}) {
     const profiles=profileRegistry || createBrowserProfiles(profileDirectory), sessions=new Map();
-    const mixer=createNativeMixer(profiles.reels?'reels-analyzer':'browser');
-    const channel=reelsPane?'reels-browser':'viewer-browser';
+    const mixer=createNativeMixer(profiles.family==='reels'?'reels-analyzer':profiles.family==='research'?'web-system':'browser');
+    const channel=pane==='reels-analyzer'?'reels-browser':pane==='web-system'?'research-browser':'viewer-browser';
     let view=null, isolated=null, starting=null, placement={visible:false}, revision=0, error='', notice='', popup=null, inspection=null;
     const resources=new Map(), sources=new Map();
     const owned=new Set(), popups=new Set();
@@ -90,7 +91,7 @@ function createViewerBrowser({WebContentsView, session, getWindow, dialog, allow
         const wc=contents(),tab=tabs.active();
         return {ready:!!wc,url:tab?.url || '',title:tab?.title || '',loading:wc?.isLoading() || false,
             back:wc?.navigationHistory.canGoBack() || false,forward:wc?.navigationHistory.canGoForward() || false,revision,error,notice,popup,
-            reelsProfile:profiles.reels,profilePath:isolated?.storagePath || null,persistent:true,clearing:!!clearing,
+            reelsProfile:profiles.family==='reels',researchProfile:profiles.family==='research',profilePath:isolated?.storagePath || null,persistent:true,clearing:!!clearing,
             ...profiles.list(),...tabs.list(),workflow:workflows.activeState()};
     }
     function place(value) {
@@ -121,7 +122,7 @@ function createViewerBrowser({WebContentsView, session, getWindow, dialog, allow
         views.set(tab.id,tabView);view=tabView;
         tabView.setVisible(false);getWindow().contentView.addChildView(tabView);
         const wc=tabView.webContents,live=()=>views.get(tab.id)===tabView && !wc.isDestroyed();
-        watchFind?.(wc,reelsPane?'reels-analyzer':'browser');
+        watchFind?.(wc,pane);
         secureContents(wc,tab.id);
         wc.on('did-start-navigation',(_event,url,inPlace,mainFrame)=>{if(mainFrame && live()){
             tabs.update(tab.id,{url});tab.error='';
@@ -285,7 +286,7 @@ function createViewerBrowser({WebContentsView, session, getWindow, dialog, allow
         if(!['cookies','cache','site','all'].includes(kind))throw new Error('Choose a browser data category.');
         if(clearing)return clearing;
         const ses=profile(),selected=profiles.selected().id;
-        if(!dialog || (await dialog.showMessageBox(getWindow(),{type:'warning',title:profiles.reels?'Clear Reels browser data':'Clear browser data',
+        if(!dialog || (await dialog.showMessageBox(getWindow(),{type:'warning',title:profiles.family==='reels'?'Clear Reels browser data':profiles.family==='research'?'Clear research browser data':'Clear browser data',
             message:`Clear ${kind==='all'?'all browser data':kind==='site'?'site storage':kind}?`,
             detail:'Browser pages, login windows and extra Browser windows using this profile will close. Cookies or site storage removal can sign you out. Chats and AI data are unaffected.',
             buttons:['Cancel','Clear browser data'],defaultId:0,cancelId:0,noLink:true})).response!==1)return state();
@@ -325,6 +326,27 @@ function createViewerBrowser({WebContentsView, session, getWindow, dialog, allow
             })();
             try{return await switching;}finally{switching=null;}
         });},
+        // Internal read-only capture. A separate isolated world keeps pageOperation's
+        // element map apart from any active workflow. Never stop or navigate the tab.
+        async researchExcerpt() {
+            const wc=contents(), before=state();
+            if(!wc || !browserUrl(before.url) || wc.getURL()!==before.url || wc.isLoadingMainFrame())
+                throw Error('Wait for a public page to finish loading.');
+            const info={action:'read',deadline:Date.now()+10000};
+            const code='('+pageOperation.toString()+')('+JSON.stringify(info)+')';
+            let timer;
+            try {
+                const page=await Promise.race([
+                    wc.executeJavaScriptInIsolatedWorld(1002,[{code}]),
+                    new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Page capture timed out.')),10000);}),
+                ]);
+                if(wc!==contents() || wc.getURL()!==before.url || revision!==before.revision || wc.isLoadingMainFrame())
+                    throw Error('The browser document changed during capture.');
+                if(page?.challenge)throw Error('Complete the login challenge before capturing this page.');
+                if(!page?.text || page.error)throw Error('No public text is available on this page.');
+                return page.text;
+            } finally {clearTimeout(timer);}
+        },
         startWorkflow:workflows.begin,browserTool:workflows.tool,workflowState:workflows.state,
         // Internal controller handoff only; there is no renderer IPC for it.
         restoreWorkflowPage:async(profileId,url)=>{

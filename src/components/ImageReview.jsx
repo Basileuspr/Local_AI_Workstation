@@ -1,3 +1,4 @@
+import {dialogPane} from '../paneDialog';
 import PaneDialog from './PaneDialog';
 import ScrollToolbar from './ScrollToolbar';
 import {preventSelectionText} from '../fileSelection';
@@ -96,7 +97,7 @@ export default function ImageReview({ active }) {
     }));
     await library.refresh();
   }
-  function take(image,destination){return perform(async()=>{await saveCaption();await destinations.take(image,destination);setSlides([]);});}
+  function take(image,destination,owner=dialogPane()){return perform(async()=>{await saveCaption();await destinations.take(image,destination,[image],owner);setSlides([]);});}
   function fileReviewed(images) { return perform(async () => { await saveCaption(); setSlides([]); setFiling(images); }); }
   function exportSet(images){return perform(async()=>{await saveCaption();const result=await api.exportImages(images.map(image=>image.id));if(!result.canceled)setNotice(result.saved?`Exported ${images.length} original images and captions to ${result.path}`:'Export sent to your browser download manager.');});}
   function startWorkflow(images){return perform(async()=>{

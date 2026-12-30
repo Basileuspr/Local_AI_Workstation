@@ -1,3 +1,4 @@
+const {placeBrowserView} = require('./browserPlacement');
 "use strict";
 const {createNativeMixer} = require('./soundMixer');
 
@@ -17,7 +18,7 @@ function embedUrl(service, value) {
 function createLinkedContent({WebContentsView, session, getWindow, watchFind}) {
     const mixer=createNativeMixer('integrations');
     let view = null, current = '', service = '';
-    function hide() { if (view && !view.webContents.isDestroyed()) view.setVisible(false); }
+    function hide() { return place({visible:false}); }
     function close() {
         if (!view) return;
         const win = getWindow();
@@ -56,14 +57,7 @@ function createLinkedContent({WebContentsView, session, getWindow, watchFind}) {
     }
     function place(value) {
         if (!view || view.webContents.isDestroyed()) return;
-        const win = getWindow(), b = value?.bounds;
-        if (!win || !value?.visible || !b || ![b.x,b.y,b.width,b.height].every(Number.isFinite)) return hide();
-        const [w,h] = win.getContentSize(), scale = win.webContents.getZoomFactor();
-        const x = Math.max(0, Math.round(b.x * scale)), y = Math.max(0, Math.round(b.y * scale));
-        const width = Math.min(w, Math.round((b.x+b.width) * scale)) - x;
-        const height = Math.min(h, Math.round((b.y+b.height) * scale)) - y;
-        if (width < 1 || height < 1) return hide();
-        view.setBounds({x,y,width,height}); view.setVisible(true);
+        return placeBrowserView(view, getWindow(), value);
     }
     function spotifyAudioFrame() {
         if (service !== 'spotify' || !view || view.webContents.isDestroyed() || !embedUrl('spotify', view.webContents.getURL())) return null;

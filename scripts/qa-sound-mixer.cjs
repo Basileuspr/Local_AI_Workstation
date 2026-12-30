@@ -8,7 +8,7 @@ const {installAudioPermissions}=require('../electron/audioPermissions');
 const {normalizeNativeMix,createNativeMixer}=require('../electron/soundMixer');
 const output=process.env.LAW_MIXER_QA_DIR || path.resolve(__dirname,'../artifacts/sound-mixer');
 const root=path.resolve(__dirname,'..'),assets=path.join(output,'fixture-build'),work=fs.mkdtempSync(path.join(os.tmpdir(),'law-sound-mixer-qa-'));
-const native=Object.fromEntries(['browser','media-manager','integrations','reels-analyzer'].map(id=>[id,createNativeMixer(id)]));
+const native=Object.fromEntries(['browser','media-manager','integrations','reels-analyzer','web-system'].map(id=>[id,createNativeMixer(id)]));
 let win,server;const views=[],errors=[];
 app.setPath('userData',path.join(work,'profile'));
 protocol.registerSchemesAsPrivileged([{scheme:'app',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true}}]);
@@ -75,6 +75,7 @@ app.whenReady().then(async()=>{
   await views[0].webContents.executeJavaScript("document.body.appendChild(document.createElement('video'));undefined");await until(()=>views[0].webContents.executeJavaScript("document.querySelector('video').volume===.4"),'new native player volume');
   await channelClick('Browser','Mute');await until(()=>views[0].webContents.isAudioMuted(),'native browser mute');assert(!views[1].webContents.isAudioMuted()&&!views[3].webContents.isAudioMuted());await channelClick('Browser','Mute');
   await channelClick('Reels','Mute');await until(()=>views[3].webContents.isAudioMuted(),'native Reels mute');assert(!views[0].webContents.isAudioMuted());await channelClick('Reels','Mute');
+  await channelClick('Research','Mute');await until(()=>views[4].webContents.isAudioMuted(),'native Research mute');assert(!views[0].webContents.isAudioMuted()&&!views[3].webContents.isAudioMuted());await channelClick('Research','Mute');
   await channelClick('Track 1','Solo');await until(()=>views.every(view=>view.webContents.isAudioMuted()),'native solo gates');await click('Clear solos');
   await range('Playback volume',100);await range('Browser volume',100);await until(()=>views[0].webContents.executeJavaScript("document.querySelector('audio').volume===1"),'native gain restored');
   const devices=await js("[...document.querySelector('[aria-label=\"Sound output device\"]').options].map(option=>option.value).filter(id=>id && id!=='communications')");

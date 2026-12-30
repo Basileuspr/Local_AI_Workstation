@@ -41,7 +41,7 @@ export default function ChatImageControls({ active = true, onGenerate, open, onT
         <input aria-label="Chat image LoRA strength" type="number" min="0" max="2" step="0.05" value={settings.loraScale ?? 1}
           onChange={(event) => change({ loraScale: event.target.value })} />
       </label>}
-      <button type="button" onClick={() => dispatch({ type: "SET_SIDEBAR_TAB", payload: "generate" })}>Image settings</button>
+      <button type="button" onClick={() => dispatch({ type: "SET_SIDEBAR_TAB", payload: "generate", generationMode: "images" })}>Image settings</button>
       <button type="button" aria-label="Refresh image models and LoRAs" onClick={refreshModels}>↻</button>
       {selectedModel?.recommended_settings && <button type="button" onClick={() => change(selectedModel.recommended_settings)}>Use Verboa settings</button>}
       <button type="button" className="chat-image-generate" onClick={onGenerate}

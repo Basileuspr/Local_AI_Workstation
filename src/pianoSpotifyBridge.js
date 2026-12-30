@@ -1,5 +1,11 @@
 // References only. Spotify streams are never inputs to the note converter.
 let pending = null;
+const listeners = new Set();
+export function watchPianoSpotifyReference(listener) {
+  listeners.add(listener);
+  listener();
+  return () => listeners.delete(listener);
+}
 export function normalizePianoSpotifyLink(value = '') {
   if (typeof value !== 'string') throw Error('Paste a Spotify track link.');
   const text = value.trim();
@@ -18,6 +24,9 @@ export function normalizePianoSpotifyLink(value = '') {
 export function requestPianoSpotifyReference(value) {
   const url = normalizePianoSpotifyLink(value);
   if (!url) throw Error('Add a Spotify track link first.');
-  pending = { url }; return pending;
+  const reference = { url };
+  pending = reference;
+  listeners.forEach(listener => listener());
+  return reference;
 }
 export function takePianoSpotifyReference() { const value = pending; pending = null; return value; }

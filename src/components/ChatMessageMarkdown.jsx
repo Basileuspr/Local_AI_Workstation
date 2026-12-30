@@ -1,3 +1,5 @@
+import PaneDialog from './PaneDialog';
+import {canRestorePaneFocus} from '../paneDialog';
 import { useEffect, useRef, useState } from "react";
 import MarkdownMessage from "./MarkdownMessage";
 import ChatChecklistEditor from "./ChatChecklistEditor";
@@ -11,6 +13,7 @@ import "./ChatWorkspace.css";
 export default function ChatMessageMarkdown({ message, sessionId, streaming = false, onImageClick, inSidePane = false }) {
   const dispatch = useDispatch(), workspace = useChatWorkspaceActions();
   const draftKey = `${sessionId}:${message.id}:${inSidePane ? "side" : "chat"}`;
+  const [preview, setPreview] = useState(false);
   const [editing, setEditing] = useState(() => workspace?.checklistDrafts.current.get(draftKey) || null);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const pending = useRef(false), editButton = useRef(null);
@@ -19,7 +22,7 @@ export default function ChatMessageMarkdown({ message, sessionId, streaming = fa
   useEffect(() => { setError(""); }, [message.content]);
   function closeEditor() {
     workspace?.checklistDrafts.current.delete(draftKey);
-    setEditing(null); requestAnimationFrame(() => editButton.current?.focus());
+    setEditing(null); requestAnimationFrame(() => canRestorePaneFocus(editButton.current) && editButton.current.focus());
   }
   async function save(request, expectedContent, input, finishEditing = false) {
     if (pending.current || !editable || streaming) return;
@@ -32,7 +35,7 @@ export default function ChatMessageMarkdown({ message, sessionId, streaming = fa
     } catch (failure) { setError(failure.message || "Could not save the checklist. Your edits are still here."); }
     finally {
       pending.current = false; setBusy(false);
-      requestAnimationFrame(() => { if (focused && input?.isConnected && document.activeElement === document.body) input.focus(); });
+      requestAnimationFrame(() => { if (focused && canRestorePaneFocus(input) && document.activeElement === document.body) input.focus(); });
     }
   }
   return <div className="chat-message-markdown">
@@ -49,8 +52,14 @@ export default function ChatMessageMarkdown({ message, sessionId, streaming = fa
       <button ref={editButton} type="button" disabled={busy || streaming} onClick={() => {
         setError(""); setEditing(workspace?.checklistDrafts.current.get(draftKey) || { content: message.content });
       }}>Edit list</button>
-      {workspace && !inSidePane && <button type="button" onClick={() => workspace.setPin({ kind: "message", messageId: message.id })}>Pin list beside chat</button>}
+      {workspace && !inSidePane && (workspace.canPinList
+        ? <button type="button" onClick={() => workspace.setPin({ kind: "message", messageId: message.id })}>Pin list beside chat</button>
+        : <button type="button" onClick={() => setPreview(true)}>Open list in this pane</button>)}
     </div>}
+    {preview && <PaneDialog className="checklist-preview" aria-label="Checklist" onClose={() => setPreview(false)}>
+      <button type="button" onClick={() => setPreview(false)}>Close checklist</button>
+      <ChatMessageMarkdown inSidePane message={message} sessionId={sessionId} streaming={streaming} onImageClick={onImageClick} />
+    </PaneDialog>}
     <ChatChecklistHistory history={message.checklist_history}/>
   </div>;
 }

@@ -1,3 +1,4 @@
+import {dialogPane} from '../paneDialog';
 import PaneDialog from './PaneDialog';
 import {useEffect,useId,useRef,useState} from 'react';
 import {apiUrl} from '../api';
@@ -29,7 +30,7 @@ function ReviewDialog({source,ids,onClose,onChanged,onPersonRenamed,people,label
   async function correction(face,change,message){await request('/face',{id:face.id,...change});setUndo({face,message});await reload();}
   async function undoCorrection(){await request('/face',{id:undo.face.id,person_id:undo.face.person_id,exclude:false});setUndo(null);await reload();}
   async function renamePerson(id,name){const saved=await request('/person',{id,name});onPersonRenamed?.(id,saved.person_id);await reload();}
-  const take=destination=>act(async()=>{await save();await destinations.take({id:identifier,name:item.name,url:reviewImageUrl(source,identifier,true)},destination);onClose();});
+  const take=(destination,owner=dialogPane())=>act(async()=>{await save();await destinations.take({id:identifier,name:item.name,url:reviewImageUrl(source,identifier,true)},destination,undefined,owner);onClose();});
   return <PaneDialog open={active} portal className="visual-review-dialog" aria-label="Review images" onCancel={event=>{event.preventDefault();if(!busy)close();}} onKeyDown={event=>{if(busy||event.target.closest('input,textarea,select'))return;if(event.key==='ArrowRight'&&position<ids.length-1){event.preventDefault();move(1);}if(event.key==='ArrowLeft'&&position>0){event.preventDefault();move(-1);}}}>
     <header><h2>{item?.name||'Image review'} <small>{position+1} of {ids.length}</small></h2><button disabled={busy} onClick={close}>Save & close</button></header>
     <div className="vr-inspect">{item&&(canReadReviewImage(item.media)?<img className="vr-image" src={reviewImageUrl(source,identifier)} alt={item.name||'Selected image'}/>:<p role="status">{reviewFileMessage(item.media)}</p>)}

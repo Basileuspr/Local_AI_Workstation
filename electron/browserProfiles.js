@@ -4,10 +4,11 @@ const {randomUUID} = require('node:crypto');
 const {BROWSER_PARTITION} = require('./browserSession');
 
 // Only user-chosen labels and random IDs live here. Chromium owns all secrets.
-function createBrowserProfiles(directory, {reelsFrom} = {}) {
+function createBrowserProfiles(directory, {reelsFrom, research=false} = {}) {
     const file = directory && path.join(directory, 'browser-profiles.json');
     let data = {selected:'default', profiles:[{id:'default', name:'Existing browser'}]};
-    const partition = reelsFrom ? 'persist:workstation-reels' : BROWSER_PARTITION;
+    const family = reelsFrom ? 'reels' : research ? 'research' : 'browser';
+    const partition = reelsFrom ? 'persist:workstation-reels' : research ? 'persist:workstation-research' : BROWSER_PARTITION;
     const clearing = new Set();
     if(file && fs.existsSync(file)) {
         const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -31,7 +32,7 @@ function createBrowserProfiles(directory, {reelsFrom} = {}) {
     function client(initial = data.selected) {
       let selected = available(initial);
       return {
-        directory, reels:!!reelsFrom,
+        directory, family,
         list:()=>({selected,profiles:data.profiles.map(p=>({...p}))}),
         selected:()=>get(selected),
         partition:id=>{available(id);return id==='default'?partition:`${partition}-${id}`;},

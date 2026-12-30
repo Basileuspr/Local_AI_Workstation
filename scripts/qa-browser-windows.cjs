@@ -27,7 +27,7 @@ if(!process.versions.electron) {
     app.commandLine.appendSwitch('unsafely-treat-insecure-origin-as-secure',`http://windows.example.com:${process.env.LAW_BROWSER_WINDOWS_QA_PORT}`);
     const {attachWindowRendering}=require('../electron/windowRendering');
     const {createBrowserPanes,registerBrowserPaneIpc}=require('../electron/browserPanes');
-    let win,browser,reels,windows,server,vite;const extra=[],controllers=[],views=[],prompts=[],checks=[];
+    let win,browser,reels,research,windows,server,vite;const extra=[],controllers=[],views=[],prompts=[],checks=[];
     const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     async function until(fn,label){const end=Date.now()+15000;while(Date.now()<end){if(await fn())return;await sleep(40);}throw Error(`Timed out: ${label}`);}
     const timeout=setTimeout(()=>{console.error('Browser windows QA timed out');app.exit(1);},90000);
@@ -48,12 +48,12 @@ if(!process.versions.electron) {
         windows=createBrowserWindows({BrowserWindow:class extends BrowserWindow{constructor(options){super({...options,skipTaskbar:true});extra.push(this);}show(){this.showInactive();}},profileRegistry:profiles,
             onCreate:window=>attachWindowRendering({window,screen}),
             getMainWindow:()=>win,devUrl:host,createBrowser:options=>{const controller=createViewerBrowser(optionsFor(options));controllers.push(controller);return controller;}});
-        ({viewerBrowser:browser,reelsBrowser:reels}=createBrowserPanes(optionsFor({getWindow:()=>win,
+        ({viewerBrowser:browser,reelsBrowser:reels,researchBrowser:research}=createBrowserPanes(optionsFor({getWindow:()=>win,
             profileRegistry:profiles,beforeClearProfile:windows.closeProfile,workflowDirectory:path.join(work,'workflows')})));
         const trusted=event=>!win.isDestroyed()&&event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame&&event.senderFrame.url.startsWith(host+'/');
         ipcMain.on('app:connection',event=>{event.returnValue=trusted(event)?{}:null;});
         for(const channel of ['app:startup-status','app:capabilities','sound-mixer:configure'])ipcMain.handle(channel,()=>({state:'ready',features:{},applied:true}));
-        registerBrowserPaneIpc({ipcMain,trustedDesktop:trusted,viewerBrowser:browser,reelsBrowser:reels,browserWindows:windows,reelsAnalyzer:{busy:()=>false}});
+        registerBrowserPaneIpc({ipcMain,trustedDesktop:trusted,viewerBrowser:browser,reelsBrowser:reels,researchBrowser:research,browserWindows:windows,reelsAnalyzer:{busy:()=>false}});
         const bookmarks=require('../electron/browserBookmarks');bookmarks.registerBrowserBookmarkIpc({ipcMain,store:bookmarks.createBrowserBookmarks(profile),
             trustedDesktop:event=>trusted(event)||windows.trusted(event),dialog:{},getWindow:event=>windows.windowFor(event)||win});
         const js=(window,code)=>window.webContents.executeJavaScript(code);
@@ -118,14 +118,21 @@ if(!process.versions.electron) {
         const reelsView=await page(extra[3],controllers[3],'Reels');
         assert.equal(controllers[3].state().reelsProfile,true);
         assert.equal(await reelsView.webContents.executeJavaScript("localStorage.getItem('login')"),null);
+        await js(win,"workstationDesktop.researchBrowser.newViewerBrowserWindow()");
+        await until(()=>controllers[4]?.state().ready,'Research extra window');
+        const researchView=await page(extra[4],controllers[4],'Research');
+        assert.equal(controllers[4].state().researchProfile,true);
+        assert.notEqual(researchView.webContents.session,reelsView.webContents.session);
         assert(!mainPage.isDestroyed()&&!secondPage.isDestroyed());await browser.clearData('cache');await until(()=>second.isDestroyed(),'clearing closes matching-profile windows');assert(!first.isDestroyed());
         assert(!extra[3].isDestroyed());await reels.clearData('cache');
         await until(()=>extra[3].isDestroyed(),'Reels cleanup closes the Reels window only');assert(!first.isDestroyed());
+        assert(!extra[4].isDestroyed());await research.clearData('cache');
+        await until(()=>extra[4].isDestroyed(),'Research cleanup closes only the research window');
         checks.push('Profile selection is local; confirmed clearing closes only matching-profile windows');
-        await windows.dispose();await browser.dispose();await reels.dispose();assert(views.every(view=>view.qaContents.isDestroyed()));win.destroy();
+        await windows.dispose();await browser.dispose();await reels.dispose();await research.dispose();assert(views.every(view=>view.qaContents.isDestroyed()));win.destroy();
         checks.push('Application shutdown disposes every native page and extra window');
         fs.writeFileSync(path.join(work,'result.json'),JSON.stringify({ok:true,checks},null,2));console.log(JSON.stringify({ok:true,checks},null,2));
         await vite.httpServer.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));clearTimeout(timeout);app.exit(0);
     }).catch(async error=>{console.error(error);fs.writeFileSync(path.join(work,'result.json'),JSON.stringify({ok:false,error:error.stack,checks},null,2));
-        try{await windows?.dispose();await browser?.dispose();await reels?.dispose();if(win&&!win.isDestroyed())win.destroy();vite?.httpServer.close();server?.closeAllConnections();server?.close();}catch{}clearTimeout(timeout);app.exit(1);});
+        try{await windows?.dispose();await browser?.dispose();await reels?.dispose();await research?.dispose();if(win&&!win.isDestroyed())win.destroy();vite?.httpServer.close();server?.closeAllConnections();server?.close();}catch{}clearTimeout(timeout);app.exit(1);});
 }

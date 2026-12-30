@@ -29,7 +29,10 @@ export default function WorkspaceFind({ activeTab, pinnedTab, onOpen }) {
     const page = native || (nativeTabs.has(tab) ? tab : null);
     const nextNative = root?.tagName === 'DIALOG' ? null : page;
     dismissPopupLayers(document, 'find', node => !!node.closest('.workspace-navigation'));
-    for (const popup of document.querySelectorAll('[popover]')) if (popup.matches(':popover-open')) popup.hidePopover();
+    for (const popup of document.querySelectorAll('[popover]:popover-open')) {
+      const owner = popup.closest('.split-chat > [data-capture-tab]');
+      if (!owner || owner.dataset.captureTab === tab) popup.hidePopover();
+    }
     if (state.scope?.root !== root || state.scope?.native !== nextNative) {
       version.current++; engine.current?.clear(); previousSearch.current = null;
       if (state.scope?.native) void desktop?.stopWorkspaceFind?.(state.scope.native).catch(() => {});
@@ -87,11 +90,14 @@ export default function WorkspaceFind({ activeTab, pinnedTab, onOpen }) {
       if (value.close) { close(); return; }
       if (value.refresh) { if (latest.current.open && latest.current.scope?.native === value.target) { previousSearch.current = null; void search(); } }
       else if (value.direction && latest.current.open && latest.current.scope?.native === value.target) { input.current?.focus(); void search(value.direction); }
-      else { initialDirection.current = value.direction || null; show(null, value.target); }
+      else { initialDirection.current = value.direction || null; show(document.activeElement, value.target); }
     });
     return () => { window.removeEventListener('keydown', keys, true); unsubscribe?.(); };
   }, [desktop]);
-  useEffect(() => { close(false); }, [activeTab, pinnedTab]);
+  useEffect(() => {
+    const tab = latest.current.scope?.tab;
+    if (tab && tab !== activeTab && tab !== pinnedTab) close(false);
+  }, [activeTab, pinnedTab]);
   useEffect(() => {
     if (!open) return;
     version.current++; setResults({ matches: 0, current: 0 }); setBusy(Boolean(query.trim()));

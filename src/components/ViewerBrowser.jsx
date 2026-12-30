@@ -1,20 +1,21 @@
 import {useContext,useEffect,useId,useRef,useState} from 'react';
+import {canRestorePaneFocus} from '../paneDialog';
 import {NavigationOpenContext} from './AppLayout';
 import './ViewerBrowser.css';
-import { WINDOW_LAYOUT_EVENT } from '../windowRendering';
-import { FloatingToolBoundsContext, avoidFloatingTool } from '../floatingToolBounds';
+import { FloatingToolBoundsContext } from '../floatingToolBounds';
 import BrowserBookmarks from './BrowserBookmarks';
-import {claimBrowserSurface,createBrowserPlacementScheduler,visibleSurfaceBounds} from '../browserPlacement';
+import {claimBrowserSurface,observeNativeSurface} from '../browserPlacement';
 import {beginBrowserWorkflow,workflowCheckpoint} from '../browserWorkflowRecovery';
 import BrowserAccountStatus from './BrowserAccountStatus';
 
-export default function ViewerBrowser({active,onOpenSource,accountOnly=false,reels=false}) {
+export default function ViewerBrowser({active,onOpenSource,accountOnly=false,reels=false,research=false,openedPage}) {
   const host=globalThis.window?.workstationDesktop;
-  const desktop=reels?host?.reelsBrowser:host;
+  const desktop=reels?host?.reelsBrowser:research?host?.researchBrowser:host;
   const supported=!!desktop?.startViewerBrowser, drawerOpen=useContext(NavigationOpenContext);
   const floatingTool = useContext(FloatingToolBoundsContext);
   const surface=useRef(null), address=useRef(null), revision=useRef(null), serial=useRef(0);
   const observedStatus=useRef('');
+  const addressDraft=useRef(null);
   const observedTab=useRef(null),surfaceId=`browser-page-${useId()}`;
   const [status,setStatus]=useState({ready:false}),[url,setUrl]=useState(''),[error,setError]=useState('');
   const [ownsSurface,setOwnsSurface]=useState(false),surfaceClaim=useRef(null);
@@ -30,7 +31,10 @@ export default function ViewerBrowser({active,onOpenSource,accountOnly=false,ree
     const identity=JSON.stringify(next);
     if(identity!==observedStatus.current){observedStatus.current=identity;setStatus(next);}
     if(next.activeTabId!==observedTab.current){observedTab.current=next.activeTabId;setWorkflowPage(null);setVideoRef('');}
-    if(document.activeElement!==address.current)setUrl(next.url==='about:blank'?'':next.url || '');
+    // Polling must not discard an unfinished address when focus moves to another pane.
+    const draft=addressDraft.current;
+    if(draft && (draft.tab!==next.activeTabId || draft.url!==next.url))addressDraft.current=null;
+    if(!addressDraft.current && document.activeElement!==address.current)setUrl(next.url==='about:blank'?'':next.url || '');
   }
   useEffect(()=>{
     if(!active || !supported)return;
@@ -69,28 +73,14 @@ export default function ViewerBrowser({active,onOpenSource,accountOnly=false,ree
   useEffect(()=>{
     if(!supported || !active || !ownsSurface)return;
     const visible=active && status.ready && !!status.url && status.url!=='about:blank' && !drawerOpen && !inspecting && !privacy && !bookmarks && !tabSettings;
-    const placement=createBrowserPlacementScheduler({window,send:value=>surfaceClaim.current?.owns()?desktop.placeViewerBrowser(value):undefined,measure:()=>{
-      const bounds=visibleSurfaceBounds(surface.current);return {visible:!!visible && !!bounds,bounds:avoidFloatingTool(bounds, floatingTool)};
-    }});
-    const place=()=>visible?placement.schedule():placement.hide();
-    place();const observer=new ResizeObserver(place);if(surface.current)observer.observe(surface.current);
-    if(surface.current?.parentElement)observer.observe(surface.current.parentElement);
-    // The account page can move when controls above it expand or wrap,
-    // even if its own size stays the same.
-    const panel=surface.current?.closest('.reels-analyzer');
-    const changes=panel && new MutationObserver(place);
-    if(panel) {
-      observer.observe(panel);
-      const content=panel.closest('.pane-content');
-      if(content)observer.observe(content);
-      panel.querySelectorAll('.reels-heading,.reels-setup').forEach(node=>observer.observe(node));
-      changes.observe(panel,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['open','hidden']});
-    }
-    window.addEventListener('resize',place);window.addEventListener('scroll',place,true);
-    window.addEventListener(WINDOW_LAYOUT_EVENT,place);
-    return()=>{placement.dispose();observer.disconnect();changes?.disconnect();window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true);window.removeEventListener(WINDOW_LAYOUT_EVENT,place);};
+    return observeNativeSurface(surface.current,visible,floatingTool,value=>
+      surfaceClaim.current?.owns()?desktop.placeViewerBrowser(value):undefined);
   },[active,ownsSurface,status.ready,status.url,status.activeTabId,drawerOpen,inspecting,privacy,bookmarks,tabSettings,supported,desktop,floatingTool]);
-  async function navigate(event,target=url){event?.preventDefault();setError('');setInspecting(false);try{const next=await desktop.navigateViewerBrowser(target);if(next.error)throw new Error(next.error);observe(next);setBookmarks(false);setPrivacy(false);setTabSettings(false);}catch(failure){setError(failure.message);}}
+  useEffect(()=>{
+    if (!openedPage) return;
+    setBookmarks(false);setPrivacy(false);setTabSettings(false);setError('');
+  },[openedPage]);
+  async function navigate(event,target=url){event?.preventDefault();setError('');setInspecting(false);try{const next=await desktop.navigateViewerBrowser(target);if(next.error)throw new Error(next.error);addressDraft.current=null;observe(next);setBookmarks(false);setPrivacy(false);setTabSettings(false);}catch(failure){setError(failure.message);}}
   async function command(action){setError('');try{const next=await desktop.viewerBrowserCommand(action);if(next.error)throw new Error(next.error);observe(next);}catch(failure){setError(failure.message);}}
   async function browserAction(work) {
     setBusy(true);setError('');
@@ -101,7 +91,7 @@ export default function ViewerBrowser({active,onOpenSource,accountOnly=false,ree
     const next=await browserAction(work);
     if(next){observe(next);setInspecting(false);setBookmarks(false);setPrivacy(false);setTabSettings(false);setWorkflowPage(null);setVideoRef('');
       setUrl(next.url==='about:blank'?'':next.url || '');
-      if(focusAddress){setUrl('');address.current?.focus();address.current?.select();}}
+      if(focusAddress){setUrl('');if(canRestorePaneFocus(address.current)){address.current.focus();address.current.select();}}}
   }
   function openTabSettings() {
     setInactiveMinutes(String(status.tabSettings?.inactiveMinutes ?? 2));setTabSettings(value=>!value);
@@ -121,7 +111,7 @@ export default function ViewerBrowser({active,onOpenSource,accountOnly=false,ree
     try{const next=await desktop.viewerBrowserSource(id);if(next.error)throw new Error(next.error);if(ticket===serial.current)setSource(next);}
     catch(failure){if(ticket===serial.current)setError(failure.message);}finally{if(ticket===serial.current)setBusy(false);}
   }
-  return <section className="viewer-browser" aria-label={reels?"Reels account browser":"Web browser"}>
+  return <section className="viewer-browser" aria-label={reels?"Reels account browser":research?"Research browser":"Web browser"}>
     {desktop?.createViewerBrowserTab && <div className="browser-tabs-toolbar">
       <div className="browser-tabs" role="tablist" aria-label="Browser tabs">
         {(status.tabs||[]).map((tab,index)=><div className={`browser-tab${tab.id===status.activeTabId?' selected':''}`} key={tab.id}>
@@ -143,7 +133,7 @@ export default function ViewerBrowser({active,onOpenSource,accountOnly=false,ree
       <button type="button" disabled={!supported || !status.back} onClick={()=>command('back')} aria-label="Back">←</button>
       <button type="button" disabled={!supported || !status.forward} onClick={()=>command('forward')} aria-label="Forward">→</button>
       <button type="button" disabled={!supported || !status.ready} onClick={()=>command(status.loading?'stop':'reload')}>{status.loading?'Stop':'Reload'}</button>
-      <input ref={address} aria-label="Page address" placeholder="https://example.com" value={url} onChange={event=>setUrl(event.target.value)} disabled={!supported}/>
+      <input ref={address} aria-label="Page address" placeholder="https://example.com" value={url} onChange={event=>{addressDraft.current={tab:status.activeTabId,url:status.url};setUrl(event.target.value);}} disabled={!supported}/>
       <button disabled={!supported || !url.trim()}>Go</button>
       {desktop?.browserBookmarks && <>
         <button type="button" aria-expanded={bookmarks} onClick={()=>{setBookmarks(v=>!v);setBookmarkPage(null);setPrivacy(false);setInspecting(false);setTabSettings(false);}}>Bookmarks</button>
@@ -166,7 +156,8 @@ export default function ViewerBrowser({active,onOpenSource,accountOnly=false,ree
           const profile=await browserAction(()=>desktop.createViewerBrowserProfile(profileName));
           if(profile){const next=await browserAction(()=>desktop.selectViewerBrowserProfile(profile.id));if(next)observe(next);setProfileName('');setAddingProfile(false);setWorkflowPage(null);}
         }}>Create and select</button></>}
-      {reels && <button type="button" disabled={!supported} aria-expanded={privacy} onClick={()=>{setPrivacy(value=>!value);setBookmarks(false);setTabSettings(false);}}>Reels browser privacy</button>}
+      {(reels || research) && <button type="button" disabled={!supported} aria-expanded={privacy} onClick={()=>{setPrivacy(value=>!value);setBookmarks(false);setTabSettings(false);}}>{reels?'Reels':'Research'} browser privacy</button>}
+      {status.researchProfile && !research && <strong>Research account</strong>}
       {status.reelsProfile && !reels && <strong>Reels account</strong>}
       <span>Log in and complete MFA in the page or its login window.</span>
     </div>}
@@ -215,7 +206,7 @@ export default function ViewerBrowser({active,onOpenSource,accountOnly=false,ree
         <option value="site">LocalStorage / site data</option><option value="all">All browser data</option>
       </select></label>
       <button disabled={busy || status.clearing} onClick={async()=>{setBusy(true);setError('');try{const next=await desktop.clearViewerBrowserData(clearKind);if(next.error)throw Error(next.error);observe(next);}catch(failure){setError(failure.message);}finally{setBusy(false);}}}>Clear selected data…</button></>
-      : <p>Use {status.reelsProfile?'Reels browser privacy in Reels Analyzer':'Browser privacy in the main workspace'} to clear profile data. Clearing it closes extra Browser windows using that profile.</p>}
+      : <p>Use {status.reelsProfile?'Reels browser privacy in Reels Analyzer':status.researchProfile?'Research browser privacy in Live research':'Browser privacy in the main workspace'} to clear profile data. Clearing it closes extra Browser windows using that profile.</p>}
       {desktop?.clearBrowserWorkflowMedia && <p><button disabled={busy} onClick={async()=>{
         await browserAction(()=>desktop.clearBrowserWorkflowMedia());observe(await desktop.viewerBrowserState());setWorkflowPage(null);
       }}>Clear workflow media and extracted files</button> Login sessions and workflow records are preserved.</p>}

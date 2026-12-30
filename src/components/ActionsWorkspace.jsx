@@ -1,3 +1,4 @@
+import {canRestorePaneFocus} from '../paneDialog';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { getBoard, subscribeBoard, saveNote, toggleNote, moveNote, deleteNote, importBoard, parseBoard, undoBoard, redoBoard, exportBoard, exportSavedBoard, descendantIds, MAX_NOTE_TEXT } from '../actionsBoard';
 import { apiUrl } from '../api';
@@ -28,7 +29,7 @@ export default function ActionsWorkspace({ active = true }) {
     if (dirty && !await confirmAction('Discard the unsaved note draft?')) return;
     setOriginal(note); setDraft(imported || (note ? fields(note) : blank(parentId)));
     setNotice(imported ? 'Review the imported text, then Save note.' : ''); setError('');
-    requestAnimationFrame(() => title.current?.focus());
+    requestAnimationFrame(() => canRestorePaneFocus(title.current) && title.current.focus());
   }
   async function closeEditor() {
     if (dirty && !await confirmAction('Discard the unsaved note draft?')) return;
@@ -83,7 +84,7 @@ export default function ActionsWorkspace({ active = true }) {
         if (!response.ok) throw Error(typeof value.detail === 'string' ? value.detail : 'The note could not be imported.');
         if (typeof value.title !== 'string' || typeof value.text !== 'string' || value.text.length > MAX_NOTE_TEXT) throw Error('The imported note is too large or invalid.');
         setOriginal(null); setDraft({ title: value.title, text: value.text, parentId: null }); setNotice(value.notice);
-        requestAnimationFrame(() => title.current?.focus());
+        requestAnimationFrame(() => canRestorePaneFocus(title.current) && title.current.focus());
       }
     } catch (failure) { if (failure.name !== 'AbortError') setError(failure.message); }
     finally { if (importAbort.current === controller) { importAbort.current = null; setBusy(false); } }

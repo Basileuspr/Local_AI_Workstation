@@ -25,7 +25,7 @@ export function createChatSpeech({generate = generateClonedVoice, cancel = stopC
   revokeUrl = url => URL.revokeObjectURL(url), stopSystem = stopSpeech} = {}) {
   const listeners = new Set();
   let snapshot = {owner:null, status:'idle', error:'', warnings:[]}, operation = null;
-  let scope = {sessionId:null, active:false, preferences:{}};
+  const scopes = new Map();
   const publish = value => {snapshot = value; listeners.forEach(listener => listener());};
   function release(op) {
     if (op.audio) {
@@ -46,12 +46,18 @@ export function createChatSpeech({generate = generateClonedVoice, cancel = stopC
     publish({owner:null, status:'idle', error:'', warnings:[]});
   }
   function configure(next) {
-    const previous = scope; scope = next;
-    if (!next.active || next.sessionId !== previous.sessionId
-      || (operation && ((operation.automatic && !next.preferences.autoSpeak)
-      || ['referenceId','referenceText','engine','language','acceleration'].some(key => previous.preferences[key] !== next.preferences[key])))) stop();
+    const paneId = next.paneId || 'primary';
+    const previous = scopes.get(paneId);
+    scopes.set(paneId, next);
+    if (operation?.paneId !== paneId) return;
+    if (!next.active || next.sessionId !== previous?.sessionId || (operation.automatic && !next.preferences.autoSpeak)
+      || ['referenceId','referenceText','engine','language','acceleration'].some(key => previous?.preferences[key] !== next.preferences[key])) stop();
   }
-  async function speak({text, owner, preferences, automatic = false}) {
+  function unregister(paneId) {
+    scopes.delete(paneId);
+    if (operation?.paneId === paneId) stop();
+  }
+  async function speak({text, owner, preferences, automatic = false, paneId = 'primary'}) {
     stop(); stopSystem();
     const words = speechResponseText(text);
     const fail = error => publish({owner, status:'idle', error, warnings:[]});
@@ -59,7 +65,7 @@ export function createChatSpeech({generate = generateClonedVoice, cancel = stopC
     if (!words) return fail('There is no response text to speak.');
     if (words.length > 1500) return fail('Cloned speech supports up to 1,500 characters. Use a shorter response or paste a passage into Audio.');
     if (preferences.engine !== 'chatterbox-turbo' && !preferences.referenceText?.trim()) return fail('This voice needs its reference transcript. Add the words spoken in Settings → Voice Output.');
-    const op = {owner, automatic, controller:new AbortController(), requestId:crypto.randomUUID()};
+    const op = {owner, paneId, automatic, controller:new AbortController(), requestId:crypto.randomUUID()};
     operation = op;
     publish({owner, status:'generating', error:'', warnings:[]});
     try {
@@ -85,13 +91,15 @@ export function createChatSpeech({generate = generateClonedVoice, cancel = stopC
       else fail(error.message || 'Speech generation failed. Your text response is still available.');
     }
   }
-  function completed({message, sessionId, preferences, completed = true}) {
-    if (!completed || !preferences?.autoSpeak || !scope.active || scope.sessionId !== sessionId
+  function completed({message, sessionId, preferences, completed = true, paneId = 'primary'}) {
+    const scope = scopes.get(paneId);
+    if (!completed || !preferences?.autoSpeak || !scope?.active || scope.focused === false || scope.sessionId !== sessionId
+      || (operation && operation.paneId !== paneId)
       || message.role !== 'assistant' || !message.id || !message.content?.trim()) return;
-    void speak({text:message.content, owner:chatSpeechOwner(sessionId,message.id), preferences, automatic:true});
+    void speak({text:message.content, owner:chatSpeechOwner(sessionId,message.id), preferences, paneId, automatic:true});
   }
   return {subscribe(listener) {listeners.add(listener); return () => listeners.delete(listener);},
-    getSnapshot:() => snapshot, configure, speak, stop, completed};
+    getSnapshot:() => snapshot, configure, unregister, speak, stop, completed};
 }
 
 export const chatSpeech = createChatSpeech();

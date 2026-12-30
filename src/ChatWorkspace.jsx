@@ -14,20 +14,30 @@ export function ChatWorkspaceProvider({ children, remember = true }) {
   const [workspacePins, setWorkspacePins] = useState(() => remember ? loadWorkspacePins() : {});
   const [workspaceStorageError, setWorkspaceStorageError] = useState("");
   const activeTab = resolveActiveTab(state.activeSidebarTab);
-  const workspacePin = workspacePins[activeTab] || null;
+  // In-pane navigation changes just that pane for the current visit. Leave
+  // the saved companion for each workspace/session alone until explicitly set.
+  const [pair, setPair] = useState(null);
+  const carried = pair?.primary === activeTab && pair.tab !== activeTab ? pair.tab : null;
+  const companion = carried ? { kind: "tool", tab: carried } : null;
+  const workspacePin = companion || workspacePins[activeTab] || null;
   const key = state.currentSessionId || "draft";
   const previous = useRef(state.currentSessionId), seen = useRef(null);
   const checklistDrafts = useRef(new Map());
   // Creating the first session changes the key one render before storage is
   // migrated. Keep the side pane continuously visible through that render.
   const migratingDraft = !previous.current && state.currentSessionId;
-  const pin = Object.hasOwn(pins, key) ? pins[key] : (migratingDraft && pins.draft) || null;
+  const savedPin = Object.hasOwn(pins, key) ? pins[key] : (migratingDraft && pins.draft) || null;
+  const pin = activeTab !== "chats" || !companion || carried === "chat-attachment" ? savedPin
+    : carried === "second-chat" ? {kind:"chat", sessionId:pair.sessionId} : companion;
   const setPin = useCallback(value => {
+    setPair(null);
     const clean = validChatPin(value);
     setPins(current => { const next = { ...current }; if (clean) next[key] = clean; else delete next[key]; return next; });
   }, [key]);
-  const actions = useMemo(() => ({ setPin, checklistDrafts }), [setPin]);
+  const canPinList = activeTab === "chats" && (!pin || pin.kind === "message");
+  const actions = useMemo(() => ({ setPin, checklistDrafts, canPinList }), [setPin, canPinList]);
   function setWorkspacePin(value) {
+    setPair(null);
     const clean = validWorkspacePin(activeTab, value);
     setWorkspacePins(current => {
       const next = { ...current };
@@ -67,7 +77,7 @@ export function ChatWorkspaceProvider({ children, remember = true }) {
   const title = pin?.kind === "chat" ? "Chat B · Separate conversation" : pin?.kind === "tool" ? appTabLabels[pin.tab] : pin?.kind === "document" ? artifact?.name || "Document" : "Checklist";
   function pinTool(tab) { setPin({ kind: "tool", tab }); dispatch({ type: "SET_SIDEBAR_TAB", payload: "chats", primary: true }); }
   return <Context.Provider value={{ pin, setPin, pinTool, artifact, message, title, storageError, checklistDrafts,
-    workspacePin, setWorkspacePin, workspaceStorageError }}>
+    workspacePin, setWorkspacePin, workspaceStorageError, setPair, carried }}>
     <ActionsContext.Provider value={actions}>{children}</ActionsContext.Provider>
   </Context.Provider>;
 }
@@ -79,6 +89,8 @@ export function WorkspacePinControls({ activeTab }) {
     <select aria-label="Side pane workspace" value={workspace.workspacePin?.tab || ""}
       onChange={event => workspace.setWorkspacePin(event.target.value ? { kind: "tool", tab: event.target.value } : null)}>
       <option value="">None</option>
+      {workspace.carried === 'second-chat' && <option value="second-chat">Chat B</option>}
+      {workspace.carried === 'chat-attachment' && <option value="chat-attachment">{workspace.title}</option>}
       {workspacePinnableTabs.filter(tab => tab !== activeTab).map(tab => <option value={tab} key={tab}>{appTabLabels[tab]}</option>)}
     </select>
   </label>;

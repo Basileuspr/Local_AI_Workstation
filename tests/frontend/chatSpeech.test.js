@@ -27,6 +27,19 @@ it('speaks the completed text with the chosen existing voice API and plays its W
   controller.stop();expect(player.pause).toHaveBeenCalled();expect(deps.revokeUrl).toHaveBeenCalledWith('blob:result');
   expect(controller.getSnapshot().status).toBe('idle');
 });
+it('keeps the speaking chat playing through focus, replies and unmounts in its neighbor', async () => {
+  const {controller,player} = fixture();
+  await controller.speak(request);
+  controller.configure({paneId:'primary',sessionId:'session',active:true,focused:false,preferences});
+  controller.configure({paneId:'secondary',sessionId:'second',active:true,focused:true,preferences});
+  controller.completed({paneId:'secondary',message:reply,sessionId:'second',preferences:{...preferences,autoSpeak:true}});
+  controller.unregister('secondary');
+  expect(player.pause).not.toHaveBeenCalled();
+  expect(controller.getSnapshot().owner).toBe(request.owner);
+  controller.unregister('primary');
+  expect(player.pause).toHaveBeenCalledOnce();
+});
+
 it('releases generated audio when playback ends',async () => {
   const {controller,deps,player} = fixture();await controller.speak(request);player.onended();
   expect(controller.getSnapshot().owner).toBeNull();expect(deps.revokeUrl).toHaveBeenCalledOnce();

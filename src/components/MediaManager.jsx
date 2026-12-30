@@ -2,9 +2,8 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { NavigationOpenContext } from "./AppLayout";
 import "./MediaManager.css";
 import { useDesktopCapabilities } from "./Compatibility";
-import { WINDOW_LAYOUT_EVENT } from '../windowRendering';
-import { FloatingToolBoundsContext, avoidFloatingTool } from '../floatingToolBounds';
-import { visibleSurfaceBounds } from '../browserPlacement';
+import { FloatingToolBoundsContext } from '../floatingToolBounds';
+import { observeNativeSurface } from '../browserPlacement';
 
 export default function MediaManager({ active }) {
   const drawerOpen = useContext(NavigationOpenContext);
@@ -34,20 +33,9 @@ export default function MediaManager({ active }) {
 
   useEffect(() => {
     if (!desktop?.placeMediaManager) return;
-    const position = () => {
-      const bounds = visibleSurfaceBounds(container.current);
-      desktop.placeMediaManager({ visible: active && status.ready && !drawerOpen && !!bounds,
-        bounds: avoidFloatingTool(bounds, floatingTool) }).catch(() => {});
-    };
-    position();
-    const resize = new ResizeObserver(position);
-    if (container.current) resize.observe(container.current);
-    if (container.current?.parentElement) resize.observe(container.current.parentElement);
-    window.addEventListener("resize", position);
-    window.addEventListener('scroll', position, true);
-    window.addEventListener(WINDOW_LAYOUT_EVENT, position);
-    return () => { resize.disconnect(); window.removeEventListener("resize", position); window.removeEventListener('scroll', position, true); window.removeEventListener(WINDOW_LAYOUT_EVENT, position); desktop.placeMediaManager({ visible: false }).catch(() => {}); };
+    return observeNativeSurface(container.current, active && status.ready && !drawerOpen, floatingTool, desktop.placeMediaManager);
   }, [active, status.ready, drawerOpen, desktop, floatingTool]);
+  useEffect(() => () => { desktop?.placeMediaManager?.({visible:false}).catch(() => {}); }, [desktop]);
 
   return <section className="media-manager-shell" aria-label="Media Manager">
     <header className="media-manager-access">

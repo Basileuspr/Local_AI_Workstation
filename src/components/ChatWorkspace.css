@@ -50,3 +50,5 @@
   .chat-checklist-editor { padding: 6px; }
   .checklist-edit-row { gap: 4px; }
 }
+
+.checklist-preview { width: min(640px, 95%); max-height: 90%; overflow: auto; background: var(--bg-primary); color: var(--text); border: 1px solid var(--border); border-radius: 10px; }

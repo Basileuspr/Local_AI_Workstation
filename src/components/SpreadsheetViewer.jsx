@@ -32,7 +32,8 @@ export default function SpreadsheetViewer() {
       await attachWorkspaceContext(state, dispatch, csvContext(name, data.headers, rows, data.rows.length, columns));
     } catch (failure) { setError(failure.message); } finally { setBusy(false); }
   }
-  return <section className="tools-workspace" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void read(e.dataTransfer.files[0]); }}>
+  return <section className="tools-workspace" onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
+    onDrop={e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); void read(e.dataTransfer.files[0]); }}>
     <header className="tools-heading"><h1>Spreadsheet Viewer</h1></header>
     <ScrollToolbar as="div" label="Spreadsheet controls" className="tools-toolbar"><button onClick={() => input.current.click()}>Open CSV</button><input ref={input} type="file" hidden accept=".csv,.tsv,text/csv" onChange={e => { void read(e.target.files[0]); e.target.value = ""; }} />
       <label>Separator <select value={delimiter} onChange={e => { const next=e.target.value; setDelimiter(next); try { parse(source,next); } catch(failure) { setError(failure.message); } }}><option value=",">Comma</option><option value=";">Semicolon</option><option value={"\t"}>Tab</option></select></label>

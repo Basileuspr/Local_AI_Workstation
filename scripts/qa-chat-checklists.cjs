@@ -203,7 +203,9 @@ app.whenReady().then(async () => {
   assert.equal(await js('document.querySelector("#chat-input").value'), 'Keep this unsent chat draft');
   assert.equal(await js('document.querySelector("#markdown-source").value'), '# Tool draft');
   await js("window.checklistQA.dispatch({type:'SET_SIDEBAR_TAB',payload:'markdown'})");
+  await js('document.querySelector("[aria-label=\'Workspace options\']").click()');
   await click('.workspace-navigation', 'Pin beside chat');
+  await js('document.querySelector("[aria-label=\'Workspace options\'][aria-expanded=true]")?.click()');
   assert(await js('document.querySelector("#markdown-source") === window.qaMarkdown'));
   assert.equal(await js('document.querySelector("#markdown-source").value'), '# Tool draft');
   // Single-tab capture remains full width even while a tool is pinned.
@@ -231,6 +233,11 @@ app.whenReady().then(async () => {
   await js('document.querySelector(".navigation-toggle").click()');
   await until(() => js('document.querySelector(".sidebar-shell").getBoundingClientRect().width === 330'), 'sidebar width restored after reload');
   await js('document.querySelector(".navigation-toggle").click()');
+  await click('[data-capture-tab=chats]', 'Open list in this pane');
+  await until(() => js("!!document.querySelector('.chat-pane .checklist-preview[open] .markdown-task')"), 'local checklist');
+  assert(await js("!!document.querySelector('.pinned-workspace #markdown-source') && !document.querySelector('dialog:modal')"));
+  await click('.checklist-preview', 'Close checklist');
+  await selectPin('');
   await click('[data-capture-tab=chats]', 'Pin list beside chat');
   await until(() => js("!!document.querySelector('[data-capture-tab=chat-attachment] .markdown-task')"), 'list pinned');
   // Both views reflect one saved checklist.
@@ -239,6 +246,7 @@ app.whenReady().then(async () => {
   await click('[data-capture-tab=chat-attachment]', 'Edit list');
   await textInput('[data-capture-tab=chat-attachment] [aria-label="Checklist item 1"]', 'Keep this unfinished edit');
   await selectPin('markdown');
+  await selectPin('');
   await click('[data-capture-tab=chats]', 'Pin list beside chat');
   await until(() => js("document.querySelector('[data-capture-tab=chat-attachment] [aria-label=\"Checklist item 1\"]')?.value === 'Keep this unfinished edit'"), 'pinned editor draft restored');
   await click('[data-capture-tab=chat-attachment]', 'Cancel');
@@ -248,6 +256,9 @@ app.whenReady().then(async () => {
   await js(`window.checklistQA.load(${JSON.stringify(fixture.chat)})`);
   await until(() => js("document.querySelector('[data-capture-tab=chats] [aria-label=\"Checklist item 1\"]')?.value === 'Keep this chat edit'"), 'chat editor draft restored');
   await click('[data-capture-tab=chats]', 'Cancel');
+  // Automatic document previews can use an empty side pane. Leave the
+  // pinned checklist explicitly before testing automatic opening.
+  await selectPin('');
   await textInput('#chat-input', 'Still chatting beside a document');
   await api('/qa/document', { method: 'POST' });
   await js(`window.checklistQA.load(${JSON.stringify(fixture.chat)})`);

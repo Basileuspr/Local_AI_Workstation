@@ -180,7 +180,16 @@ if (!process.versions.electron) {
     await until('galleryQA.chat.messages.length===2 && document.querySelector("#messages").textContent.includes("Gallery chat reply")');
     assert.equal(await js('galleryQA.chat.messages[0].content'), 'First message in main Chat');
     await checkViewer();
-    assert(await js(`galleryQA.original === document.querySelector('${viewer}')`));
+    assert(await js("galleryQA.original === document.querySelector('.pinned-workspace .image-viewer[open]')"));
+    await js("galleryQA.holdImageRead=true; const edit=[...galleryQA.original.querySelectorAll('button')].find(b=>b.textContent==='Edit Image');edit.focus();edit.click()");
+    await until("!!galleryQA.finishRead");
+    await js("document.querySelector('#chat-input').focus()");
+    await win.webContents.insertText('Keep typing during the image read');
+    await js('galleryQA.finishRead()');
+    await until("!!document.querySelector('.pinned-workspace[data-capture-tab=image-editor] .pane-content > *')");
+    assert(await js("document.activeElement===document.querySelector('#chat-input') && document.activeElement.value==='Keep typing during the image read'"));
+    await field('#chat-input','');
+    checks.push('Delayed Gallery to Editor handoff replaces only Gallery, keeping Chat focused with its draft intact');
     await click('[aria-label="Close side pane"]');
     await until('!document.querySelector(".split-chat")');
     assert(await js("!document.querySelector('#chat-input').closest('[inert]')"));

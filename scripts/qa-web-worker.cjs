@@ -61,7 +61,16 @@ app.whenReady().then(async()=>{
   assert(!fs.existsSync(path.join(work,'saved-selection.json')),'Research automatically indexed content.');
   const links=await win.webContents.executeJavaScript("[...document.querySelectorAll('.web-research-result a')].map(a=>a.href)");assert(links.some(u=>u==='https://site.example.com/release'));
   await win.webContents.executeJavaScript("[...document.querySelectorAll('button')].find(b=>b.textContent==='Save to Knowledge').click()");await until(()=>fs.existsSync(path.join(work,'saved-selection.json')));
+  // Reading a page must leave an unrelated active workflow intact, including
+  // when the selected page presents a challenge and the user retries.
+  const workflow=await browser.startWorkflow({profileId:browser.state().selected});
+  await remote.executeJavaScript("document.body.insertAdjacentHTML('beforeend','<input id=challenge type=password>')");
+  await assert.rejects(browser.researchExcerpt(),/login challenge/);
+  await remote.executeJavaScript("document.querySelector('#challenge').remove()");
+  assert.equal(browser.state().workflow.id,workflow.workflowId);
   await click('Use current Browser page');await until(()=>win.webContents.executeJavaScript("document.querySelector('.web-research-result')?.textContent.includes('User-selected browser excerpt')"));
+  assert.equal(browser.state().workflow.id,workflow.workflowId);
+  await browser.cancelWorkflow({workflowId:workflow.workflowId});
   const body=await win.webContents.executeJavaScript('document.body.textContent');assert(!/PASSWORD_SECRET|HIDDEN_TOKEN|AUTH_SECRET|token=SECRET/.test(body));
   await click('Recurring sources');await input('Source name','Owned monitor');await input('Source seed URL','https://site.example.com/release');await click('Add source');
   await until(()=>win.webContents.executeJavaScript("document.querySelector('.web-monitor-source')?.textContent.includes('Owned monitor')"));

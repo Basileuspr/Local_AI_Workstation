@@ -22,11 +22,14 @@ function coordinator(doc) {
     const dialog = modal(event.target);
     backdropStart = dialog && event.target === dialog && outsideBounds(dialog, event) ? dialog : null;
     if (dialog) return;
+    const pane = event.target?.closest?.('.split-chat > [data-capture-tab]');
     // Stop at a containing popup. This also keeps a parent menu open when the
     // clicked child is a portal outside the parent's DOM subtree.
     for (const layer of [...layers].reverse()) {
       const node = layer.node();
       if (!visible(node)) continue;
+      const owner = node.closest?.('.split-chat > [data-capture-tab]');
+      if (pane && owner && owner !== pane) continue;
       if (node.contains(event.target)) break;
       layer.dismiss('outside');
     }

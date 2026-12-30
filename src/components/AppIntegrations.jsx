@@ -5,10 +5,10 @@ import SoundOutputSettings from './SoundOutputSettings';
 import {audioOutput} from '../audioOutput';
 import './Tools.css';
 import './LinkedApps.css';
-import { takePianoSpotifyReference } from '../pianoSpotifyBridge';
+import { takePianoSpotifyReference, watchPianoSpotifyReference } from '../pianoSpotifyBridge';
 import { NavigationOpenContext } from './AppLayout';
-import { FloatingToolBoundsContext, avoidFloatingTool } from '../floatingToolBounds';
-import { visibleSurfaceBounds } from '../browserPlacement';
+import { FloatingToolBoundsContext } from '../floatingToolBounds';
+import { observeNativeSurface } from '../browserPlacement';
 import { useDispatch } from '../useStore';
 
 async function request(path, options) {
@@ -43,25 +43,18 @@ export default function AppIntegrations({active = true}) {
   }
   useEffect(() => {
     if (!active) return;
-    const reference = takePianoSpotifyReference();
-    if (reference) { setTab('spotify'); setSpotify(reference.url); setPianoReference(true); setNotice('Track reference from Mini Piano. Press Open Spotify player to load it, then Play to listen.'); }
+    return watchPianoSpotifyReference(() => {
+      const reference = takePianoSpotifyReference();
+      if (reference) { setTab('spotify'); setSpotify(reference.url); setPianoReference(true); setNotice('Track reference from Mini Piano. Press Open Spotify player to load it, then Play to listen.'); }
+    });
   }, [active]);
   useEffect(() => {if(active)refresh();}, [active]);
   useEffect(() => {if(recording || opening)return audioOutput.holdCapture();},[recording,opening]);
   useEffect(() => {if(active && tab==='spotify')void checkCapture();}, [active,tab]);
   useEffect(() => {
-    let alive = true;
-    const place = () => {
-      const bounds = visibleSurfaceBounds(surface.current);
-      const visible = active && embed?.service === tab && !!bounds && !drawerOpen;
-      desktop?.placeLinkedContent?.({visible,bounds:avoidFloatingTool(bounds,floatingTool)}).catch(() => {});
-    };
-    place();
-    if(!active || embed?.service !== tab) return;
-    const timer = setInterval(() => {if(alive)place();}, 200);
-    window.addEventListener('resize',place);
-    return () => {alive=false; clearInterval(timer); window.removeEventListener('resize',place); desktop?.placeLinkedContent?.({visible:false}).catch(() => {});};
-  },[active,tab,embed,drawerOpen,floatingTool]);
+    if (!desktop?.placeLinkedContent) return;
+    return observeNativeSurface(surface.current, active && embed?.service === tab && !drawerOpen, floatingTool, desktop.placeLinkedContent);
+  }, [active, tab, embed, drawerOpen, floatingTool, desktop]);
   useEffect(() => { mounted.current=true; return () => {
     mounted.current=false;capture.current?.cancel();capture.current=null;
     for(const url of urls.current)URL.revokeObjectURL(url);

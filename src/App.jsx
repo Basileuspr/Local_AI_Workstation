@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useCallback, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { actionPane } from './paneDialog';
 import { StoreProvider, useStore, useDispatch, useRefs } from "./useStore.jsx";
 import * as api from "./api";
 import { statusObserver } from "./appPolling";
@@ -91,9 +92,10 @@ function AppInner() {
   const chats = useDualChat();
   const chatState = useRef(chats); chatState.current = chats;
   const dualChat = state.activeSidebarTab === "chats" && chatWorkspace.pin?.kind === "chat";
+  const secondaryVisible = dualChat || chatWorkspace.carried === "second-chat";
   const [secondChatUsed, setSecondChatUsed] = useState(dualChat);
-  useEffect(() => { if (dualChat) setSecondChatUsed(true); }, [dualChat]);
-  useEffect(() => { if (!dualChat) chats.setFocused("primary"); }, [dualChat, chats.setFocused]);
+  useEffect(() => { if (secondaryVisible) setSecondChatUsed(true); }, [secondaryVisible]);
+  useEffect(() => { if (!secondaryVisible) chats.setFocused("primary"); }, [secondaryVisible, chats.setFocused]);
   const latestState = useRef(state);
   latestState.current = state;
   const dispatch = useDispatch();
@@ -105,17 +107,18 @@ function AppInner() {
   const [refreshing, setRefreshing] = useState(false);
   const [imageLibraryTarget, setImageLibraryTarget] = useState(null);
   const [queueDataset, setQueueDataset] = useState(null);
+  const [codingRequest, setCodingRequest] = useState(null);
   const [queueGeneration, setQueueGeneration] = useState(null);
   const [viewerInputs,setViewerInputs] = useState({});
   const [designExample, setDesignExample] = useState(null);
   function addDesignExample(id) {
     setDesignExample({ id });
-    dispatch({ type: 'SET_SIDEBAR_TAB', payload: 'design-programming' });
+    dispatch({ type: 'SET_SIDEBAR_TAB', payload: 'design-programming', sourceTab: 'styling-library' });
   }
-  function openBrowserSource(source) {
+  function openBrowserSource(source, sourceTab = 'browser') {
     if(!['html','css','js'].includes(source.kind))return;
     setViewerInputs(current=>({...current,[source.kind]:source}));
-    dispatch({type:'SET_SIDEBAR_TAB',payload:`${source.kind}-viewer`});
+    dispatch({type:'SET_SIDEBAR_TAB',sourceTab,payload:`${source.kind}-viewer`});
   }
   useEffect(() => {
     saveNavigation(state.activeSidebarTab, state.currentSessionId);
@@ -273,8 +276,9 @@ function AppInner() {
   const handleNewChat = useCallback(() => {
     ++sessionNavigation.current;
     refs.pendingChatCreation = null;
+    chats.setFocused("primary");
     dispatch({ type: "START_NEW_CHAT" });
-  }, [dispatch, refs]);
+  }, [dispatch, refs, chats.setFocused]);
 
   // Used only by explicit submissions that need a persistent session.
   const handleCreateChat = useCallback(async () => {
@@ -303,19 +307,31 @@ function AppInner() {
 
   const handleLoadSession = useCallback(
       async (sessionId, targetMessageId = "") => {
-        if (sessionId === chatState.current.secondary.sessionId) {
-          chatWorkspace.setPin({ kind: "chat", sessionId });
-          dispatch({ type: "SET_SIDEBAR_TAB", payload: "chats", primary: true });
-          chats.setFocused("secondary");
-          if (targetMessageId) await chats.controller.current?.load(sessionId, targetMessageId);
-          return true;
-        }
+        const owner = actionPane();
+        const sourceTab = owner?.dataset.captureTab;
         const navigation = ++sessionNavigation.current;
+        const showSecondary = async () => {
+          const other = refs.chatNeighbor || refs.oppositePane?.(sourceTab);
+          if (other && !["chats","second-chat","chat-attachment"].includes(other)) {
+            dispatch({ type:"SET_SIDEBAR_TAB", payload:other, primary:true });
+            chatWorkspace.setPair({primary:other, tab:"second-chat"});
+          } else {
+            chatWorkspace.setPin({ kind:"chat", sessionId });
+            dispatch({ type:"SET_SIDEBAR_TAB", payload:"chats", primary:true });
+          }
+          chats.setFocused("secondary");
+          if (targetMessageId && chats.controller.current) return chats.controller.current.load(sessionId, targetMessageId);
+          return true;
+        };
+        if (sessionId === chatState.current.secondary.sessionId) return showSecondary();
         try {
           const session = await api.loadSession(sessionId);
-          if (navigation !== sessionNavigation.current) return;
-          if (sessionId === chatState.current.secondary.sessionId) {
-            chatWorkspace.setPin({ kind: "chat", sessionId }); chats.setFocused("secondary"); return true;
+          if (navigation !== sessionNavigation.current || owner?.hidden || owner?.isConnected === false) return false;
+          if (sessionId === chatState.current.secondary.sessionId) return showSecondary();
+          if (sourceTab && latestState.current.activeSidebarTab === "chats") {
+            if (refs.chatNeighbor) chatWorkspace.setPair({primary:"chats", tab:refs.chatNeighbor});
+            else if (refs.oppositePane("chats") === "second-chat")
+              chatWorkspace.setPair({primary:"chats", tab:"second-chat", sessionId:chatState.current.secondary.sessionId});
           }
         dispatch({
           type: "SET_SESSION",
@@ -331,7 +347,7 @@ function AppInner() {
         const sessions = await api.listSessions();
         dispatch({ type: "SET_SESSIONS", payload: sessions });
           if (targetMessageId && navigation === sessionNavigation.current) {
-          dispatch({ type: "SET_SIDEBAR_TAB", payload: "chats" });
+          dispatch({ type: "SET_SIDEBAR_TAB", payload: "chats", sourceTab });
           dispatch({ type: "SET_SCROLL_TARGET", payload: targetMessageId });
         }
       } catch (err) {
@@ -350,18 +366,20 @@ function AppInner() {
   }, [dispatch, sessionGallery.refresh]);
 
   async function openQueueDestination(destination) {
+    const sourceTab = actionPane()?.dataset.captureTab;
     if (destination.sessionId && destination.sessionId !== state.currentSessionId) {
       if (!await handleLoadSession(destination.sessionId)) throw new Error("The source chat could not be opened. It may have been removed.");
     }
+    if (destination.tab === 'chats' && destination.sessionId === chatState.current.secondary.sessionId) return;
     if (destination.workflowId) {
       const workflow = await getWorkflow(destination.workflowId);
-      dispatch({ type: workflow.mode === "scene" ? "OPEN_ITERATIVE_SCENE" : "OPEN_IMAGE_WORKFLOW", payload: destination.workflowId });
+      dispatch({ sourceTab, type: workflow.mode === "scene" ? "OPEN_ITERATIVE_SCENE" : "OPEN_IMAGE_WORKFLOW", payload: destination.workflowId });
       return;
     }
     if (destination.projectId) dispatch({ type: "SET_ACTIVE_LORA_PROJECT", payload: destination.projectId });
     if (destination.datasetId) setQueueDataset({ id: destination.datasetId, request: Date.now() });
     if (destination.tab === 'generate') setQueueGeneration({mode: destination.generationMode || 'images', request: Date.now()});
-    dispatch({ type: "SET_SIDEBAR_TAB", payload: destination.tab });
+    dispatch({ sourceTab, type: "SET_SIDEBAR_TAB", payload: destination.tab });
   }
 
   const handleSessionRenamed = useCallback(async () => {
@@ -414,8 +432,35 @@ function AppInner() {
   const pinnedTab = activeTab === "chats"
     ? dualChat ? "second-chat" : chatWorkspace.pin?.kind === "tool" ? chatWorkspace.pin.tab : chatWorkspace.pin ? "chat-attachment" : null
     : chatWorkspace.workspacePin?.tab || null;
-  useLayoutEffect(() => { refs.pinnedTab = pinnedTab; }, [refs, pinnedTab]);
-  const pinnedTitle = activeTab === "chats" ? chatWorkspace.title : appTabLabels[pinnedTab];
+  const {setPair} = chatWorkspace;
+  useLayoutEffect(() => {
+    refs.chatNeighbor = activeTab === 'chats' && chatWorkspace.pin?.kind === 'tool' ? pinnedTab
+      : activeTab !== 'chats' && (pinnedTab === 'chats' || pinnedTab === 'second-chat') ? activeTab : null;
+    refs.oppositePane = source => source === activeTab ? pinnedTab : source && source === pinnedTab ? activeTab : null;
+    refs.routeWorkspace = (action, destination) => {
+      if (action.primary) { setPair(null); return action; }
+      const source = action.sourceTab || actionPane()?.dataset.captureTab;
+      const target = resolveActiveTab(destination);
+      if (source && source !== activeTab && source !== pinnedTab) return null;
+      if (destination === 'coding-coordinator') setCodingRequest({});
+      if (target === 'generate' && action.generationMode) setQueueGeneration({mode:action.generationMode});
+      if (!pinnedTab) return action;
+      if (target === pinnedTab) return {...action, pinnedTab:destination};
+      if (action.type === "START_NEW_CHAT" && target === activeTab && pinnedTab !== "chat-attachment")
+        setPair({primary:activeTab, tab:pinnedTab, sessionId:chatState.current.secondary.sessionId});
+      if (target !== activeTab && source) {
+        if (source === pinnedTab) {
+          setPair({primary:activeTab, tab:target});
+          return {...action, pinnedTab:destination};
+        }
+        setPair({primary:target, tab:pinnedTab, sessionId:chatState.current.secondary.sessionId});
+      }
+      return action;
+    };
+    return () => { delete refs.routeWorkspace; };
+  }, [refs, activeTab, pinnedTab, chatWorkspace.pin?.kind, setPair]);
+  const pinnedTitle = pinnedTab === 'second-chat' ? 'Chat B · Separate conversation'
+    : activeTab === "chats" || pinnedTab === 'chat-attachment' ? chatWorkspace.title : appTabLabels[pinnedTab];
   const [modelViewerUsed, setModelViewerUsed] = useState(false);
   const modelViewerVisible = visible("3d-viewer");
   useEffect(() => { if (modelViewerVisible) setModelViewerUsed(true); }, [modelViewerVisible]);
@@ -425,7 +470,7 @@ function AppInner() {
   useEffect(() => { if (designVisible) setDesignUsed(true); }, [designVisible]);
   const designPane = (tab, content) => <div className="pane" data-capture-tab={tab} hidden={!visible(tab)}>
     <DesignWorkspace tab={tab} active={visible(tab)} pendingFocus={designTabFocus}
-      onNavigate={target => dispatch({ type: 'SET_SIDEBAR_TAB', payload: target })}>{content}</DesignWorkspace>
+      onNavigate={target => dispatch({ type: 'SET_SIDEBAR_TAB', payload: target, sourceTab: tab })}>{content}</DesignWorkspace>
   </div>;
 
   return (
@@ -433,7 +478,7 @@ function AppInner() {
     <AnalyzeIterateProvider>
     <ImageDestinationsProvider>
     <CharacterWorkspaceProvider onNavigate={tab => dispatch({type:'SET_SIDEBAR_TAB',payload:tab})} onOpenDestination={openQueueDestination}>
-      <AppLayout activeTab={activeTab} onRefresh={refreshCurrentView} refreshing={refreshing}
+      <AppLayout activityNotice={<ChatActivityNotice />} activeTab={activeTab} onRefresh={refreshCurrentView} refreshing={refreshing}
         pinnedTab={pinnedTab} pinnedTitle={pinnedTitle}
         onUnpin={() => activeTab === "chats" ? chatWorkspace.setPin(null) : chatWorkspace.setWorkspacePin(null)}
         pinNotice={activeTab === "chats" ? chatWorkspace.storageError : chatWorkspace.workspaceStorageError}
@@ -461,21 +506,21 @@ function AppInner() {
           </div>
           <div className="pane" data-capture-tab="tools" hidden={!visible("tools")}><Tools /></div>
           <div className="pane" data-capture-tab="shortcuts" hidden={!visible("shortcuts")}><ShortcutRegistry /></div>
-          {designPane('design-programming', (designVisible || designUsed) && <Suspense fallback={<p>Opening UI Playground…</p>}><DesignPlayground active={designVisible} incomingExample={designExample} onEdit={openBrowserSource} /></Suspense>)}
+          {designPane('design-programming', (designVisible || designUsed) && <Suspense fallback={<p>Opening UI Playground…</p>}><DesignPlayground active={designVisible} incomingExample={designExample} onEdit={source => openBrowserSource(source, 'design-programming')} /></Suspense>)}
           {designPane('markdown', <MarkdownViewer />)}
-          <div className="pane" data-capture-tab="coordinator" hidden={!visible('coordinator')}><Suspense fallback={<p>Opening Coordinator…</p>}><Coordinator active={visible('coordinator')} legacyCoding={state.activeSidebarTab === 'coding-coordinator'} onNavigate={tab => dispatch({ type: 'SET_SIDEBAR_TAB', payload: tab })}/></Suspense></div>
+          <div className="pane" data-capture-tab="coordinator" hidden={!visible('coordinator')}><Suspense fallback={<p>Opening Coordinator…</p>}><Coordinator active={visible('coordinator')} legacyCoding={state.activeSidebarTab === 'coding-coordinator'} codingRequest={codingRequest} onNavigate={tab => dispatch({ type: 'SET_SIDEBAR_TAB', payload: tab })}/></Suspense></div>
           <div className="pane" data-capture-tab="testing-lab" hidden={!visible('testing-lab')}><Suspense fallback={<p>Opening Testing Lab…</p>}><TestingLab active={visible('testing-lab')} /></Suspense></div>
           <div className="pane" data-capture-tab="reverse-engineer" hidden={!visible('reverse-engineer')}><Suspense fallback={<p>Opening Reverse Engineer…</p>}><ReverseEngineer active={visible('reverse-engineer')} /></Suspense></div>
           <div className="pane" data-capture-tab="phone" hidden={!visible('phone')}><Suspense fallback={<p>Opening Phone…</p>}><PhoneWorkspace active={visible('phone')} /></Suspense></div>
           <div className="pane" data-capture-tab="browser" hidden={!visible("browser")}><ViewerBrowser active={visible("browser")} onOpenSource={openBrowserSource}/></div>
           <div className="pane" data-capture-tab="reels-analyzer" hidden={!visible("reels-analyzer")}><Suspense fallback={<p>Opening Reels Analyzer…</p>}><ReelsAnalyzer active={visible("reels-analyzer")} models={state.models} defaultModel={state.summaryModel||state.selectedModel}/></Suspense></div>
-          <div className="pane" data-capture-tab="web-system" hidden={!visible("web-system")}><Suspense fallback={<p>Opening web workspace…</p>}><WebWorkspace active={visible("web-system")} models={state.models} defaultModel={state.summaryModel||state.selectedModel} chatModel={state.selectedModel} onOpenSession={async id => {const loaded=await handleLoadSession(id);if(loaded)dispatch({type:'SET_SIDEBAR_TAB',payload:'chats'});return loaded;}} isGenerating={state.isGenerating}/></Suspense></div>
+          <div className="pane" data-capture-tab="web-system" hidden={!visible("web-system")}><Suspense fallback={<p>Opening web workspace…</p>}><WebWorkspace active={visible("web-system")} models={state.models} defaultModel={state.summaryModel||state.selectedModel} chatModel={state.selectedModel} onOpenSession={async id => {const loaded=await handleLoadSession(id);if(loaded && id!==chatState.current.secondary.sessionId)dispatch({type:'SET_SIDEBAR_TAB',payload:'chats',sourceTab:'web-system'});return loaded;}} isGenerating={state.isGenerating}/></Suspense></div>
           <div className="pane" data-capture-tab="3d-viewer" hidden={!modelViewerVisible}>{(modelViewerVisible || modelViewerUsed) && <Suspense fallback={<p>Opening 3D Viewer & Editor…</p>}><ModelViewer /></Suspense>}</div>
           <div className="pane" data-capture-tab="local-files" hidden={!visible("local-files")}><Suspense fallback={<p>Opening Local Files…</p>}><LocalFiles active={visible("local-files")}/></Suspense></div>
           <div className="pane" data-capture-tab="document-editor" hidden={!visible("document-editor")}><Suspense fallback={<p>Opening Document Editor…</p>}><DocumentEditor active={visible("document-editor")}/></Suspense></div>
           {designPane('html-viewer', <CodeViewer kind="html" incoming={viewerInputs.html} />)}
           {designPane('css-viewer', <CodeViewer kind="css" incoming={viewerInputs.css} />)}
-          {designPane('styling-library', <Suspense fallback={<p>Opening Styling Library…</p>}><StylingLibrary active={visible('styling-library')} onEdit={openBrowserSource} onAddToPlayground={addDesignExample} /></Suspense>)}
+          {designPane('styling-library', <Suspense fallback={<p>Opening Styling Library…</p>}><StylingLibrary active={visible('styling-library')} onEdit={source => openBrowserSource(source, 'styling-library')} onAddToPlayground={addDesignExample} /></Suspense>)}
           <div className="pane" data-capture-tab="sound-mixer" hidden={!visible("sound-mixer")}><Suspense fallback={<p>Opening Sound Mixer…</p>}><SoundMixer active={visible("sound-mixer")}/></Suspense></div>
           {designPane('js-viewer', <CodeViewer kind="js" incoming={viewerInputs.js} />)}
           <div className="pane" data-capture-tab="spreadsheets" hidden={!visible("spreadsheets")}><SpreadsheetViewer /></div>
@@ -529,10 +574,10 @@ function AppInner() {
             </div>
             </ChatPaneProvider>
           </div>
-          <div className="pane second-chat-pane" data-capture-tab="second-chat" hidden={activeTab !== "chats" || !dualChat}>
-            {(dualChat || secondChatUsed) && <SecondChat active={activeTab === "chats" && dualChat} dual={dualChat} primarySessionId={state.currentSessionId}
+          <div className="pane second-chat-pane" data-capture-tab="second-chat" hidden={!secondaryVisible}>
+            {(secondaryVisible || secondChatUsed) && <SecondChat active={secondaryVisible} dual={dualChat} primarySessionId={state.currentSessionId}
               targetSessionId={dualChat ? chatWorkspace.pin.sessionId : null}
-              onSelection={sessionId => { if (dualChat) chatWorkspace.setPin({ kind: "chat", sessionId }); }}
+              onSelection={sessionId => { if (dualChat && sessionId !== chatWorkspace.pin.sessionId) chatWorkspace.setPin({ kind: "chat", sessionId }); }}
               onSessionSaved={handleSessionSaved} />}
           </div>
 
@@ -564,11 +609,10 @@ function AppInner() {
           <div className="pane" data-capture-tab="character-parts" hidden={!visible("character-parts")}>
             <CharacterStudio active={visible("character-parts")} openDataset={queueDataset} />
           </div>
-          <div className="pane" data-capture-tab="chat-attachment" hidden={activeTab !== "chats" || !chatWorkspace.pin || ["tool", "chat"].includes(chatWorkspace.pin.kind)}>
-            <ChatSideContent active={activeTab === "chats"} />
+          <div className="pane" data-capture-tab="chat-attachment" hidden={pinnedTab !== "chat-attachment"}>
+            <ChatSideContent active={pinnedTab === "chat-attachment"} />
           </div>
       </AppLayout>
-      <ChatActivityNotice />
         <Toast />
         <EmojiPicker />
     </CharacterWorkspaceProvider>

@@ -23,6 +23,16 @@ const previous = window.fetch;
 const chat = qa.chat = {id: 'gallery-chat', title: 'Gallery chat', revision: 'v1', messages: []};
 window.fetch = async (input, options = {}) => {
   const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+  if (qa.holdImageRead && url.pathname.startsWith('/sessions/fixture/images/by-id/')) {
+    return new Promise(resolve => {
+      qa.finishRead = () => {
+        qa.holdImageRead = false;
+        const canvas = document.createElement('canvas');
+        canvas.width = 48; canvas.height = 48;
+        canvas.toBlob(blob => resolve(new Response(blob)), 'image/png');
+      };
+    });
+  }
   if (url.pathname === '/models') return json({models: [{name:'Gallery model', capabilities:['completion'], context_length:8192}]});
   if (url.pathname === '/status') return json({backend:{ok:true},ollama:{reachable:true},models:{chat_count:1},knowledge_base:{ok:true,documents:0}});
   if (url.pathname === '/sessions/list') return json({sessions: chat.messages.length ? [{id:chat.id,title:chat.title,message_count:chat.messages.length}] : []});

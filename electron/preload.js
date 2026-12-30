@@ -125,6 +125,8 @@ contextBridge.exposeInMainWorld("workstationDesktop", {
     startMediaManager: () => ipcRenderer.invoke("media-manager:start"),
     mediaManagerStatus: () => ipcRenderer.invoke("media-manager:status"),
     ...browserControls('viewer-browser','browser-window:new'),
+    researchBrowser: browserControls('research-browser','research-browser:new'),
+    readResearchFallback: id => ipcRenderer.invoke('web-research:readFallback',id),
     reelsBrowser: browserControls('reels-browser','reels-browser:new'),
     reelsState: () => ipcRenderer.invoke('reels:state'),
     webBackground: enabled => ipcRenderer.invoke('web-research:background',enabled),

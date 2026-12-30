@@ -101,10 +101,9 @@ export default function MessageList({ active = true, onNewChat, onSessionSaved }
     finally { pinRequests.current.delete(message.id); setPinBusy([...pinRequests.current]); }
   }
   useEffect(() => {
-    if (!pane.focused) return;
-    chatSpeech.configure({sessionId:currentSessionId,active,preferences:state.voiceOutput});
-  },[currentSessionId,active,state.voiceOutput,pane.focused]);
-  useEffect(() => () => chatSpeech.stop(),[]);
+    chatSpeech.configure({paneId:pane.id,focused:pane.focused,sessionId:currentSessionId,active,preferences:state.voiceOutput});
+  },[currentSessionId,active,state.voiceOutput,pane.id,pane.focused]);
+  useEffect(() => () => chatSpeech.unregister(pane.id),[pane.id]);
 
   /**
    * Where to load a message image from.
@@ -246,14 +245,17 @@ export default function MessageList({ active = true, onNewChat, onSessionSaved }
         node.dataset.followBottom = String(node.scrollHeight - node.scrollTop - node.clientHeight < 64);
       }}
       onDragEnter={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return;
         e.preventDefault();
         setDragActive(true);
       }}
-      onDragOver={(e) => e.preventDefault()}
+      onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
       onDragLeave={(e) => {
-        if (e.currentTarget === e.target) setDragActive(false);
+        if (!e.currentTarget.contains(e.relatedTarget)) setDragActive(false);
       }}
       onDrop={(e) => {
+        setDragActive(false);
+        if (!e.dataTransfer.files.length) return;
         e.preventDefault();
         handleFiles(e.dataTransfer.files);
       }}

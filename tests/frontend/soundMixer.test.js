@@ -123,7 +123,7 @@ describe('mixer settings and measured signal',()=>{
   });
 });
 describe('bounded desktop player mixer',()=>{
-  const valid={volume:.8,muted:false,channels:{browser:{volume:.5,muted:false},'reels-analyzer':{volume:.75,muted:true},'media-manager':{volume:1,muted:true},integrations:{volume:.3,muted:false}}};
+  const valid={volume:.8,muted:false,channels:{browser:{volume:.5,muted:false},'web-system':{volume:1,muted:false},'reels-analyzer':{volume:.75,muted:true},'media-manager':{volume:1,muted:true},integrations:{volume:.3,muted:false}}};
   it('rejects invalid IPC values and strips unknown data',()=>{
     expect(()=>nativeMixer.normalizeNativeMix({...valid,volume:Infinity})).toThrow();expect(()=>nativeMixer.normalizeNativeMix({...valid,channels:{...valid.channels,browser:{volume:'bad',muted:false}}})).toThrow();
     expect(nativeMixer.normalizeNativeMix({...valid,code:'unsafe'})).toEqual(valid);

@@ -1,7 +1,7 @@
 export const webNavigationHelp = ['Web navigation', [
   ['Web', 'Expand Web in the main navigation for Browser, Research & Sources, and Reels Analyzer. Find a tab also searches these tools; Arrange can move the Web group and its tools. HTML, CSS, JavaScript, Markdown and the Styling Library are inside Design & Programming.'],
   ['Choose a web tool', 'Browser is for interactive pages and account profiles. Research & Sources contains Search & preview, Live research, Recurring sources and Import page. Reels Analyzer uses a manually signed-in account conversation and installed local analysis models.'],
-  ['Browser and Reels side by side', 'Choose either tool in Side pane to use both together. Reels has its own tabs, sign-ins and volume control. Sign in once in Reels, using your original profile for any saved batches. Bookmarks are shared. Research uses the main Browser for explicit page capture. Public retrieval uses neither account.'],
+  ['Browser and Reels side by side', 'Choose either tool in Side pane to use both together. Reels has its own tabs, sign-ins and volume control. Sign in once in Reels, using your original profile for any saved batches. Bookmarks are shared. The Live research browser also has its own tabs and sign-ins. Public retrieval uses no browser account.'],
 ]];
 
 export const webHelp = {
@@ -18,7 +18,7 @@ export const webHelp = {
     ['Research question / Local model / Research now', 'Ask a focused question using an installed local text model. Search and bounded public-page retrieval supply cited evidence; check quotes and coverage before relying on the answer.'],
     ['Source URLs / Page limit / Follow useful links', 'Optionally provide public seed addresses, retrieve up to six pages, and allow bounded link following. Private-network and credential-bearing addresses are rejected.'],
     ['Search provider / Save search provider', 'Uses the same saved Brave, SearXNG or limited Wikipedia provider as Search & preview. General search requires a configured provider. Failures appear in Coverage.'],
-    ['Browser fallback / Use current Browser page', 'Manually open an unreadable page in the shared Browser and capture its current rendered prose. Login challenges or page changes stop capture. This does not grant unattended access to account pages.'],
+    ['Browser fallback / Use research browser page', 'Open a separate page here and choose Use research browser page to capture its rendered text. Use current Browser page reads the main Browser tab instead. Login challenges or page changes stop capture.'],
     ['Cancel research / Discard research', 'Cancel stops active work; Discard clears its temporary evidence. Research stays in memory, expires after completion, and is lost on backend restart.'],
     ['Save to Knowledge', 'Explicitly saves one selected captured source through local embeddings. Research results are never indexed automatically.'],
   ]], ['Recurring sources', [

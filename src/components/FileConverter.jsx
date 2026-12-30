@@ -41,7 +41,8 @@ export default function FileConverter() {
       }
     } finally { setBusy(false); setProgress("Finished."); }
   }
-  return <section className="tools-workspace" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)setFiles(Array.from(e.dataTransfer.files));}}>
+  return <section className="tools-workspace" onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
+    onDrop={e => { if (!e.dataTransfer.files.length) return; e.preventDefault();if(!busy)setFiles(Array.from(e.dataTransfer.files));}}>
     <header className="tools-heading"><h1>File Converter</h1><p>Convert local still images while preserving the originals.</p></header>
     <ScrollToolbar as="div" label="Conversion controls" className="tools-toolbar"><button disabled={busy} onClick={()=>input.current.click()}>Choose images</button><input ref={input} hidden multiple type="file" accept="image/*" onChange={e=>{setFiles(Array.from(e.target.files));e.target.value="";}} />
       <label>Convert to <select disabled={busy} value={target} onChange={e=>setTarget(e.target.value)}>{["png","jpg","webp","bmp","tiff","ico"].map(format=><option key={format} value={format}>{format.toUpperCase()}</option>)}</select></label>

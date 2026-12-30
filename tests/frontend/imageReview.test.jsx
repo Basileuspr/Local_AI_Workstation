@@ -1,4 +1,5 @@
 import React from "react";
+import {createReviewEdits} from '../../src/reviewEdits';
 import { expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { matchesImageTags, reviewImages, isReviewUpload, reviewFileMessage, canReadReviewImage, completeReview } from "../../src/imageReview";
@@ -88,4 +89,34 @@ it('finishing review preserves likes and dislikes, including legacy ratings', ()
   expect(completeReview({rating:'liked'})).toEqual({review_status:'accepted',rating:'liked'});
   expect(completeReview({review_status:'rejected'})).toEqual({review_status:'rejected',rating:'disliked'});
   expect(completeReview({review_status:'reviewed'})).toEqual({review_status:'reviewed',rating:null});
+});
+
+it('coordinates only the shared record while Gallery and Review edit captions and tags', async () => {
+  const writes = [];
+  let release;
+  const attach = createReviewEdits(async (id, patch) => {
+    writes.push({id, ...patch});
+    if (patch.caption === 'first') await new Promise(resolve => {release = resolve;});
+    return {id, annotations:{caption:patch.caption}, tag_ids:patch.tag_ids};
+  });
+  let left, right, other;
+  const a = attach(images[1], next => {left=next;});
+  const b = attach(images[1], next => {right=next;});
+  const c = attach(images[0], next => {other=next;});
+  a.change('first');
+  const saving = a.save();
+  await Promise.resolve(); await Promise.resolve();
+  expect(right.caption).toBe('first');
+  b.change('second');
+  const newer = b.save();
+  release();
+  await Promise.all([saving, newer, a.tag('one',true), b.tag('two',true)]);
+  expect(writes.map(row=>row.caption).filter(Boolean)).toEqual(['first','second']);
+  expect(left).toMatchObject({caption:'second',saved:'second',tags:[...images[1].tag_ids,'one','two']});
+  expect(right).toEqual(left);
+  b.removeDeletedTags(new Set(['two']));
+  await a.tag('three', true);
+  expect(writes.at(-1).tag_ids).toEqual([...images[1].tag_ids,'one','three']);
+  expect(other).toMatchObject({caption:'',tags:['face']});
+  a.detach(); b.detach(); c.detach();
 });

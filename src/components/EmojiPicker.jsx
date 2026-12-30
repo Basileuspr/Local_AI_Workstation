@@ -44,6 +44,8 @@ export default function EmojiPicker() {
       const node = event.target;
       if (node.closest?.(".emoji-dialog, .emoji-launch, .emoji-dock")) return;
       if ((node.tagName === "TEXTAREA" || (node.tagName === "INPUT" && ["text", ""].includes(node.type))) && !node.disabled && !node.readOnly && !node.dataset.noEmoji) {
+        const nextPane = dialogPane(node);
+        if (dialog.current?.open && selection.current.owner && nextPane && nextPane !== selection.current.owner) return;
         if (dialog.current?.open) setOpen(false);
         setTarget(node);
       }

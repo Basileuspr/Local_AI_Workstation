@@ -308,6 +308,8 @@ function reduceState(state, action) {
       return { ...state, scrollTargetMessageId: "" };
 
     case "SET_SIDEBAR_TAB":
+      if (action.payload === "generate" && action.seed !== undefined)
+        return {...state, activeSidebarTab:destination("generate"), imageSettings:{...state.imageSettings, seed:action.seed}};
       return action.pinnedTab === action.payload ? state : { ...state, activeSidebarTab: action.payload };
 
     case "OPEN_INDEX_ENTRY":
@@ -566,9 +568,10 @@ export function StoreProvider({ children }) {
   // Read the current pair when the request arrives, including after an async
   // file read. Explicit sidebar and dock selections always change the primary.
   const dispatchToWorkspace = useCallback(action => {
-    const {pinnedTab} = refs.current;
-    const navigation = action.type === "SET_SIDEBAR_TAB" || action.type === "START_NEW_CHAT" || action.type.startsWith("OPEN_");
-    dispatch(navigation && pinnedTab && !action.primary ? {...action, pinnedTab} : action);
+    const destination = workspaceDestination(action);
+    const route = refs.current.routeWorkspace;
+    const next = destination && route ? route(action, destination) : action;
+    if (next) dispatch(next);
   }, []);
 
   return (
@@ -616,6 +619,25 @@ export function ChatStoreProvider({ children }) {
 
 export function useStore() {
   return useContext(StoreContext);
+}
+
+function workspaceDestination(action) {
+  switch (action.type) {
+    case "SET_SIDEBAR_TAB": return action.payload;
+    case "OPEN_IMAGE_WORKFLOW":
+    case "OPEN_ITERATIVE_SCENE": return "workflows";
+    case "OPEN_INDEX_ENTRY": return "library";
+    case "OPEN_KNOWLEDGE_NODE": return "knowledge";
+    case "START_NEW_CHAT": return "chats";
+  }
+}
+
+// Capture the source in the dispatch function so a delayed handoff follows
+// its own pane even if focus moved during an import or API call.
+export function PaneDispatch({tab, children}) {
+  const dispatch = useDispatch();
+  const send = useCallback(action => dispatch(workspaceDestination(action) ? {sourceTab: tab, ...action} : action), [dispatch, tab]);
+  return <DispatchContext.Provider value={dispatch && send}>{children}</DispatchContext.Provider>;
 }
 
 export function useDispatch() {

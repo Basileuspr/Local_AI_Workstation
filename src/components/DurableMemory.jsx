@@ -1,3 +1,4 @@
+import {canRestorePaneFocus} from '../paneDialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { memoryCategories, memoryDate, memoryDraft, memoryRequest, filterMemories } from '../durableMemory';
 import { confirmAction } from '../confirmAction';
@@ -41,7 +42,7 @@ export default function DurableMemory({ active = true }) {
     if (dirty && !await confirmAction('Discard the unsaved changes to this memory?')) return;
     editorReturnFocus.current = document.activeElement;
     setEditor(memory || {}); setDraft(memoryDraft(memory)); setNotice('');
-    requestAnimationFrame(() => textField.current?.focus());
+    requestAnimationFrame(() => canRestorePaneFocus(textField.current) && textField.current.focus());
   }
   async function closeEditor() {
     if (dirty && !await confirmAction('Discard the unsaved changes to this memory?')) return;
@@ -52,8 +53,8 @@ export default function DurableMemory({ active = true }) {
     requestAnimationFrame(() => {
       if (addButton.current?.closest('[hidden], [inert]')) return;
       const previous = editorReturnFocus.current;
-      if (previous?.isConnected && previous.getClientRects().length && !previous.disabled) previous.focus();
-      else addButton.current?.focus();
+      if (canRestorePaneFocus(previous) && previous.getClientRects().length && !previous.disabled) previous.focus();
+      else if (canRestorePaneFocus(addButton.current)) addButton.current.focus();
     });
   }
   async function perform(action, message) {

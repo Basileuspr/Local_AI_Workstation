@@ -1,6 +1,6 @@
 import {confirmAction} from '../confirmAction';
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useStore, useDispatch, useRefs } from "../useStore.jsx";
+import { useStore, useDispatch, useRefs, PaneDispatch } from "../useStore.jsx";
 import * as api from "../api";
 import { runtimeObserver } from "../appPolling";
 import { runtimeIndicator } from '../runtimeStatus';
@@ -282,11 +282,11 @@ export default function Sidebar({ pinnedTab, onLoadSession, onNewChat, onNavigat
         </div>
 
         <div hidden={panel !== "images"}>
-          <ImageGallery images={sessionImages} onOpen={onLoadSession} active={imagesActive ?? activeSidebarTab === "images"}
+          <PaneDispatch tab="images"><ImageGallery images={sessionImages} onOpen={onLoadSession} active={imagesActive ?? activeSidebarTab === "images"}
             sessionError={imageGalleryError}
             workspaceTarget={imageLibraryTarget} onNavigate={onNavigate}
             onImagesRemoved={galleryImagesRemoved}
-            onRemove={handleRemoveGalleryImage} onDelete={handlePermanentlyDeleteGalleryImage} />
+            onRemove={handleRemoveGalleryImage} onDelete={handlePermanentlyDeleteGalleryImage} /></PaneDispatch>
         </div>
 
 

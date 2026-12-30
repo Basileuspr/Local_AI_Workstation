@@ -14,12 +14,12 @@ app.whenReady().then(async()=>{
     ipcMain.handle(match[2],()=>({ready:false,available:false,error:'QA preview; service unavailable.'}));
   }
   for(const match of bridgeSource.matchAll(/ipcRenderer\.invoke\(channel\+'(:\w+)'/g)) {
-    for(const channel of ['viewer-browser','reels-browser'])ipcMain.handle(channel+match[1],()=>({ready:false,available:false}));
+    for(const channel of ['viewer-browser','reels-browser','research-browser'])ipcMain.handle(channel+match[1],()=>({ready:false,available:false}));
   }
   win=new BrowserWindow({show:false,width:1280,height:720,webPreferences:{offscreen:true,sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false,preload:path.join(__dirname,'../electron/preload.js')}});
   win.webContents.on('console-message',event=>{if(event.level==='error')console.error('Renderer: '+event.message);});
   const service=createWorkspaceFind({ipcMain,getWindow:()=>win,trustedDesktop:event=>event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame,
-    targets:Object.fromEntries(['browser','reels-analyzer','media-manager','integrations'].map(target=>[target,()=>{const view=guests.get(target);return view?.getVisible()?view.webContents:null;}]))});
+    targets:Object.fromEntries(['browser','reels-analyzer','web-system','media-manager','integrations'].map(target=>[target,()=>{const view=guests.get(target);return view?.getVisible()?view.webContents:null;}]))});
   service.watchHost(win.webContents);
   const js=async code=>{try{return await win.webContents.executeJavaScript(code);}catch(error){console.error('QA operation: '+code);throw error;}};
   const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -99,7 +99,7 @@ app.whenReady().then(async()=>{
   await fill('[aria-label="Find text"]','Speech');await wait("CSS.highlights.get('workspace-find-all')?.size>0",'pinned matches');
   check('Pinned search highlights only the pinned pane',await js("[...CSS.highlights.get('workspace-find-all')].every(range=>range.startContainer.parentElement.closest('[data-capture-tab]').dataset.captureTab==='sound-mixer')"));
   await js("document.querySelector('[aria-label=\"Close side pane\"]').click()");await wait("!document.querySelector('.workspace-find')",'unpin closes');check('Unpin closes stale search');
-  for(const target of ['browser','reels-analyzer','media-manager','integrations']){
+  for(const target of ['browser','reels-analyzer','web-system','media-manager','integrations']){
     await navigate(target);
     const view=new WebContentsView({webPreferences:{offscreen:true,sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
     guests.set(target,view);view.setBounds({x:400,y:300,width:600,height:300});win.contentView.addChildView(view);view.setVisible(true);service.watch(view.webContents,target);

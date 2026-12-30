@@ -21,6 +21,16 @@ export default function WebWorkspace({active,models=[],defaultModel='',chatModel
   const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[limits,setLimits]=useState({max_pages:6,follow_links:true});
   const running=job&&['PENDING','RUNNING'].includes(job.status);
   const desktop=window.workstationDesktop;
+  const fallback=desktop?.researchBrowser;
+  const [openedPage,setOpenedPage]=useState(null);
+  async function openFallback(url) {
+    const result=await perform(()=>fallback.navigateViewerBrowser(url));
+    if(result){setOpenedPage({});setBrowser(true);}
+  }
+  async function capturePage(read) {
+    const result=await perform(()=>read(job.id));
+    if(result)setJob(result);
+  }
   useEffect(()=>{if(!model&&models.length)setModel(models.find(m=>m.name===defaultModel)?.name||models[0].name);},[model,models,defaultModel]);
   useEffect(()=>{if(!active)return;let stopped=false,timer;
     const poll=async()=>{try{const next=await webSystem('/state');if(!stopped)setState(next);}catch(e){if(!stopped)setError(e.message);}finally{if(!stopped)timer=setTimeout(poll,3000);}};
@@ -68,11 +78,13 @@ export default function WebWorkspace({active,models=[],defaultModel='',chatModel
         {job.answer?.map((p,i)=><p key={i}>{p.text}{' '}{p.citations.map(id=>{const source=job.sources.find(s=>s.id===id);return source&&<a key={id} href={source.url} target="_blank" rel="noreferrer">[{id}] </a>;})}</p>)}
         {job.sources?.map(s=><div className="web-source-row" key={s.id}><span>[{s.id}] <a href={s.url} target="_blank" rel="noreferrer">{s.title||s.url}</a> · Retrieved {webTime(s.retrieved_at)}{s.kind==='rendered_browser'?' · User-selected browser excerpt':''}</span>
           <button disabled={busy||running} onClick={()=>saveKnowledge({research_id:job.id,source_ref:s.id})}>Save to Knowledge</button></div>)}
-        {!!job.failures?.length&&<details><summary>Coverage: {job.failures.length} retrieval/search issue(s)</summary>{job.failures.map((f,i)=><p key={i}>{f.url?<a href={f.url} target="_blank" rel="noreferrer">{f.url}</a>:f.stage} · {f.reason}{f.url&&<button disabled={busy||running||!desktop?.navigateViewerBrowser} onClick={()=>perform(async()=>{await desktop.navigateViewerBrowser(f.url);setBrowser(true);})}>Open in Browser</button>}</p>)}</details>}
+        {!!job.failures?.length&&<details><summary>Coverage: {job.failures.length} retrieval/search issue(s)</summary>{job.failures.map((f,i)=><p key={i}>{f.url?<a href={f.url} target="_blank" rel="noreferrer">{f.url}</a>:f.stage} · {f.reason}{f.url&&<button disabled={busy||running||!fallback?.navigateViewerBrowser} onClick={()=>openFallback(f.url)}>Open in research browser</button>}</p>)}</details>}
       </article>}
-      <div className="web-toolbar"><button aria-expanded={browser} aria-controls={`${id}-browser-fallback`} onClick={()=>setBrowser(v=>!v)}>{browser?'Hide browser fallback':'Browser fallback'}</button><button disabled={busy||running||!job||!desktop?.readWebResearchBrowser} onClick={async()=>{const result=await perform(()=>desktop.readWebResearchBrowser(job.id));if(result)setJob(result);}}>Use current Browser page</button></div>
+      <div className="web-toolbar"><button aria-expanded={browser} aria-controls={`${id}-browser-fallback`} onClick={()=>setBrowser(v=>!v)}>{browser?'Hide browser fallback':'Browser fallback'}</button><button disabled={busy||running||!job||!desktop?.readWebResearchBrowser} onClick={()=>capturePage(desktop.readWebResearchBrowser)}>Use current Browser page</button>
+        {browser&&<button disabled={busy||running||!job||!desktop?.readResearchFallback} onClick={()=>capturePage(desktop.readResearchFallback)}>Use research browser page</button>}
+      </div>
       <div id={`${id}-browser-fallback`} hidden={!browser}>
-      {browser&&<><p>Open a public page, complete any login manually, then explicitly capture its rendered text. Password fields and session secrets are excluded. Only this selected page is read; the monitor remains an HTTP crawler.</p><ViewerBrowser accountOnly active={active&&tab==='research'&&browser} onOpenSource={()=>{}}/></>}
+      {browser&&<><p>This research browser has separate tabs and sign-ins. Open a public page, sign in manually if needed, then select Use research browser page to capture its rendered text. Password fields and session secrets are excluded. Only this selected page is read. Recurring checks use public retrieval.</p><ViewerBrowser accountOnly research openedPage={openedPage} active={active&&tab==='research'&&browser} onOpenSource={()=>{}}/></>}
       </div>
     </div>
     <div {...panelProps('sources')}>

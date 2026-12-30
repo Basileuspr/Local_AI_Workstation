@@ -169,6 +169,7 @@ app.whenReady().then(async () => {
   assert.equal(await js("document.querySelector('#model-select-secondary').value"), "beta:latest");
   await send("a", "App A final"); await send("b", "App B final");
   await until(() => js("!!document.querySelector('.chat-activity-notice')"), "second pinned chat request notice");
+  assert(await js("document.querySelector('.chat-activity-notice').getBoundingClientRect().bottom <= document.querySelector('.workspace-panes').getBoundingClientRect().top"), "Status leaves both chat panes unobstructed");
   await release("App A final"); await release("App B final");
   await until(async () => (await api("/sessions/" + fixture.other)).messages.some(item => item.content.includes("Reply to App B final")), "complete app replies saved");
   await until(() => js("!document.querySelector('.chat-activity-notice')"), "complete app request notice finished");
@@ -252,6 +253,7 @@ app.whenReady().then(async () => {
     throw Error('Image-only session not found');
   };
   await js("document.querySelector('#new-chat-btn').click()");
+  await until(() => js("document.querySelector('#session-title').textContent === 'New Chat' && !document.querySelector('[data-capture-tab=second-chat]').hidden"), "new Chat A keeps Chat B visible");
   const imageChat = await submitImages(['Image-only-first.png', 'Image-only-second.png'], true);
   assert.deepEqual(imageChat.messages.map(message => message.role), ['user', 'user', 'assistant']);
   const imageFollowup = await submitImages(['Image-only-followup.png'], false);

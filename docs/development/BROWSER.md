@@ -25,16 +25,19 @@ address/title in memory. Selecting it loads that address again in the same
 profile. Cookies remain, but forms, navigation history and playback position can
 be lost. Tab addresses/titles are not saved for automatic startup restoration.
 
-Browser and Reels Analyzer each have a native page, tabs, navigation history,
+Browser, Reels Analyzer and the Live research browser each have their own
+native page, tabs, navigation history,
 sign-ins, privacy controls, suspension settings and a Sound Mixer channel. Select
-either workspace in **Side pane** to use both together. Shortcuts and Find follow
+a second workspace in **Side pane** to use any two together. Shortcuts and Find follow
 the focused page. Hiding Reels or running a batch leaves Browser available.
 Extra windows inherit the profile family of the page that opened them. The
 bookmark library remains shared.
 
-Research's explicit rendered-page fallback still uses the main Browser page.
-Public search, preview, imports and recurring checks use separate retrieval
-without Browser or Reels sign-ins.
+In Live research, **Use current Browser page** reads the main Browser. Open
+**Browser fallback** to navigate independently and use **Use research browser
+page** for that page. Each button takes a read-only snapshot of one document
+without taking control of the tab. Public search, preview, imports and recurring
+checks use separate retrieval without any of these sign-ins.
 
 Chromium owns playback, adaptive streaming and available hardware decoding.
 The host avoids unnecessary repaint/placement work while video plays and

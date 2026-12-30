@@ -4,7 +4,7 @@ import DeferredWorkspace from './DeferredWorkspace';
 import "./AppLayout.css";
 import "../atlasPages.css";
 import { ChatPinControls, WorkspacePinControls } from "../ChatWorkspace";
-import { useStore, useDispatch } from "../useStore";
+import { useStore, useDispatch, PaneDispatch } from "../useStore";
 import { layouts, liveCSS } from '../atlasLive';
 import ResizableDivider from "./ResizableDivider";
 import { AppearanceDialog } from "./AppearanceSettings";
@@ -43,7 +43,7 @@ function LayoutDock({ layout, activeTab }) {
 }
 for (const tool of designTools) titles[tool.id] = `Design & Programming · ${tool.label}`;
 
-export default function AppLayout({ activeTab, sidebar, children, onRefresh, refreshing = false, pinnedTab = null, pinnedTitle, onUnpin, pinNotice }) {
+export default function AppLayout({ activeTab, sidebar, children, onRefresh, refreshing = false, pinnedTab = null, pinnedTitle, onUnpin, pinNotice, activityNotice }) {
   const store = useStore(), sessionId = store?.currentSessionId || "draft";
   const atlas = store?.appearance?.atlas;
   const dock = layouts[atlas?.layout];
@@ -209,6 +209,7 @@ export default function AppLayout({ activeTab, sidebar, children, onRefresh, ref
         <AppUpdateCheck />
       </div>
       <div id="workspace-find-slot" />
+      {activityNotice}
       <StartupNotice />
       {atlas && <style>{liveCSS(atlas, store.appearance.motion === 'reduced')}</style>}
       {dock && <LayoutDock key={atlas.layout} layout={dock} activeTab={activeTab} />}
@@ -231,7 +232,7 @@ export default function AppLayout({ activeTab, sidebar, children, onRefresh, ref
               <NavigationOpenContext.Provider value={covered}>
                 <WorkspaceBoundary>
                   <DeferredWorkspace active={!child.props.hidden || child.props['data-capture-tab'] === 'chats'}>
-                    {child.props.children}
+                    <PaneDispatch tab={child.props['data-capture-tab']}>{child.props.children}</PaneDispatch>
                   </DeferredWorkspace>
                 </WorkspaceBoundary>
               </NavigationOpenContext.Provider>

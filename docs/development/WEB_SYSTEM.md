@@ -82,8 +82,11 @@ correct or that the whole web was searched. Explicit seed URLs can provide parti
 coverage when search fails. Questions, bodies and answers are temporary; discard,
 expiry and backend shutdown remove them. No automatic chat/Knowledge write occurs.
 
-For a JavaScript-only page, open it manually in Browser and explicitly use
-**Use current Browser page**. Bounded redacted prose is bound to the current
+For a JavaScript-only page, open **Browser fallback** in Live research and
+choose **Use research browser page**. This browser has separate tabs, sign-ins,
+privacy controls and a volume channel. Opening a failed source here leaves the
+main Browser and Reels pages alone. To capture an existing main Browser tab
+instead, choose **Use current Browser page**. Bounded redacted prose is bound to the current
 profile/document/URL. Login challenges or changed pages stop capture. Browser
 secrets and forms are excluded. Reels Analyzer has a separate account page
 that this action cannot read.

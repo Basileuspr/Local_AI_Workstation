@@ -176,7 +176,7 @@ const browserWindows = require('./browserWindows').createBrowserWindows({Browser
     createBrowser:options=>createViewerBrowser({WebContentsView,session,dialog,profileDirectory:app.getPath('userData'),...options}),
     onCreate:window=>attachWindowRendering({window,screen,log}),onError:error=>log.warn('Browser window cleanup failed:',error.message)});
 const {createBrowserPanes,registerBrowserPaneIpc}=require('./browserPanes');
-const {viewerBrowser,reelsBrowser}=createBrowserPanes({WebContentsView, session, dialog, getWindow:()=>mainWindow, watchFind:watchWorkspaceFind,
+const {viewerBrowser,reelsBrowser,researchBrowser}=createBrowserPanes({WebContentsView, session, dialog, getWindow:()=>mainWindow, watchFind:watchWorkspaceFind,
     profileRegistry:browserProfiles,beforeClearProfile:browserWindows.closeProfile,
     profileDirectory:app.getPath('userData'),workflowDirectory:browserWorkflowDirectory,
     prepareMedia:(id,body)=>browserMediaRequest(id,'verify',body),cancelMedia:id=>browserMediaRequest(id,'cancel').catch(()=>null)});
@@ -199,12 +199,12 @@ async function reelsBackendRequest(action, value={}) {
     return response.json();
 }
 const reelsAnalyzer=require('./reelsAnalyzer').createReelsAnalyzer({browser:reelsBrowser,request:reelsBackendRequest});
-const webResearch=require('./webResearch').createWebResearch({browser:viewerBrowser,request:async(route,body)=>{
+const webResearch=require('./webResearch').createWebResearch({browser:viewerBrowser,researchBrowser,request:async(route,body)=>{
     const response=await fetch(`http://127.0.0.1:${CONFIG.backendPort}${route}`,{method:'POST',redirect:'error',signal:AbortSignal.timeout(35000),
         headers:{'Content-Type':'application/json','x-law-session':sessionToken,'x-local-files':localFilesToken},body:JSON.stringify(body)});
     const data=await response.json();if(!response.ok)throw Error(typeof data.detail==='string'?data.detail:'Web operation unavailable.');return data;
 }});
-for(const action of ['background','read'])ipcMain.handle(`web-research:${action}`,async(event,value)=>{
+for(const action of ['background','read','readFallback'])ipcMain.handle(`web-research:${action}`,async(event,value)=>{
     if(!trustedDesktop(event))return {error:'Desktop access required.'};
     try{return await webResearch[action](value);}catch(error){return {error:require('./redactSecrets').redactSecrets(error.message).slice(0,400)};}
 });
@@ -218,12 +218,12 @@ registerBrowserBookmarkIpc({ipcMain,store:createBrowserBookmarks(app.getPath('us
     getWindow:event=>browserWindows.windowFor(event) || mainWindow});
 const linkedContent = require('./linkedContent').createLinkedContent({WebContentsView, session, getWindow:()=>mainWindow, watchFind:watchWorkspaceFind});
 workspaceFind = require('./workspaceFind').createWorkspaceFind({ipcMain, getWindow:()=>mainWindow, trustedDesktop,
-    targets: {'browser':()=>viewerBrowser.findContents(), 'reels-analyzer':()=>reelsBrowser.findContents(), 'media-manager':()=>mediaManager.findContents(), 'integrations':()=>linkedContent.findContents()}});
+    targets: {'browser':()=>viewerBrowser.findContents(), 'reels-analyzer':()=>reelsBrowser.findContents(), 'web-system':()=>researchBrowser.findContents(), 'media-manager':()=>mediaManager.findContents(), 'integrations':()=>linkedContent.findContents()}});
 ipcMain.handle('sound-mixer:configure', (event,value) => {
     if(!trustedDesktop(event))return {error:'Desktop access required.'};
     try {
         const mix=require('./soundMixer').normalizeNativeMix(value);
-        viewerBrowser.setMix(mix);reelsBrowser.setMix(mix);browserWindows.setMix(mix);mediaManager.setMix(mix);linkedContent.setMix(mix);
+        viewerBrowser.setMix(mix);reelsBrowser.setMix(mix);researchBrowser.setMix(mix);browserWindows.setMix(mix);mediaManager.setMix(mix);linkedContent.setMix(mix);
         return {applied:true};
     }catch(error){return {error:error.message};}
 });
@@ -269,7 +269,7 @@ registerMeshRepairIpc({ipcMain, service: meshRepair, trustedDesktop});
 require('./modelEditor').registerModelEditorIpc({ipcMain, dialog, getWindow: () => mainWindow, trustedDesktop});
 require('./paintFiles').registerPaintIpc({ipcMain, dialog, getWindow: () => mainWindow, trustedDesktop, BrowserWindow});
 const tabCapture = createTabCapture({ BrowserWindow, screen, clipboard, ClipboardItem, getWindow: () => mainWindow, mediaManager, viewerBrowser });
-registerBrowserPaneIpc({ipcMain,trustedDesktop,viewerBrowser,reelsBrowser,browserWindows,reelsAnalyzer,
+registerBrowserPaneIpc({ipcMain,trustedDesktop,viewerBrowser,reelsBrowser,researchBrowser,browserWindows,reelsAnalyzer,
     repaint:()=>windowRendering?.repaint()});
 let desktopActionBusy = false;
 ipcMain.handle("functions:copy-image", async (event, value) => {
@@ -1022,10 +1022,10 @@ async function createWindow() {
         if (isMainFrame) { linkedContent.hide(); playbackCapture.revokePlayback(mainWindow.webContents); }
     });
     mainWindow.once('closed', () => linkedContent.close());
-    mainWindow.webContents.on("did-start-navigation", (_event, _url, _inPlace, isMainFrame) => { if (isMainFrame) {mediaManager.hide();viewerBrowser.hide();reelsBrowser.hide();} });
+    mainWindow.webContents.on("did-start-navigation", (_event, _url, _inPlace, isMainFrame) => { if (isMainFrame) {mediaManager.hide();viewerBrowser.hide();reelsBrowser.hide();researchBrowser.hide();linkedContent.hide();} });
     mainWindow.webContents.on("render-process-gone", async (_event, details) => {
         mediaManager.hide();
-        viewerBrowser.hide();reelsBrowser.hide();
+        viewerBrowser.hide();reelsBrowser.hide();researchBrowser.hide();linkedContent.hide();
         if (isQuitting || details.reason === "clean-exit") return;
         const result = await dialog.showMessageBox({ type: "error", title: "Desktop view stopped",
             message: "The desktop renderer stopped. Saved data is still on disk; unsaved edits may be lost.",
@@ -1140,7 +1140,7 @@ const shutdown = createAppShutdown({
     app, log, stopBackend: stopPythonBackend,
     onBegin: () => { isQuitting = true; },
     dispose: [() => uiDesignMirror.dispose(), () => functionWorkflows.dispose(), () => tabCapture.dispose(), () => driveSpace.dispose(),
-        () => reelsAnalyzer.dispose(), () => mediaManager.dispose(), () => browserWindows.dispose(), () => viewerBrowser.dispose(), () => reelsBrowser.dispose(), () => meshRepair.dispose(),
+        () => reelsAnalyzer.dispose(), () => mediaManager.dispose(), () => browserWindows.dispose(), () => viewerBrowser.dispose(), () => reelsBrowser.dispose(), () => researchBrowser.dispose(), () => meshRepair.dispose(),
         // Close the renderer before stopping the API so polling and live streams
         // cannot keep submitting requests during Uvicorn's shutdown.
         () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.destroy(); }],

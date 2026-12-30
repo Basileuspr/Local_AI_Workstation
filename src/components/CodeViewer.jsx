@@ -18,7 +18,8 @@ export default function CodeViewer({ kind, incoming }) {
       setSource(await file.text()); setPreview(null); setError("");setOrigin(null);setNotice('');
     } catch (failure) { setError(failure.message); }
   }
-  return <section className="tools-workspace" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); void read(event.dataTransfer.files[0]); }}>
+  return <section className="tools-workspace" onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
+    onDrop={event => { if (!event.dataTransfer.files.length) return; event.preventDefault(); void read(event.dataTransfer.files[0]); }}>
     <header className="tools-heading"><h1>{styling ? "CSS / Styling Viewer" : `${label} Viewer`}</h1>{origin && <p>From {origin.url}{origin.truncated?' · Partial source (inspection size limit)':''}</p>}</header>
     <ScrollToolbar as="div" label="Code controls" className="tools-toolbar">
       <ActionMenu label="File actions" title={`${label} file actions`} actions={[

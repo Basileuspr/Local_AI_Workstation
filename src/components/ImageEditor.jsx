@@ -1,3 +1,4 @@
+import {dialogPane} from '../paneDialog';
 import ScrollToolbar from './ScrollToolbar';
 import { updateColorSample, removeColorSample } from '../imageEditorColors';
 import ImageMagic from './ImageMagic';
@@ -182,12 +183,13 @@ export default function ImageEditor({ inlineInput, onSave, onCancel }) {
   }
 
   async function makeGif() {
+    const owner = dialogPane();
     if (!destinations || lock.current) return;
     if (!session) { destinations.openGifMaker(); return; }
     lock.current = true; setExporting(true); setError("");
     try {
       const { blob } = await session.request("export", editRecipe(edit));
-      destinations.openGifMaker({ files: [new File([blob], editedFilename(session.name), { type: "image/png" })] });
+      destinations.openGifMaker({ files: [new File([blob], editedFilename(session.name), { type: "image/png" })] }, owner);
     } catch (failure) { setError(failure.message); }
     finally { lock.current = false; setExporting(false); }
   }

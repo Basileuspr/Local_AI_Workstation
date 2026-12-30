@@ -6,6 +6,15 @@ export function dialogPane(node = globalThis.document?.activeElement) {
   return node?.closest?.('.workspace-panes.split-chat > [data-capture-tab], .workspace-panes > [data-capture-tab][hidden]') || null;
 }
 
+// A delayed save or file read must not take the caret back from another pane.
+export function canRestorePaneFocus(node) {
+  if (!node?.isConnected || node.closest('[hidden],[inert]')) return false;
+  const owner = dialogPane(node);
+  if (!owner) return true;
+  const active = node.ownerDocument.activeElement;
+  return node.ownerDocument.hasFocus() && (active === node.ownerDocument.body || owner.contains(active));
+}
+
 // Sidebar panels can act on either member of the current pair.
 export function actionPane(node = document.activeElement) {
   const tab = node?.closest?.('[data-capture-sidebar]')?.dataset.captureSidebar;

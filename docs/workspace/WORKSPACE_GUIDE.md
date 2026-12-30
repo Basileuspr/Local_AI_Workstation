@@ -31,8 +31,10 @@ list to switch between **Chats**, **Image library** or **Prompt buttons**.
 For example, with Chat pinned beside Gallery, choose **Chats** to reopen a
 conversation or **+ New Chat** to start one while keeping the image visible.
 
-A link to a tool you already have pinned opens the requested item there. Use
-the navigation sidebar to make that tool the main workspace. Application
+A link to a visible tool opens the requested item there. A link to a third
+tool opens it in the pane you clicked. For example, **Edit Image** in a pinned
+Gallery opens the editor beside Chat. This leaves your saved pairings intact.
+Use the navigation sidebar to choose a main workspace. Application
 settings, updates, data resets and system file pickers can still cover the window.
 
 Use [Chat](../chat/CHAT_GUIDE.md) for exact response limits, thinking, attachments
@@ -67,6 +69,10 @@ guides; installation detection requires the Windows desktop. See the
 ## Web
 
 Expand **Web** for **Browser**, **Research & Sources**, and **Reels Analyzer**.
+Any two can run side by side with separate tabs, sign-ins and volume controls.
+Bookmarks are shared. In Live research, **Browser fallback** opens an independent
+page. Choose **Use research browser page** to read it, or **Use current Browser
+page** to read the selected main Browser tab.
 Research & Sources groups model-free search/preview, local-model research,
 recurring public sources, and the public page importer. Chat's Internet button
 remains a shortcut to that importer. Each Web tool's Info bubble explains its

@@ -1,3 +1,4 @@
+import {canRestorePaneFocus} from '../paneDialog';
 import PaneDialog from './PaneDialog';
 import { useEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
@@ -212,7 +213,9 @@ function RichDocumentEditor({ active }) {
       const src = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(new Error('Picture could not be read.')); reader.readAsDataURL(file); });
       const picture = await createImageBitmap(file);
       const width = Math.max(24, Math.min(480, picture.width)); picture.close();
-      editor.chain().focus().setImage({ src, width, alt: file.name.replace(/\.[^.]+$/, '') }).run();
+      const chain = editor.chain();
+      if (canRestorePaneFocus(editor.view.dom)) chain.focus();
+      chain.setImage({ src, width, alt: file.name.replace(/\.[^.]+$/, '') }).run();
       setTab('Picture Format');
     });
   }

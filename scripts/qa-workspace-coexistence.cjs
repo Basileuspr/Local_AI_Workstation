@@ -21,7 +21,7 @@ if(!process.versions.electron) {
   app.commandLine.appendSwitch('host-resolver-rules','MAP coexistence.example.com 127.0.0.1');
   app.commandLine.appendSwitch('no-proxy-server');
   app.commandLine.appendSwitch('disable-features','CalculateNativeWinOcclusion');
-  let win,browser,reels,server,view;const checks=[];
+  let win,browser,reels,research,server,view;const checks=[];
   const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   async function until(fn,label){for(let i=0;i<150;i++){if(await fn())return;await sleep(100);}throw Error('Timed out: '+label);}
   const watchdog=setTimeout(()=>{console.error('Coexistence QA exceeded two minutes');app.exit(1);},120000);
@@ -46,8 +46,8 @@ if(!process.versions.electron) {
     win.webContents.on('console-message',event=>{if(['error','warning'].includes(event.level))console.log('Renderer:',event.message);});
     const trusted=event=>event.sender===win.webContents && event.senderFrame===win.webContents.mainFrame && event.senderFrame.url.startsWith(host+'/');
     const find=require('../electron/workspaceFind').createWorkspaceFind({ipcMain,getWindow:()=>win,trustedDesktop:trusted,
-      targets:{browser:()=>browser.findContents(),'reels-analyzer':()=>reels.findContents()}});
-    ({viewerBrowser:browser,reelsBrowser:reels}=createBrowserPanes({WebContentsView,session,getWindow:()=>win,watchFind:find.watch,profileDirectory:path.join(work,'browser'),
+      targets:{browser:()=>browser.findContents(),'reels-analyzer':()=>reels.findContents(),'web-system':()=>research.findContents()}});
+    ({viewerBrowser:browser,reelsBrowser:reels,researchBrowser:research}=createBrowserPanes({WebContentsView,session,getWindow:()=>win,watchFind:find.watch,profileDirectory:path.join(work,'browser'),
       workflowDirectory:path.join(work,'workflows'),dialog:{showMessageBox:async()=>({response:1})},
       allowRequest:url=>{try{return new URL(url).origin===site;}catch{return false;}}}));
     ipcMain.on('app:connection',event=>{event.returnValue=trusted(event)?{base:'http://127.0.0.1:1',token:''}:null;});
@@ -58,7 +58,7 @@ if(!process.versions.electron) {
     ipcMain.handle('maintenance:import-status',()=>({active:false}));
     ipcMain.handle('github-publication:state',()=>({running:false}));
     ipcMain.handle('reels:state',()=>({batches:[],summaries:[],active:null}));
-    registerBrowserPaneIpc({ipcMain,trustedDesktop:trusted,viewerBrowser:browser,reelsBrowser:reels,reelsAnalyzer:{busy:()=>false}});
+    registerBrowserPaneIpc({ipcMain,trustedDesktop:trusted,viewerBrowser:browser,reelsBrowser:reels,researchBrowser:research,reelsAnalyzer:{busy:()=>false}});
     const js=code=>win.webContents.executeJavaScript(code);
     const settled=()=>js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
     const navigate=async tab=>{
@@ -132,10 +132,40 @@ if(!process.versions.electron) {
       await js("document.getElementById('app-workspace-panes').scrollTop=0");
     }
     win.setContentSize(1440,900);await settled();await js("document.querySelector('.viewer-browser').scrollTop=0");
-    for(const tab of ['markdown','audio','document-editor','reels-analyzer']) {
+    for(const tab of ['markdown','audio','document-editor','web-system','reels-analyzer']) {
       await navigate(tab);await select('[aria-label="Side pane workspace"]','browser');
       await until(()=>view.getVisible(),'Browser paired with '+tab);
       assert.equal(view.webContents,original);checks.push('Browser paired with '+tab);
+      if(tab==='web-system') {
+        const press=label=>js("[...document.querySelectorAll('.web-workspace button')].find(n=>n.textContent.trim()==="+JSON.stringify(label)+").click()");
+        const scroll=()=>js("document.querySelector('.web-workspace .browser-surface').scrollIntoView({block:'center'})");
+        const before=browser.state();
+        await until(()=>js("!!document.querySelector('.web-workspace .web-mode-tabs')"),'research tabs');
+        await js("(()=>{const n=document.querySelector('.pinned-workspace .browser-toolbar input');n.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(n,'unfinished address');n.dispatchEvent(new Event('input',{bubbles:true}))})()");
+        await press('Live research');
+        await js("document.querySelector('.web-workspace [aria-label=\"Research question\"]').focus()");
+        await press('Browser fallback');
+        await until(()=>research.state().ready,'research browser ready');
+        await js("workstationDesktop.researchBrowser.navigateViewerBrowser("+JSON.stringify(site+'/conversation')+")");
+        await scroll();
+        await until(()=>!research.state().loading && research.findContents(),'research alongside Browser');
+        const guest=research.findContents();
+        assert.notEqual(guest,original);assert.notEqual(guest.session,original.session);
+        await guest.executeJavaScript("document.querySelector('#draft').value='Keep research'");
+        const a=view.getBounds(),b=win.contentView.children.find(child=>child.webContents===guest).getBounds();
+        assert(b.height>50 && (a.x+a.width<=b.x+1 || b.x+b.width<=a.x+1),'research stays inside its pane');
+        await press('Hide browser fallback');
+        await until(()=>!research.findContents(),'hide only research');
+        assert.equal(browser.findContents(),original);
+        await press('Browser fallback');await scroll();
+        await until(()=>research.findContents()===guest,'restore same research tab');
+        assert.equal(await guest.executeJavaScript("document.querySelector('#draft').value"),'Keep research');
+        assert.equal(browser.state().url,before.url);assert.equal(browser.state().revision,before.revision);
+        assert.equal(browser.findContents(),original);assert(await original.executeJavaScript("!document.querySelector('video').paused"));
+        await new Promise(resolve=>setTimeout(resolve,1650));
+        assert.equal(await js("document.querySelector('.pinned-workspace .browser-toolbar input').value"),'unfinished address');
+        checks.push('Research fallback keeps a separate session, preserves its draft and leaves Browser playback alone');
+      }
       if(tab==='reels-analyzer') {
         const frames=()=>original.executeJavaScript("document.querySelector('video').getVideoPlaybackQuality().totalVideoFrames");
         const scrollPage=()=>js("document.querySelector('.reels-analyzer .browser-surface').scrollIntoView({block:'center'})");
@@ -201,6 +231,17 @@ if(!process.versions.electron) {
         const cleared=await js("workstationDesktop.reelsBrowser.clearViewerBrowserData('cache')");
         assert.equal(cleared.ready,false);assert.equal(cleared.error,'');assert(account.isDestroyed());
         assert.equal(browser.findContents(),original);assert.equal(browser.state().activeTabId,originalTab);
+        await navigate('web-system');await select('[aria-label="Side pane workspace"]','reels-analyzer');
+        await js("document.querySelector('.web-workspace .browser-surface').scrollIntoView({block:'center'})");
+        await until(()=>research.findContents() && reels.state().ready,'both embedded browser workspaces');
+        const retained=research.findContents();
+        await js("workstationDesktop.reelsBrowser.navigateViewerBrowser("+JSON.stringify(site+'/conversation')+")");
+        await scrollPage();
+        await until(()=>!reels.state().loading && reels.findContents(),'Reels beside Research');
+        assert.equal(research.findContents(),retained);
+        assert.notEqual(retained.session,reels.findContents().session);
+        assert.equal(await retained.executeJavaScript("document.querySelector('#draft').value"),'Keep research');
+        checks.push('Reels and Research remain separate when the main Browser is hidden');
         checks.push('Find follows the focused page in either pane order and clearing Reels cache leaves Browser untouched');
         checks.push('Reels and Browser render simultaneously with independent tabs, Ctrl+L/T, history, sign-ins, visibility and advancing playback');
       }
@@ -238,7 +279,7 @@ if(!process.versions.electron) {
     checks.push('Chat options leave Browser and its native video visible');
     fs.writeFileSync(path.join(work,'result.json'),JSON.stringify({passed:true,checks,simulatedInference:true,work},null,2));
     console.log(JSON.stringify({passed:true,checks:checks.length,work}));
-    clearTimeout(watchdog);await reels.dispose();await browser.dispose();win.destroy();server.close();app.quit();
+    clearTimeout(watchdog);await research.dispose();await reels.dispose();await browser.dispose();win.destroy();server.close();app.quit();
   }).catch(async error=>{console.error(error.stack||error);clearTimeout(watchdog);
     if(win&&!win.isDestroyed()) {
       console.error(await win.webContents.executeJavaScript('JSON.stringify({text:document.body.innerText.slice(0,1600),errors:window.workspaceControlsQA?.errors})').catch(()=>''));

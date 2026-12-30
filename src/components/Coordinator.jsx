@@ -4,11 +4,12 @@ import CoordinatorHarness from './CoordinatorHarness';
 import { coordinatorRequest, harnesses, harnessName, loadCoordinatorDraft, saveCoordinatorDraft } from '../coordinator';
 import './Coordinator.css';
 
-export default function Coordinator({ active = true, legacyCoding = false, onNavigate = () => {} }) {
+export default function Coordinator({ active = true, legacyCoding = false, codingRequest, onNavigate = () => {} }) {
   const [selected, setSelected] = useState(() => loadCoordinatorDraft('selection', { harness: 'coding' }).harness);
   const harness = harnesses.some(item => item.id === selected) ? selected : 'coding';
   const [history, setHistory] = useState([]), [error, setError] = useState(''), [warnings, setWarnings] = useState([]);
   const [requests, setRequests] = useState({});
+  useEffect(() => { if (codingRequest) setSelected('coding'); }, [codingRequest]);
   useEffect(() => { if (active && legacyCoding) setSelected('coding'); }, [active, legacyCoding]);
   useEffect(() => { saveCoordinatorDraft('selection', { harness }); }, [harness]);
   useEffect(() => {

@@ -117,11 +117,12 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
   }, [state.chatDraftVersion]);
   useEffect(() => {
     const stage = event => {
-      const target = event.detail?.paneId;
+      // Focus and a paste/drop can arrive before React commits the focus state.
+      const target = event.detail?.paneId || document.activeElement?.closest('[data-chat-pane]')?.dataset.chatPane;
       if (target ? !active || pane.id !== target : !receivesExternalEvents) return;
       event.preventDefault();
       if (attaching.current || isUploading) { showToast('Wait for the attachment save to finish, then add these images again.', 'error'); return; }
-      stageAttachments(target ? event.detail.files : event.detail);
+      stageAttachments(event.detail?.paneId ? event.detail.files : event.detail);
     };
     window.addEventListener('stage-chat-images', stage);
     return () => window.removeEventListener('stage-chat-images', stage);
@@ -595,7 +596,7 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
         }
         if (currentSessionRef.current === sessionId && focusState.current.active && focusState.current.focused
           && document.activeElement === document.body) textareaRef.current?.focus();
-        chatSpeech.completed({message:{...assistantMsg,content:fullResponse},sessionId,preferences:voiceOutputRef.current,
+        chatSpeech.completed({paneId:pane.id,message:{...assistantMsg,content:fullResponse},sessionId,preferences:voiceOutputRef.current,
           completed:replySaved && responseCompleted && !responseFailed && !wasStopped() && !/^\[Error:/.test(fullResponse)});
       }
     }

@@ -18,6 +18,14 @@ function fixture() {
 }
 
 describe('shared popup dismissal',()=>{
+  it('keeps the neighboring pane open without changing same-pane outside clicks',()=>{
+    const f=fixture(),left={},right={},a=vi.fn(),b=vi.fn();
+    const child=owner=>f.node({closest:selector=>selector.includes('split-chat')?owner:null});
+    const release=[registerPopupLayer(f.doc,{node:()=>child(left),dismiss:a}),registerPopupLayer(f.doc,{node:()=>child(right),dismiss:b})];
+    f.emit('pointerdown',{target:child(left)});
+    expect(a).toHaveBeenCalledWith('outside');expect(b).not.toHaveBeenCalled();
+    release.forEach(fn=>fn());
+  });
   it('can close obstructing menus without hiding content panels being searched',()=>{
     const f=fixture(), menu=vi.fn(), content=vi.fn(), hidden=vi.fn();
     const release=[registerPopupLayer(f.doc,{node:()=>f.node({menu:true}),dismiss:menu}),

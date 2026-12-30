@@ -19,9 +19,13 @@ export function ImageDestinationsProvider({ children }) {
   currentPrivacy.current = privacy;
   const [editorInput, setEditorInput] = useState(null);
   const [gifInput, setGifInput] = useState(null);
-  function openGifMaker({ images = [], files = [] } = {}) {
+  function requireVisible(owner) {
+    if (owner?.hidden || owner?.isConnected === false) throw Error("The source pane was closed. Open the image again.");
+  }
+  function openGifMaker({ images = [], files = [] } = {}, owner = dialogPane()) {
+    requireVisible(owner);
     if (images.length || files.length) setGifInput({ id: crypto.randomUUID(), images, files });
-    dispatch({ type: "SET_SIDEBAR_TAB", payload: "gif-maker" });
+    dispatch({ sourceTab: owner?.dataset.captureTab, type: "SET_SIDEBAR_TAB", payload: "gif-maker" });
   }
   const [filings, startFiling, closeFiling] = usePaneRequests();
   const pending = useRef(new Set());
@@ -42,8 +46,8 @@ export function ImageDestinationsProvider({ children }) {
       if (!currentPrivacy.current.ready || currentPrivacy.current.hashes.includes(digest)) throw new Error("Unlock this image before using it elsewhere.");
       return new File([blob], image.name || "Chat image.png", { type: blob.type });
   }
-  async function take(image, destination, images = [image]) {
-    const owner = dialogPane();
+  async function take(image, destination, images = [image], owner = dialogPane()) {
+    requireVisible(owner);
     if (pending.current.has(owner)) throw new Error("Wait for the current image to open.");
     pending.current.add(owner);
     try {
@@ -55,19 +59,22 @@ export function ImageDestinationsProvider({ children }) {
       }
       if (destination === 'workflow' && (image.session_id || image.library || image.run)) {
         const workflow = await workflows.importSource(await workflows.create(), sourceFor(image));
-        dispatch({ type: "OPEN_IMAGE_WORKFLOW", payload: workflow.id });
+        dispatch({ sourceTab: owner?.dataset.captureTab, type: "OPEN_IMAGE_WORKFLOW", payload: workflow.id });
         return;
       }
       const file = await readImage(image);
+      requireVisible(owner);
       if (destination === "generate") {
         if (!generation) throw new Error('Generate is not available in this view.');
-        generation.setReferenceImage(await readReferenceImage(file));
-        dispatch({ type: "SET_SIDEBAR_TAB", payload: "generate" });
+        const reference = await readReferenceImage(file);
+        requireVisible(owner);
+        generation.setReferenceImage(reference);
+        dispatch({ sourceTab: owner?.dataset.captureTab, type: "SET_SIDEBAR_TAB", payload: "generate", generationMode: "images" });
       } else if (destination === "gif") {
-        openGifMaker({ files: [file] });
+        openGifMaker({ files: [file] }, owner);
       } else if (destination === "editor") {
         setEditorInput({ file, image, images, id: crypto.randomUUID() });
-        dispatch({ type: "SET_SIDEBAR_TAB", payload: "image-editor" });
+        dispatch({ sourceTab: owner?.dataset.captureTab, type: "SET_SIDEBAR_TAB", payload: "image-editor" });
       } else if (destination === "chat-edit") {
         const detail = { image, sessionId: image.chat_session_id || image.session_id };
         window.dispatchEvent(new CustomEvent("focus-chat-edit", {detail}));
@@ -75,7 +82,7 @@ export function ImageDestinationsProvider({ children }) {
         let workflow = await workflows.create();
         if (image.session_id || image.library || image.run) workflow = await workflows.importSource(workflow, sourceFor(image));
         else workflow = await workflows.upload(workflow, file);
-        dispatch({ type: "OPEN_IMAGE_WORKFLOW", payload: workflow.id });
+        dispatch({ sourceTab: owner?.dataset.captureTab, type: "OPEN_IMAGE_WORKFLOW", payload: workflow.id });
       }
     } finally { pending.current.delete(owner); }
   }

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { Midi } from '@tonejs/midi';
 import { decodePianoAudioFile, pianoNotesMidi, pianoNotesToSequence, runPianoNoteConversion, validatePianoAudioOptions } from '../../src/pianoAudio';
-import { normalizePianoSpotifyLink, requestPianoSpotifyReference, takePianoSpotifyReference } from '../../src/pianoSpotifyBridge';
+import { normalizePianoSpotifyLink, requestPianoSpotifyReference, takePianoSpotifyReference, watchPianoSpotifyReference } from '../../src/pianoSpotifyBridge';
 import { parsePianoSequence, readPianoTemplates, savePianoTemplates, validatePianoTemplate } from '../../src/pianoTemplates';
 
 const note = (pitchMidi, startTimeSeconds, durationSeconds, amplitude = .8) => ({ pitchMidi, startTimeSeconds, durationSeconds, amplitude });
@@ -42,6 +42,11 @@ it('normalizes Spotify track references, rejects other origins, and round-trips 
   for (const value of [url+'?si=private',`spotify:track:${id}`,`https://open.spotify.com/intl-en/embed/track/${id}/`]) expect(normalizePianoSpotifyLink(value)).toBe(url);
   for (const value of ['https://evil.test/track/'+id,'https://open.spotify.com@evil.test/track/'+id,'http://open.spotify.com/track/'+id,'javascript:alert(1)',url.replace('/track/','/album/'),url+ '/secret']) expect(()=>normalizePianoSpotifyLink(value)).toThrow();
   requestPianoSpotifyReference(url); expect(takePianoSpotifyReference()).toEqual({url}); expect(takePianoSpotifyReference()).toBeNull();
+  const received=[];
+  const stop=watchPianoSpotifyReference(()=>{const item=takePianoSpotifyReference();if(item)received.push(item);});
+  expect(requestPianoSpotifyReference(url)).toEqual({url});
+  expect(received).toEqual([{url}]); expect(takePianoSpotifyReference()).toBeNull();
+  stop();requestPianoSpotifyReference(url);expect(takePianoSpotifyReference()).toEqual({url});
   expect(normalizePianoSpotifyLink(undefined)).toBe('');
   let raw='';const storage={getItem:()=>raw,setItem:(_key,value)=>{raw=value;}};
   const template={...validatePianoTemplate({title:'My notes',description:'Review',tempo:90,sequence:'C4',spotifyLink:url+'?si=private'}),id:'user-example'};
