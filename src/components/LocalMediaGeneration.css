@@ -5,7 +5,7 @@
 .local-media-tabs { display:flex; gap:8px; padding:12px 20px; flex-wrap:wrap; }
 .local-media-tabs button, .local-media-generation button { padding:9px 14px; color:inherit; background:var(--bg-secondary, #20232a); border:1px solid var(--border-color, #50545f); border-radius:6px; cursor:pointer; }
 .local-media-generation button:disabled { opacity:.5; cursor:default; }
-.local-media-generation button[type="submit"] { justify-self:start; background:var(--accent, #6366f1); color:white; }
+.local-media-generation button[type="submit"] { justify-self:start; background:var(--accent, #6366f1); color:var(--on-accent); }
 .local-media-generation h1, .local-media-generation h2 { margin-bottom:12px; }
 .local-media-generation p { margin-bottom:12px; }
 .local-media-generation h2 { margin-top:24px; }

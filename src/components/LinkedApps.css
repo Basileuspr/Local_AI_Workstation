@@ -6,7 +6,7 @@
 .linked-fields input[type=url], .linked-fields input[type=password], .linked-fields textarea { flex:1; min-width:200px; }
 .linked-fields textarea { min-height:90px; }
 .linked-tabs { display:flex; gap:8px; margin:12px 0; }
-.linked-tabs button[aria-selected=true] { color:var(--accent); border-color:var(--accent); }
+.linked-tabs button[aria-selected=true] { background:var(--accent-dim); color:var(--accent); border-color:var(--accent); }
 .linked-surface { min-height:370px; height:420px; border:1px solid var(--border); border-radius:8px; margin:14px 0; background:var(--bg-card); display:grid; place-items:center; }
 .linked-preview, .linked-job { border:1px solid var(--border); border-radius:8px; padding:16px; margin:14px 0; overflow-wrap:anywhere; }
 .linked-preview p { white-space:pre-wrap; }

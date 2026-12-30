@@ -2,6 +2,7 @@ import { Children, cloneElement, isValidElement, createContext, useEffect, useRe
 import { DesktopCapabilitiesProvider, StartupNotice, WorkspaceBoundary } from "./Compatibility";
 import DeferredWorkspace from './DeferredWorkspace';
 import "./AppLayout.css";
+import "../atlasPages.css";
 import { ChatPinControls, WorkspacePinControls } from "../ChatWorkspace";
 import { useStore, useDispatch } from "../useStore";
 import { layouts, liveCSS } from '../atlasLive';
@@ -167,7 +168,7 @@ export default function AppLayout({ activeTab, sidebar, children, onRefresh, ref
     }
   }
 
-  return <DesktopCapabilitiesProvider><WorkspaceInfoContext.Provider value={setLoraLearningRate}><div id="app"
+  return <DesktopCapabilitiesProvider><WorkspaceInfoContext.Provider value={setLoraLearningRate}><div id="app" data-atlas={atlas ? "active" : undefined}
     className={`${right ? "atlas-right " : ""}${drawerOpen ? "navigation-open " : ""}${!compact && layout.sidebarCollapsed ? "sidebar-collapsed " : ""}${resizing ? "layout-resizing" : ""}`.trim()}
     style={{ "--sidebar-width": `${sidebarWidth}px` }}>
     <div id="app-navigation" className="sidebar-shell" ref={navigation} inert={navigationHidden} aria-hidden={navigationHidden || undefined}

@@ -1,0 +1,133 @@
+/* App-owned chrome only. Keep paper, artboards, media, meters and previews in their own color spaces. */
+#app[data-atlas] {
+  --bg: var(--bg-primary);
+  --bg-tertiary: var(--bg-input);
+  --accent-color: var(--accent);
+  --warning: var(--yellow);
+  --danger: var(--red);
+  --font-code: var(--font-mono);
+}
+#app[data-atlas] .ie-color-samples button[aria-pressed='true'] {
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+#app[data-atlas] .im-error {
+  color: var(--red);
+  border-color: var(--red);
+}
+#app[data-atlas] .piano-falling-note.current {
+  background: var(--orange-dim);
+  border-color: var(--yellow);
+  color: var(--text);
+}
+#app[data-atlas] .sm-workspace :is(.sm-record-time, .sm-fader-readout output, .sm-effect-controls output) {
+  color: var(--text);
+}
+#app[data-atlas] .sm-workspace :is(.sm-eyebrow, .sm-empty > span) {
+  color: var(--text-dim);
+}
+#app[data-atlas] .sm-workspace :is(.sm-primary, .sm-playing) {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+#app[data-atlas] .sm-workspace :is(.sm-muted, .sm-record-button, .sm-clip) {
+  color: var(--red);
+  background: var(--bg-input);
+  border-color: var(--red);
+}
+#app[data-atlas] .sm-workspace .sm-solo {
+  color: var(--yellow);
+  background: var(--bg-input);
+  border-color: var(--yellow);
+}
+#app[data-atlas] .sm-workspace .sm-error {
+  color: var(--red) !important;
+  background: var(--bg-surface);
+}
+#app[data-atlas] .sm-workspace .sm-notice {
+  color: var(--green) !important;
+  background: var(--green-dim);
+}
+
+#app[data-atlas] .document-editor {
+  background: var(--bg-primary);
+  color: var(--text);
+  font-family: var(--font-body);
+}
+#app[data-atlas]
+  :is(
+    .de-titlebar,
+    .de-tabs,
+    .de-ribbon,
+    .de-story-toolbar,
+    .de-styles-pane,
+    .de-find,
+    .de-outline,
+    .de-status,
+    .de-dialog,
+    .de-dialog header,
+    .de-dialog footer,
+    .de-notes-pane,
+    .de-note-body
+  ) {
+  color: var(--text);
+  background-color: var(--bg-surface);
+  border-color: var(--border);
+}
+#app[data-atlas]
+  :is(
+    .de-titlebar h1 span,
+    .de-ruler,
+    .de-group-name,
+    .de-ribbon-note,
+    .de-status-notice,
+    .de-dialog p,
+    .de-dialog label,
+    .de-tabs .de-planned-tab,
+    .de-dialog .de-setting-hint
+  ) {
+  color: var(--text-dim);
+}
+#app[data-atlas]
+  :is(
+    .de-titlebar,
+    .de-tabs,
+    .de-ribbon,
+    .de-story-toolbar,
+    .de-styles-pane,
+    .de-find,
+    .de-outline,
+    .de-status,
+    .de-dialog,
+    .de-notes-pane
+  )
+  :is(
+    button:not(.de-style, .de-primary),
+    input:not([type='color'], [type='range'], [type='checkbox']),
+    select,
+    textarea
+  ) {
+  background-color: var(--bg-input);
+  color: var(--text);
+  border-color: var(--border-active);
+}
+#app[data-atlas]
+  :is(
+    .de-logo,
+    .de-primary,
+    .de-tabs button[aria-selected='true'],
+    .de-ribbon button[aria-pressed='true'],
+    .de-styles-list button[aria-pressed='true'],
+    .de-notes-pane button[aria-pressed='true']
+  ) {
+  background: var(--accent-dim);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+#app[data-atlas] :is(.de-dialog, .document-editor) :focus-visible {
+  outline-color: var(--accent);
+}
+#app[data-atlas] .de-paper {
+  color-scheme: light;
+}

@@ -414,10 +414,12 @@ function AppInner() {
   const modelViewerVisible = visible("3d-viewer");
   useEffect(() => { if (modelViewerVisible) setModelViewerUsed(true); }, [modelViewerVisible]);
   const [designUsed, setDesignUsed] = useState(false);
+  const designTabFocus = useRef(null);
   const designVisible = visible('design-programming');
   useEffect(() => { if (designVisible) setDesignUsed(true); }, [designVisible]);
   const designPane = (tab, content) => <div className="pane" data-capture-tab={tab} hidden={!visible(tab)}>
-    <DesignWorkspace tab={tab} onNavigate={target => dispatch({ type: 'SET_SIDEBAR_TAB', payload: target })}>{content}</DesignWorkspace>
+    <DesignWorkspace tab={tab} active={visible(tab)} pendingFocus={designTabFocus}
+      onNavigate={target => dispatch({ type: 'SET_SIDEBAR_TAB', payload: target })}>{content}</DesignWorkspace>
   </div>;
 
   return (

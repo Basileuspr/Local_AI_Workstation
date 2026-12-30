@@ -10,7 +10,7 @@
 .character-studio button:hover, .character-dialog button:hover { border-color: var(--accent); }
 .character-studio button:disabled, .character-dialog button:disabled, .character-export.disabled { opacity: .45; cursor: default; }
 .character-studio button:focus-visible, .character-dialog button:focus-visible, .character-map [role=button]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.character-studio .character-primary, .character-dialog .character-primary, .character-export:not(.disabled) { background: var(--accent); color: white; border-color: var(--accent); }
+.character-studio .character-primary, .character-dialog .character-primary, .character-export:not(.disabled) { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .character-studio label, .character-dialog label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-secondary); min-width: 0; }
 .character-studio input:not([type=checkbox]):not([type=file]), .character-studio select, .character-studio textarea,
 .character-dialog input:not([type=checkbox]), .character-dialog select, .character-dialog textarea { width: 100%; min-width: 0; border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: inherit; font-size: 13px; color: var(--text); background: var(--bg-input, var(--bg-card)); }

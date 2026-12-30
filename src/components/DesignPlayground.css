@@ -25,7 +25,7 @@
 .dp-field input[type=range] { padding: 0; accent-color: var(--accent); }
 .dp-accent { border: 0; min-width: 0; }.dp-accent legend { font-size: 11px; color: var(--text-dim); margin-bottom: 8px; }.dp-accent > div { display: flex; gap: 6px; flex-wrap: wrap; }
 .design-playground .dp-accent button { width: 28px; height: 28px; border-radius: 9px; padding: 3px; background: transparent; }
-.dp-accent button > span { display: grid; place-items: center; background: var(--swatch); color: #fff; text-shadow: 0 1px 4px #000; width: 100%; height: 100%; border-radius: 5px; font-size: 12px; }
+.dp-accent button > span { display: grid; place-items: center; background: var(--swatch); color: var(--swatch-ink); width: 100%; height: 100%; border-radius: 5px; font-size: 12px; }
 .dp-accent button[aria-pressed=true] { outline: 2px solid var(--swatch); outline-offset: 1px; }
 .dp-preview-column { min-width: 0; display: grid; gap: 14px; }
 .dp-preview-panel { border: 1px solid var(--border-active); border-radius: 14px; overflow: hidden; background: var(--bg-surface); }

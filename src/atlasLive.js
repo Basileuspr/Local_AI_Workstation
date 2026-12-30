@@ -65,24 +65,147 @@ const layoutCSS = {
 export function liveCSS(value, reduced) {
   const atlas = normalizeAtlas(value);
   if (!atlas) return '';
-  // Avoid icon-only controls, switches, selected tabs, destructive actions and media controls.
-  const button =
-    '#app :is(.workspace-navigation,.atlas-dock,#sidebar-header,.dashboard,.appearance-footer,.design-playground,.design-workspace,.tools-toolbar,.sl-code-actions,.functions-editor,.info-center,.pane) button:not(:disabled,[role="switch"],[role="slider"],[aria-expanded=true],[aria-haspopup],.navigation-toggle,.workspace-info-trigger,[aria-pressed=true],[aria-selected=true],[aria-current],:empty,[class*="danger"],[class*="delete"],[class*="remove"],[class*="icon"],[class*="close"],[class*="resize"],[class*="slider"],[class*="color"],[aria-label]:not([class]))';
-  const surface =
-    '#app :is(.queue-job,.audio-speech,.audio-transcription,.image-studio-controls,.message.assistant .content,.dashboard-card,.info-center-card,.sl-example,.function-launcher,.functions-editor,.appearance-preview,.dp-apply-panel,.dp-preview-panel,.da-shell,.atlas-dock,.workspace-navigation,.tools-toolbar,.sidebar-shell #sidebar,.pane > section:not(.design-workspace))';
+  // Keep tools whose shape or color conveys data outside of action-button styling.
+  const scopes = [
+    '.workspace-navigation',
+    '.atlas-dock',
+    '#sidebar-header',
+    '.appearance-footer',
+    '.pane',
+    '.appearance-dialog',
+    '.de-dialog',
+    '.atlas-profiles',
+    '.sidebar-utilities',
+    '.sidebar-group-list',
+    '.im-dialog',
+    '.character-dialog',
+    '.visual-review-dialog',
+    '.image-request-editor',
+    '.iterate-dialog',
+    '.workspace-info-dialog',
+    '.face-help-dialog',
+    '.app-update-dialog',
+    '.collection-dialog',
+    '.chat-rename-dialog',
+    '.save-image-prompts-dialog',
+    '.reset-confirmation',
+    '.folder-space-dialog',
+  ];
+  const protectedControls = [
+    ':disabled',
+    ':empty',
+    '[role="switch"]',
+    '[role="slider"]',
+    '[role="separator"]',
+    '[aria-haspopup]',
+    '[aria-pressed=true]',
+    '[aria-selected=true]',
+    '[aria-current]',
+    '.navigation-toggle',
+    '.disclosure-trigger[aria-expanded=true]',
+    '.workspace-info-trigger',
+    '.setting-hint-button',
+    '.piano-key',
+    '.dp-accent button',
+    '.paint-colors button',
+    '.de-paper button',
+    '.de-style',
+    '.de-style-preview',
+    ':has(img,canvas,video)',
+    '.gallery-item',
+    '.im-image',
+    '.im-name',
+    '.chat-image-open',
+    '.face-thumb',
+    '.gif-thumbnail',
+    '.gif-frame-preview',
+    '.generate-reference-preview',
+    '.character-tile-image',
+    '.match-card',
+    '.paint-handle',
+    '.paint-canvas-handle',
+    '.paint-palette button',
+    '.code-blackboard-toolbar button',
+    '.emoji-grid button',
+    '.emoji-launch',
+    '.workspace-info-button',
+    '.image-info-button',
+    '.workstation-clock',
+    '.de-quick .de-button',
+    '.image-viewer-arrow',
+    '.paint-tool',
+    '.paint-swatch',
+    '.sm-muted',
+    '.sm-solo',
+    '.sm-record-button',
+    '.sm-playing',
+    '[class*="danger"]',
+    '[class*="delete"]',
+    '[class*="remove"]',
+    '[class*="icon"]',
+    '[class*="close"]',
+    '[class*="resize"]',
+    '[class*="slider"]',
+    '[class*="color"]',
+    '[aria-label]:not([class])',
+    '[aria-label]:has(>svg:only-child)',
+  ];
+  const button = `#app :is(${scopes.join(',')}) button:not(${protectedControls.join(',')})`;
+  const panels = [
+    '.pane > section:not(.design-workspace,.document-editor)',
+    '.image-library-content',
+    '.workflow-mode-tabs',
+    '.workflow-mode-panel > section',
+    '.generation-workspace',
+    '#image-studio',
+    '.character-studio',
+    '.audio-workspace',
+    '.sm-workspace',
+    '.sm-master',
+    '.sm-recorder',
+    '.sm-channel',
+    '.design-heading',
+    '.de-ribbon',
+    '.queue-job',
+    '.audio-speech',
+    '.audio-transcription',
+    '.image-studio-controls',
+    '.message.assistant .content',
+    '.dashboard-card',
+    '.info-center-card',
+    '.sl-example',
+    '.function-launcher',
+    '.functions-editor',
+    '.appearance-preview',
+    '.dp-apply-panel',
+    '.dp-preview-panel',
+    '.da-shell',
+    '.atlas-dock',
+    '.workspace-navigation',
+    '.tools-toolbar',
+    '.sidebar-shell #sidebar',
+  ];
+  const surface = `#app :is(${panels.join(',')})`;
   const styles = [layoutCSS[atlas.layout] || ''];
   if (atlas.Buttons) {
+    if (['Pill', 'Corner cut', 'Inset key', 'Soft tint', 'Ghost'].includes(atlas.Buttons)) {
+      styles.push(`${button} :is(small,span,strong,b,em,code){color:inherit}`);
+    }
     styles.push(`${button}{${sets.Buttons[atlas.Buttons]};max-width:100%;overflow-wrap:anywhere}
+ ${button}[aria-expanded=true]{outline:2px solid var(--accent);outline-offset:1px}
  ${button}:focus-visible{outline:2px solid var(--text);outline-offset:2px;clip-path:none}`);
   }
   if (atlas.Surfaces) {
     styles.push(`${surface}{${sets.Surfaces[atlas.Surfaces]}}`);
     // Fixed menus and media overlays must stay relative to the window.
-    if (atlas.Surfaces === 'Frost') styles.push('#app :is(.workspace-navigation,.sidebar-shell #sidebar,.pane > section:not(.design-workspace)){backdrop-filter:none}');
+    if (atlas.Surfaces === 'Frost')
+      styles.push(
+        '#app :is(.workspace-navigation,.sidebar-shell #sidebar,.pane > section:not(.design-workspace),.pane > div,.workflow-mode-panel > section){backdrop-filter:none}',
+      );
   }
   if (atlas.Motion && !reduced) {
     const tone = ['Sweep', 'Round over'].includes(atlas.Motion)
-      ? 'color:var(--accent)'
+      ? 'background-color:var(--accent-dim);color:var(--accent)'
       : atlas.Motion === 'Bloom'
         ? 'background:var(--bg-card)'
         : '';
