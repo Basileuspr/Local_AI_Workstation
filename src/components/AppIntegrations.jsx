@@ -53,7 +53,7 @@ export default function AppIntegrations({active = true}) {
     let alive = true;
     const place = () => {
       const bounds = visibleSurfaceBounds(surface.current);
-      const visible = active && embed?.service === tab && !!bounds && !drawerOpen && !document.querySelector('dialog[open]');
+      const visible = active && embed?.service === tab && !!bounds && !drawerOpen;
       desktop?.placeLinkedContent?.({visible,bounds:avoidFloatingTool(bounds,floatingTool)}).catch(() => {});
     };
     place();

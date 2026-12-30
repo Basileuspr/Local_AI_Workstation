@@ -1,14 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import PaneDialog from './PaneDialog';
+import { useState } from "react";
 import * as workflows from "../imageWorkflowApi";
 import * as images from "../imageLibraryApi";
 
 export default function WorkflowDeleteDialog({ items, onDeleted, onClose, onRefresh }) {
-  const dialog = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [needsPin, setNeedsPin] = useState(false);
   const [pin, setPin] = useState("");
-  useEffect(() => { dialog.current?.showModal(); }, []);
   async function remove(event) {
     event.preventDefault();
     if (busy) return;
@@ -30,7 +29,7 @@ export default function WorkflowDeleteDialog({ items, onDeleted, onClose, onRefr
       setPin(""); setBusy(false);
     }
   }
-  return <dialog ref={dialog} className="collection-dialog" aria-label="Delete image workflows" onCancel={event => { if (busy) event.preventDefault(); else onClose(); }}>
+  return <PaneDialog className="collection-dialog" aria-label="Delete image workflows" onCancel={event => { if (busy) event.preventDefault(); else onClose(); }}>
     <form onSubmit={remove}>
       <h2>Delete {items.length === 1 ? "image workflow" : `${items.length} image workflows`}?</h2>
       <p>Remove the selected workflows, their attached assets, processing history, generated outputs, and stitched images from app storage. This cannot be undone.</p>
@@ -41,5 +40,5 @@ export default function WorkflowDeleteDialog({ items, onDeleted, onClose, onRefr
       {error && <p className="workflow-error" role="alert">{error}</p>}
       <footer><button type="button" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="danger" disabled={busy}>{busy ? "Deleting…" : "Delete workflows"}</button></footer>
     </form>
-  </dialog>;
+  </PaneDialog>;
 }

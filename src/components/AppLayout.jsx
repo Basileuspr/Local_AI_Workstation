@@ -23,7 +23,7 @@ import SoundMixerActivity from './SoundMixerActivity';
 import WorkspaceFind from './WorkspaceFind';
 import { FloatingToolBoundsContext } from '../floatingToolBounds';
 import { useDismissiblePopup } from '../useDismissiblePopup';
-import { useWorkspaceModalOpen } from '../useWorkspaceModalOpen';
+import { useWorkspaceObstructions } from '../useWorkspaceModalOpen';
 
 const compactLayout = "(max-width: 900px)";
 export const NavigationOpenContext = createContext(false);
@@ -37,7 +37,7 @@ function LayoutDock({ layout, activeTab }) {
     <strong>{label}</strong>
     {place === 'search' && <input type="search" aria-label="Find workspace" placeholder="Find workspace" value={query} onChange={event => setQuery(event.target.value)} />}
     {links.map(id => <button key={id} type="button" aria-current={activeTab === id ? 'page' : undefined}
-      onClick={() => dispatch({type:'SET_SIDEBAR_TAB',payload:id})}>{titles[id]}</button>)}
+      onClick={() => dispatch({type:'SET_SIDEBAR_TAB',payload:id,primary:true})}>{titles[id]}</button>)}
     {!links.length && <span>No workspace found</span>}
   </nav>;
 }
@@ -51,7 +51,7 @@ export default function AppLayout({ activeTab, sidebar, children, onRefresh, ref
   const [compact, setCompact] = useState(() => window.matchMedia(compactLayout).matches);
   const right = !compact && dock?.[1] === 'right';
   const [open, setOpen] = useState(false);
-  const modalOpen = useWorkspaceModalOpen();
+  const obstructions = useWorkspaceObstructions();
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [loraLearningRate, setLoraLearningRate] = useState(undefined);
   const [resizing, setResizing] = useState(false);
@@ -213,7 +213,7 @@ export default function AppLayout({ activeTab, sidebar, children, onRefresh, ref
       {atlas && <style>{liveCSS(atlas, store.appearance.motion === 'reduced')}</style>}
       {dock && <LayoutDock key={atlas.layout} layout={dock} activeTab={activeTab} />}
       {pinNotice && <p className="chat-pin-notice" role="status">{pinNotice}</p>}
-      <FloatingToolBoundsContext.Provider value={floatingToolBounds}><NavigationOpenContext.Provider value={drawerOpen || modalOpen || resizing}><div ref={panes}
+      <FloatingToolBoundsContext.Provider value={floatingToolBounds}><div ref={panes}
         id="app-workspace-panes" className={`workspace-panes${split ? " split-chat" : ""}${split && stacked ? " split-stacked" : ""}`}
         style={{ "--chat-share": `${ratio}fr`, "--pinned-share": `${100 - ratio}fr`,
           "--chat-min-height": secondChat ? "320px" : "280px", "--pinned-min-height": secondChat ? "400px" : "200px" }}>
@@ -221,16 +221,21 @@ export default function AppLayout({ activeTab, sidebar, children, onRefresh, ref
           if (!isValidElement(child) || !child.props["data-capture-tab"]) return child;
           const pinned = split && child.props["data-capture-tab"] === pinnedTab;
           const primary = split && child.props["data-capture-tab"] === activeTab;
+          const covered = drawerOpen || resizing || obstructions.has('*') || obstructions.has(child.props['data-capture-tab']);
           // Keep each pane in the same DOM/React position, preserving drafts and native surfaces.
           return cloneElement(child, { className: `${child.props.className || ""}${primary ? " primary-workspace" : ""}${pinned ? " pinned-workspace" : ""}` },
             pinned && <div className="pinned-pane-heading" key="pin-heading"><strong>{pinnedTitle}</strong>
               <WorkspaceInfo tab={pinnedTab === "second-chat" ? "chats" : pinnedTab} learningRate={loraLearningRate} />
               <button type="button" onClick={() => { onUnpin?.(); requestAnimationFrame(() => document.querySelector('[aria-label="Workspace options"]')?.focus()); }} aria-label="Close side pane">{pinnedTab === "second-chat" ? "Close ×" : "Unpin ×"}</button></div>,
-            child.props.children && <WorkspaceBoundary key="workspace-content">
-              <DeferredWorkspace active={!child.props.hidden || child.props['data-capture-tab'] === 'chats'}>
-                {child.props.children}
-              </DeferredWorkspace>
-            </WorkspaceBoundary>);
+            child.props.children && <div key="workspace-content" className="pane-frame"><div className="pane-content">
+              <NavigationOpenContext.Provider value={covered}>
+                <WorkspaceBoundary>
+                  <DeferredWorkspace active={!child.props.hidden || child.props['data-capture-tab'] === 'chats'}>
+                    {child.props.children}
+                  </DeferredWorkspace>
+                </WorkspaceBoundary>
+              </NavigationOpenContext.Provider>
+            </div></div>);
         })}
         <ResizableDivider label={secondChat ? "Resize Chat A and Chat B" : activeTab === "chats" ? "Resize chat and pinned pane" : `Resize ${titles[activeTab]} and ${pinnedTitle || "side pane"}`} className="chat-pane-divider" controls="app-workspace-panes"
           hidden={!split} orientation={stacked ? "horizontal" : "vertical"} value={ratio} min={limits.min} max={limits.max}
@@ -240,7 +245,7 @@ export default function AppLayout({ activeTab, sidebar, children, onRefresh, ref
             const rect = panes.current.getBoundingClientRect();
             return ((stacked ? event.clientY - rect.top : event.clientX - rect.left) - DIVIDER_SIZE / 2) / limits.available * 100;
           }} />
-      </div></NavigationOpenContext.Provider></FloatingToolBoundsContext.Provider>
+      </div></FloatingToolBoundsContext.Provider>
     </div>
     {appearanceOpen && <AppearanceDialog onClose={() => setAppearanceOpen(false)} />}
   </div></WorkspaceInfoContext.Provider></DesktopCapabilitiesProvider>;

@@ -1,5 +1,5 @@
+import PaneDialog from './PaneDialog';
 import { useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { apiUrl } from '../api';
 import { reviewImageUrl } from '../visualReview';
 import { comparisonFace, getFaceQuestions, personForName, saveFaceAnswer, undoFaceAnswer } from '../faceHelp';
@@ -20,7 +20,12 @@ export function FaceHelpQuestion({ question, people, busy, onAnswer, onSkip }) {
   const compare = view === 'comparison' && referenceId;
   const unavailable = failed.has(question.face_id) || (compare && failed.has(referenceId));
   const fail = id => setFailed(current => new Set([...current, id]));
-  useEffect(() => { nameInput.current?.focus({ preventScroll: true }); }, []);
+  useEffect(() => {
+    const input = nameInput.current;
+    if (document.activeElement === document.body || input?.closest('dialog')?.contains(document.activeElement)) {
+      input?.focus({ preventScroll: true });
+    }
+  }, []);
   function editName(value) {
     setName(value);
     setPersonId(personForName(people, value)?.id || '');
@@ -68,13 +73,6 @@ function FaceHelpDialog({ active, onClose }) {
   const [data, setData] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [notice, setNotice] = useState(''), [undo, setUndo] = useState(null), [round, setRound] = useState(0);
   const titleId = useId();
-
-  useEffect(() => {
-    const node = dialog.current;
-    if (active && !node.open) node.showModal();
-    else if (!active) node.close();
-    return () => node.close();
-  }, [active]);
 
   async function load(selectedSource = source, include = includeAnswered) {
     const ticket = ++generation.current;
@@ -131,7 +129,7 @@ function FaceHelpDialog({ active, onClose }) {
 
   const refresh = () => act(async () => { setData(null); await load(); });
   const finish = () => { if (!working.current) onClose(); };
-  return createPortal(<dialog ref={dialog} className="face-help-dialog" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); finish(); }} onClick={event => {
+  return <PaneDialog open={active} portal ref={dialog} className="face-help-dialog" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); finish(); }} onClick={event => {
     if (event.target !== event.currentTarget || working.current) return;
     const rect = event.currentTarget.getBoundingClientRect();
     if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) finish();
@@ -150,7 +148,7 @@ function FaceHelpDialog({ active, onClose }) {
       {data.answered > 0 && !includeAnswered && <button type="button" onClick={() => act(async () => { skipped.current = []; setIncludeAnswered(true); setData(null); await load(source, true); })}>Review answered faces</button>}
     </div>}
     <footer>Answers save in REVIEW. Similarity suggests a match; you decide. A new name labels this face.</footer>
-  </dialog>, document.body);
+  </PaneDialog>;
 }
 
 export default function FaceHelp({ active = true }) {

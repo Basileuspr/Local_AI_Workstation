@@ -1,3 +1,4 @@
+import PaneDialog from './PaneDialog';
 import { useEffect, useRef, useState } from 'react';
 import { useImagePrivacy } from '../ImagePrivacy';
 import ImageThumbnail from './ImageThumbnail';
@@ -29,7 +30,7 @@ function FrameOrder({ stitcher }) {
 }
 
 export default function ImageStitcher({ stitcher, active }) {
-  const dialog = useRef(null), lock = useRef(false);
+  const lock = useRef(false);
   const privacy = useImagePrivacy();
   const [options, setOptions] = useState({ layout: 'row', columns: 0, tile_size: 1024, gap: 0, background: 'dark' });
   const [result, setResult] = useState(null), [saved, setSaved] = useState(null), [failure, setFailure] = useState(null);
@@ -43,9 +44,6 @@ export default function ImageStitcher({ stitcher, active }) {
   const error = locked ? 'This stitched image is locked. Restore it in Locked Images before using it.' : failure?.key === key ? failure.message : '';
   const open = active && stitcher.open;
   const enough = stitcher.frames.length >= 2;
-  useEffect(() => {
-    if (open) dialog.current?.showModal(); else dialog.current?.close();
-  }, [open]);
   useEffect(() => {
     if (!open || !enough || !privacy.ready || savedImage) return;
     const controller = new AbortController();
@@ -87,7 +85,7 @@ export default function ImageStitcher({ stitcher, active }) {
       {stitcher.error && <p role="alert">{stitcher.error}</p>}
       {!!stitcher.frames.length && <FrameOrder stitcher={stitcher} />}
     </section>}
-    {open && <dialog ref={dialog} className="image-stitcher-dialog" aria-label="Image stitcher" onCancel={() => stitcher.setOpen(false)} onClose={() => { if (active) stitcher.setOpen(false); }}>
+    {open && <PaneDialog className="image-stitcher-dialog" aria-label="Image stitcher" onCancel={() => stitcher.setOpen(false)} onClose={() => { if (active) stitcher.setOpen(false); }}>
       {open && <>
         <header><h2>Stitch your frames</h2><button type="button" autoFocus onClick={() => stitcher.setOpen(false)}>Keep browsing</button></header>
         <FrameOrder stitcher={stitcher} />
@@ -111,6 +109,6 @@ export default function ImageStitcher({ stitcher, active }) {
           {savedImage && <><span role="status">Saved in Saved Images: {savedImage.name}</span><ImageFileActions key={savedImage.id} image={savedImage} disabled={stitcher.busy} /></>}
         </footer>
       </>}
-    </dialog>}
+    </PaneDialog>}
   </>;
 }

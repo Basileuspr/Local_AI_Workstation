@@ -22,9 +22,9 @@ export default function WorkspaceFind({ activeTab, pinnedTab, onOpen }) {
   }
   function show(target = document.activeElement, native = null) {
     const state = latest.current;
-    previousFocus.current = state.open ? previousFocus.current : target;
     const tab = native || target?.closest?.('[data-capture-tab]')?.dataset.captureTab || state.activeTab;
     const root = workspaceFindScope(document, tab);
+    if (!state.open || state.scope?.root !== root) previousFocus.current = target;
     const nextNative = root?.tagName === 'DIALOG' ? null : nativeTabs.has(tab) ? tab : null;
     dismissPopupLayers(document, 'find', node => !!node.closest('.workspace-navigation'));
     for (const popup of document.querySelectorAll('[popover]')) if (popup.matches(':popover-open')) popup.hidePopover();
@@ -71,6 +71,8 @@ export default function WorkspaceFind({ activeTab, pinnedTab, onOpen }) {
         event.preventDefault(); event.stopPropagation(); show(event.target); return;
       }
       if (!latest.current.open) return;
+      const pane = event.target.closest?.('[data-capture-tab]');
+      if (pane && pane.dataset.captureTab !== latest.current.scope?.tab) return;
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
       else if (event.key === 'F3' || (mod && !event.altKey && event.key.toLowerCase() === 'g')) { event.preventDefault(); event.stopPropagation(); void search(event.shiftKey ? -1 : 1); }
     };

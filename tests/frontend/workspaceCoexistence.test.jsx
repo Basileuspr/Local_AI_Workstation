@@ -53,3 +53,11 @@ it('keeps pairs usable and reports storage failure when selections cannot be sav
   expect(workspace.workspaceStorageError).toContain('could not be remembered');
   expect([...document.querySelectorAll('[aria-label="Side pane workspace"] option')].some(node=>node.value==='generate')).toBe(false);
 });
+it.each([{kind:'tool',tab:'images'}, {kind:'chat',sessionId:'second'}, {kind:'message',messageId:'checklist'}])('keeps the selected $kind beside Chat when a new document arrives',async pin=>{
+  state.activeSidebarTab='chats'; state.currentSessionId=null;
+  await render(); await act(async()=>workspace.setPin(pin));
+  state.currentSessionId='first'; await render();
+  expect(workspace.pin).toEqual(pin);
+  state.conversationHistory=[{artifacts:[{kind:'docx',id:'a'.repeat(32)}]}]; await render();
+  expect(workspace.pin).toEqual(pin);
+});

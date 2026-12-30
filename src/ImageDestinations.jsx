@@ -1,3 +1,4 @@
+import {dialogPane, usePaneRequests} from './paneDialog';
 import { createContext, useContext, useRef, useState } from "react";
 import { useDispatch } from "./useStore";
 import { useImagePrivacy } from "./ImagePrivacy";
@@ -22,8 +23,8 @@ export function ImageDestinationsProvider({ children }) {
     if (images.length || files.length) setGifInput({ id: crypto.randomUUID(), images, files });
     dispatch({ type: "SET_SIDEBAR_TAB", payload: "gif-maker" });
   }
-  const [filing, setFiling] = useState(null), [chatEdit, setChatEdit] = useState(null);
-  const lock = useRef(false);
+  const [filings, startFiling, closeFiling] = usePaneRequests();
+  const pending = useRef(new Set());
   async function readImage(image) {
       const url = localImageUrl(image.url);
       if (!url) throw new Error("Import this image into the app first.");
@@ -42,13 +43,14 @@ export function ImageDestinationsProvider({ children }) {
       return new File([blob], image.name || "Chat image.png", { type: blob.type });
   }
   async function take(image, destination, images = [image]) {
-    if (lock.current) throw new Error("Wait for the current image to open.");
-    lock.current = true;
+    const owner = dialogPane();
+    if (pending.current.has(owner)) throw new Error("Wait for the current image to open.");
+    pending.current.add(owner);
     try {
       if (destination === "folder" || destination === "new-folder") {
         const data = await library.list();
         const owned = image.managed || image.library || image.session_id || image.run;
-        setFiling({ images: [owned ? image : { ...image, file: await readImage(image) }], folders: data.folders, createNew: destination === "new-folder" });
+        startFiling({ images: [owned ? image : { ...image, file: await readImage(image) }], folders: data.folders, createNew: destination === "new-folder" }, owner);
         return;
       }
       if (destination === 'workflow' && (image.session_id || image.library || image.run)) {
@@ -67,16 +69,18 @@ export function ImageDestinationsProvider({ children }) {
         setEditorInput({ file, image, images, id: crypto.randomUUID() });
         dispatch({ type: "SET_SIDEBAR_TAB", payload: "image-editor" });
       } else if (destination === "chat-edit") {
-        setChatEdit({ image, file, sessionId: image.chat_session_id || image.session_id });
-        window.dispatchEvent(new Event("focus-chat-edit"));
+        const detail = { image, sessionId: image.chat_session_id || image.session_id };
+        window.dispatchEvent(new CustomEvent("focus-chat-edit", {detail}));
       } else {
         let workflow = await workflows.create();
         if (image.session_id || image.library || image.run) workflow = await workflows.importSource(workflow, sourceFor(image));
         else workflow = await workflows.upload(workflow, file);
         dispatch({ type: "OPEN_IMAGE_WORKFLOW", payload: workflow.id });
       }
-    } finally { lock.current = false; }
+    } finally { pending.current.delete(owner); }
   }
-  return <Context.Provider value={{ take, readImage, openGifMaker, gifInput, editorInput, chatEdit, clearChatEdit: () => setChatEdit(null), consumed: id => setEditorInput(value => value?.id === id ? null : value) }}>{children}{filing && <FileImagesDialog {...filing} onClose={() => setFiling(null)} />}
+  return <Context.Provider value={{ take, readImage, openGifMaker, gifInput, editorInput, consumed: id => setEditorInput(value => value?.id === id ? null : value) }}>
+    {children}
+    {filings.map(item => <FileImagesDialog key={item.owner?.dataset.captureTab || 'window'} {...item} onClose={() => closeFiling(item)} />)}
   </Context.Provider>;
 }

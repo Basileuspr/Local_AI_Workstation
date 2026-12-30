@@ -1,3 +1,4 @@
+import PaneDialog from './PaneDialog';
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "../useStore";
 import * as api from "../imageWorkflowApi";
@@ -6,8 +7,8 @@ import { newStage, runIsActive } from "../imageWorkflow";
 import { sceneDraftFromAnalysis } from "../sceneIteration";
 import ProtectedImage from "../ImagePrivacy";
 
-export default function SceneIterationDialog({ image, onClose, onOpenScene }) {
-  const state = useStore(), dialog = useRef(null), work = useRef(null), lock = useRef(false), closing = useRef(false);
+export default function SceneIterationDialog({ owner, image, onClose, onOpenScene }) {
+  const state = useStore(), work = useRef(null), lock = useRef(false), closing = useRef(false);
   const [catalog, setCatalog] = useState(null), [model, setModel] = useState("");
   const [imageModel, setImageModel] = useState("");
   const [record, setRecord] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState("");
@@ -17,7 +18,6 @@ export default function SceneIterationDialog({ image, onClose, onOpenScene }) {
   const analysis = record?.status === "completed" ? record.stage_results.find(item => item.metadata?.scene_analysis)?.metadata.scene_analysis : null;
   useEffect(() => {
     let ignore = false;
-    dialog.current.showModal();
     api.catalog().then(value => {
       if (ignore) return;
       setCatalog(value);
@@ -76,7 +76,7 @@ export default function SceneIterationDialog({ image, onClose, onOpenScene }) {
     } catch (failure) { setError(failure.message); }
     finally { lock.current = false; setBusy(false); }
   }
-  return <dialog ref={dialog} className="iterate-dialog" aria-label="Analyze image and iterate scene" onCancel={event => { event.preventDefault(); close(); }}>
+  return <PaneDialog owner={owner} className="iterate-dialog" aria-label="Analyze image and iterate scene" onCancel={event => { event.preventDefault(); close(); }}>
     <header><div><h2>Analyze &amp; Iterate</h2><p>Build an editable scene from this image.</p></div><button type="button" disabled={busy} onClick={close} aria-label="Close scene analysis">Close ×</button></header>
     <div className="iterate-body">
       <figure className="iterate-source"><ProtectedImage src={image.url} alt={image.name} /><figcaption>{image.name}</figcaption></figure>
@@ -96,5 +96,5 @@ export default function SceneIterationDialog({ image, onClose, onOpenScene }) {
         <button type="button" disabled={busy} onClick={() => openScene(false)}>Open scene draft</button>
       </section>}
     </div>
-  </dialog>;
+  </PaneDialog>;
 }

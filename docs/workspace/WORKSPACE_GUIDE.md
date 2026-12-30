@@ -20,6 +20,21 @@ Workspace options control layout, side panes and the second chat. Resize panels
 within their supported bounds; narrow layouts adapt controls and transcript width.
 Appearance controls change the displayed interface, not model capabilities.
 
+In a split view, previews, editors and tool dialogs stay in the pane where you
+opened them. For example, pin **Image Gallery** beside Chat, open an image and
+type or send a message while the image stays open. Click inside the viewer to
+browse with the arrow keys or press Escape to close it. You can also open the
+Gallery first and choose **Chat** as its side pane.
+
+When both panes have sidebar controls, use the buttons below the navigation
+list to switch between **Chats**, **Image library** or **Prompt buttons**.
+For example, with Chat pinned beside Gallery, choose **Chats** to reopen a
+conversation or **+ New Chat** to start one while keeping the image visible.
+
+A link to a tool you already have pinned opens the requested item there. Use
+the navigation sidebar to make that tool the main workspace. Application
+settings, updates, data resets and system file pickers can still cover the window.
+
 Use [Chat](../chat/CHAT_GUIDE.md) for exact response limits, thinking, attachments
 and generated documents; [Characters](../images/CHARACTERS.md) for roleplay;
 and [Knowledge](KNOWLEDGE_VAULT.md) for indexed context. Index notes and checklists

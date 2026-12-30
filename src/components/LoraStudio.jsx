@@ -1,3 +1,4 @@
+import PaneDialog from './PaneDialog';
 import ScrollToolbar from './ScrollToolbar';
 import {confirmAction} from '../confirmAction';
 import {hasSelectionModifier,preventSelectionText} from '../fileSelection';
@@ -43,7 +44,6 @@ export default function LoraStudio({ active = true }) {
   const state = useStore();
   const dispatch = useDispatch();
   const fileRef = useRef(null);
-  const createDialogRef = useRef(null);
   const analysisControllerRef = useRef(new Map());
   const loadSerial = useRef(0);
   const [projects, setProjects] = useState([]);
@@ -141,10 +141,6 @@ export default function LoraStudio({ active = true }) {
     return () => { disposed = true; detach(); };
   }, [project?.id, project?.training?.status]);
 
-  useEffect(() => {
-    if (creatingProject) createDialogRef.current?.showModal();
-  }, [creatingProject]);
-
   function openCreateProject() {
     setNewProjectName("");
     setCreatingProject(true);
@@ -170,7 +166,7 @@ export default function LoraStudio({ active = true }) {
   }
 
   const createProjectDialog = creatingProject && (
-    <dialog ref={createDialogRef} className="lora-create-modal" aria-labelledby="lora-create-title" onCancel={(event) => { if (loading) event.preventDefault(); else setCreatingProject(false); }}>
+    <PaneDialog className="lora-create-modal" aria-labelledby="lora-create-title" onCancel={(event) => { if (loading) event.preventDefault(); else setCreatingProject(false); }}>
       <form className="lora-create-dialog" aria-labelledby="lora-create-title" onSubmit={createProject} onMouseDown={(event) => event.stopPropagation()}>
         <p className="image-studio-eyebrow">New local adapter</p>
         <h2 id="lora-create-title">Create LoRA project</h2>
@@ -181,7 +177,7 @@ export default function LoraStudio({ active = true }) {
           <button className="image-generate-btn" type="submit" disabled={loading || !newProjectName.trim()}>{loading ? "Creating…" : "Create project"}</button>
         </div>
       </form>
-    </dialog>
+    </PaneDialog>
   );
 
   function editProject(changes) {
@@ -517,7 +513,6 @@ export default function LoraStudio({ active = true }) {
             <CpuPerformance report={training.cpu_assistance} timings={training.timings} />
             {busy && training.stage !== "analysis" && <><div className="lora-progress"><span style={{ width: `${Math.max(0, Math.min(100, training.percent || 0))}%` }} /></div><div className="lora-summary">Epoch {training.epoch || 0}/{training.epochs || settings.epochs} · step {training.step || 0}/{training.total_steps || "?"} · {training.percent || 0}% {training.loss != null ? `· loss ${Number(training.loss).toFixed(4)}` : ""}</div></>}
             <QueueRequestStatus projectId={project.id} kind="training" />
-
 
             {training.error && <p className="lora-error">{training.error}</p>}
             <pre className="lora-log">{(training.logs || []).slice(-8).join("\n") || "No training logs yet."}</pre>

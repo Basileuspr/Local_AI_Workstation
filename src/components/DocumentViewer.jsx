@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import PaneDialog from './PaneDialog';
+import { useEffect, useState } from "react";
 import { apiUrl } from "../api";
 import ProtectedImage, { useImagePrivacy } from "../ImagePrivacy";
-import { useRefs } from "../useStore";
 
 export function documentUrl(id, suffix = "") {
   if (!/^[a-f0-9]{32}$/.test(id || "")) throw new Error("This document attachment is invalid.");
@@ -58,17 +58,11 @@ export function DocumentAttachment({ artifact, onView, besideChat = false }) {
 }
 
 export default function DocumentViewer({ artifact, active = true, onClose }) {
-  const dialog = useRef(null), refs = useRefs(), privacy = useImagePrivacy();
+  const privacy = useImagePrivacy();
   const [value, setValue] = useState(null), [error, setError] = useState("");
   const [zoom, setZoom] = useState(100), [expanded, setExpanded] = useState(false), [downloading, setDownloading] = useState(false);
   const [retry, setRetry] = useState(0);
   const open = !!artifact && active;
-  useEffect(() => {
-    if (!open) return;
-    const node = dialog.current; node.showModal();
-    if (refs) refs.imageViewerOpen = true;
-    return () => { node.close(); if (refs) refs.imageViewerOpen = false; };
-  }, [open, refs]);
   useEffect(() => {
     setValue(null); setError("");
     if (!open || !privacy.ready) return;
@@ -83,7 +77,7 @@ export default function DocumentViewer({ artifact, active = true, onClose }) {
     })();
     return () => controller.abort();
   }, [artifact?.id, open, privacy.ready, privacy.revision, retry]);
-  return <dialog ref={dialog} className={`document-viewer ${expanded ? "expanded" : ""}`} aria-label="Document viewer"
+  return <PaneDialog open={open} className={`document-viewer ${expanded ? "expanded" : ""}`} aria-label="Document viewer"
     onCancel={event => { event.preventDefault(); onClose(); }}>
     <header><div><h2>{artifact?.name || "Document"}</h2><p>Document preview · Page breaks may differ in Word</p></div><button type="button" autoFocus onClick={onClose} aria-label="Close document viewer">Close ×</button></header>
     <div className="document-viewer-toolbar">
@@ -100,5 +94,5 @@ export default function DocumentViewer({ artifact, active = true, onClose }) {
       {!value && !error && <p role="status">Loading document…</p>}
       {value && privacy.ready && <div className="document-zoom" style={{ zoom: zoom / 100 }}><DocumentPage document={value} /></div>}
     </div>
-  </dialog>;
+  </PaneDialog>;
 }

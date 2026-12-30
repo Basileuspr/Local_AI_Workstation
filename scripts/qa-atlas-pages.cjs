@@ -160,7 +160,7 @@ if (!process.versions.electron) {
         if (focusable) focusable.focus({ preventScroll: true });
         return {
           id,
-          root: [...p.children].filter(visible).map(label),
+          root: [...p.querySelector(':scope > .pane-frame > .pane-content').children].filter(visible).map(label),
           error:
             p.querySelector('.dashboard[role=alert]')?.innerText ||
             (!visible(p) || !elements.length ? 'empty' : null),

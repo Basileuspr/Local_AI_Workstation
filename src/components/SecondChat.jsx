@@ -107,7 +107,7 @@ function SecondChatSession({ active, primarySessionId, targetSessionId, onSelect
     <SettingsPanel />
     {workspace.pin && <section className="second-chat-document"><button type="button" onClick={() => workspace.setPin(null)}>Close preview ×</button><ChatSideContent active={active} /></section>}
     <div className="chat-conversation">
-    <MessageList onNewChat={createChat} onSessionSaved={onSessionSaved} />
+    <MessageList active={active} onNewChat={createChat} onSessionSaved={onSessionSaved} />
     <InputBar active={active} onNewChat={createChat} onSessionSaved={onSessionSaved} onOpenSession={load} />
     </div>
   </>;

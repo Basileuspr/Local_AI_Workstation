@@ -1,5 +1,5 @@
+import PaneDialog from './PaneDialog';
 import {useEffect,useId,useRef,useState} from 'react';
-import {createPortal} from 'react-dom';
 import {apiUrl} from '../api';
 import {reviewRequest as request,reviewImageUrl} from '../visualReview';
 import {downloadBlob} from '../downloadBlob';
@@ -16,11 +16,10 @@ import './VisualReview.css';
 
 function ReviewDialog({source,ids,onClose,onChanged,onPersonRenamed,people,labels,active=true,focusPerson=''}){
   const [position,setPosition]=useState(0),[item,setItem]=useState(null),[value,setValue]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
-  const dialog=useRef(null),acting=useRef(false),destinations=useImageDestinations();
+  const acting=useRef(false),destinations=useImageDestinations();
   const [undo,setUndo]=useState(null);
   const identifier=ids[position];
   const changedFile=item?.media?.file_state==='changed';
-  useEffect(()=>{if(active)dialog.current.showModal();else dialog.current.close();},[active]);
   useEffect(()=>{let live=true;setItem(null);setValue(null);setError('');setUndo(null);request('/open',{source,ids:[identifier]}).then(result=>{if(live){setItem(result);setValue({...result.review});}}).catch(failure=>{if(live)setError(failure.message);});return()=>{live=false;};},[source,identifier]);
   async function act(work){if(acting.current)return;acting.current=true;setBusy(true);setError('');try{await work();}catch(failure){setError(failure.message);}finally{acting.current=false;setBusy(false);}}
   async function save(rating=value?.rating,tags=value?.tags,status=rating===value?.rating?value?.review_status:({liked:'accepted',disliked:'rejected'})[rating]||'unreviewed'){if(!value||changedFile)return;const saved=await request('/review',{source,id:identifier,rating,review_status:status,caption:value.caption,tags,category:value.category||'',project:value.project||'',...(typeof value.favorite==='boolean'?{favorite:value.favorite}:{})});setValue(current=>({...current,...saved}));setItem(current=>({...current,available_tags:[...new Set([...(current.available_tags||[]),...saved.tags])]}));onChanged?.();}
@@ -31,7 +30,7 @@ function ReviewDialog({source,ids,onClose,onChanged,onPersonRenamed,people,label
   async function undoCorrection(){await request('/face',{id:undo.face.id,person_id:undo.face.person_id,exclude:false});setUndo(null);await reload();}
   async function renamePerson(id,name){const saved=await request('/person',{id,name});onPersonRenamed?.(id,saved.person_id);await reload();}
   const take=destination=>act(async()=>{await save();await destinations.take({id:identifier,name:item.name,url:reviewImageUrl(source,identifier,true)},destination);onClose();});
-  return createPortal(<dialog className="visual-review-dialog" ref={dialog} aria-label="Review images" onCancel={event=>{event.preventDefault();if(!busy)close();}} onKeyDown={event=>{if(busy||event.target.closest('input,textarea,select'))return;if(event.key==='ArrowRight'&&position<ids.length-1){event.preventDefault();move(1);}if(event.key==='ArrowLeft'&&position>0){event.preventDefault();move(-1);}}}>
+  return <PaneDialog open={active} portal className="visual-review-dialog" aria-label="Review images" onCancel={event=>{event.preventDefault();if(!busy)close();}} onKeyDown={event=>{if(busy||event.target.closest('input,textarea,select'))return;if(event.key==='ArrowRight'&&position<ids.length-1){event.preventDefault();move(1);}if(event.key==='ArrowLeft'&&position>0){event.preventDefault();move(-1);}}}>
     <header><h2>{item?.name||'Image review'} <small>{position+1} of {ids.length}</small></h2><button disabled={busy} onClick={close}>Save & close</button></header>
     <div className="vr-inspect">{item&&(canReadReviewImage(item.media)?<img className="vr-image" src={reviewImageUrl(source,identifier)} alt={item.name||'Selected image'}/>:<p role="status">{reviewFileMessage(item.media)}</p>)}
     {item?.classification&&<FaceClassification key={identifier} classification={item.classification} people={people} names={item.available_tags||[]} focusPerson={focusPerson} busy={busy} act={act} onRename={renamePerson} onCorrect={correction} undo={undo} onUndo={undoCorrection}/>}</div>
@@ -45,7 +44,7 @@ function ReviewDialog({source,ids,onClose,onChanged,onPersonRenamed,people,label
       <label>Scene labels<select aria-label="Scene labels" multiple value={item.classification.scenes} disabled={busy} onChange={e=>{const selected=Array.from(e.target.selectedOptions,x=>x.value);act(async()=>{const result=await request('/scenes',{digest:item.digest,labels:selected});setItem({...item,classification:result});onChanged?.();});}}>{labels.map(label=><option key={label}>{label}</option>)}</select></label>
     </details>}
     {error&&<p role="alert">{error}</p>}<footer className="vr-actions"><button disabled={busy||position===0} onClick={()=>move(-1)}>Previous</button><button disabled={busy||position===ids.length-1} onClick={()=>move(1)}>Next</button></footer>
-  </dialog>,document.body);
+  </PaneDialog>;
 }
 
 export default function VisualReview({source,ids=[],active=true,onChanged,embedded=false}) {

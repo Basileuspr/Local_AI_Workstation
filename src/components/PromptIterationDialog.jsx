@@ -1,19 +1,19 @@
+import PaneDialog from './PaneDialog';
 import { useEffect, useRef, useState } from "react";
 import { useDispatch, useStore } from "../useStore";
 import * as api from "../api";
 import { PROMPT_ITERATION_SYSTEM, promptsMatch, readPromptProposal } from "../promptIteration";
 
-export default function PromptIterationDialog({ onClose, preferences = {}, onPreferences }) {
+export default function PromptIterationDialog({ owner, onClose, preferences = {}, onPreferences }) {
   const state = useStore(), dispatch = useDispatch();
   const [original] = useState(() => ({ ...state.imageSettings }));
   const [model, setModel] = useState(preferences.model || state.selectedModel || "");
   const [goal, setGoal] = useState(preferences.goal || ""), [keep, setKeep] = useState(preferences.keep || "");
   const [proposal, setProposal] = useState(null), [error, setError] = useState("");
   const [busy, setBusy] = useState(false), [phase, setPhase] = useState("");
-  const dialog = useRef(null), task = useRef(null);
+  const task = useRef(null);
   useEffect(() => { onPreferences?.({ model, goal, keep }); }, [model, goal, keep, onPreferences]);
   useEffect(() => {
-    dialog.current.showModal();
     return () => { task.current?.controller.abort(); if (task.current) void api.stopChat(task.current.id).catch(() => {}); };
   }, []);
 
@@ -39,7 +39,7 @@ export default function PromptIterationDialog({ onClose, preferences = {}, onPre
     } finally { if (task.current === pending) { task.current = null; setBusy(false); setPhase(""); } }
   }
   const stale = !promptsMatch(state.imageSettings, original);
-  return <dialog ref={dialog} className="iterate-dialog" aria-label="Analyze and iterate prompts" onCancel={event => { event.preventDefault(); close(); }}>
+  return <PaneDialog owner={owner} className="iterate-dialog" aria-label="Analyze and iterate prompts" onCancel={event => { event.preventDefault(); close(); }}>
     <header><div><h2>Analyze &amp; Iterate</h2></div><button type="button" onClick={close} aria-label="Close prompt iteration">Close ×</button></header>
     <div className="iterate-body">
       <details><summary>Current prompts</summary><p className="iterate-text">{original.prompt}</p><p className="iterate-text">Negative: {original.negativePrompt || "None"}</p></details>
@@ -62,5 +62,5 @@ export default function PromptIterationDialog({ onClose, preferences = {}, onPre
         }}>Apply prompts to Generate</button>
       </section>}
     </div>
-  </dialog>;
+  </PaneDialog>;
 }

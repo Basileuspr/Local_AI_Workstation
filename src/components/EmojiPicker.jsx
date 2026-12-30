@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import useEmojiPosition from './useEmojiPosition';
+import PaneDialog from './PaneDialog';
+import {dialogPane} from '../paneDialog';
 import './EmojiPicker.css';
 
 export function insertEmoji(target, emoji, start, end) {
@@ -27,31 +29,40 @@ export default function EmojiPicker() {
   const dialog = useRef(null);
   const dock=useRef(null);
   const visibleTarget = target?.isConnected && !target.disabled && !target.readOnly && target.getClientRects().length > 0;
+  const pane = dialogPane(target);
   const chatSlot = target?.closest(".chat-input-row")?.querySelector(".chat-emoji-slot");
   const launcher=useEmojiPosition('law-emoji-launch-position-v1',dock,visibleTarget&&!chatSlot);
   const panel=useEmojiPosition('law-emoji-panel-position-v1',dialog,open);
   function collapse(value){setCollapsed(value);try{localStorage.setItem('law-emoji-collapsed-v1',String(value));}catch{}}
   function restoreFocus(){
+    if (selection.current.target !== target) return;
+    if (document.activeElement !== document.body && document.activeElement !== target && !dialog.current?.contains(document.activeElement)) return;
     if(target?.isConnected&&!target.disabled&&!target.readOnly){target.focus();if(target.value===selection.current.value)target.setSelectionRange(selection.current.start,selection.current.end);}
   }
   useEffect(() => {
     const focus = event => {
       const node = event.target;
       if (node.closest?.(".emoji-dialog, .emoji-launch, .emoji-dock")) return;
-      if ((node.tagName === "TEXTAREA" || (node.tagName === "INPUT" && ["text", ""].includes(node.type))) && !node.disabled && !node.readOnly && !node.dataset.noEmoji) setTarget(node);
+      if ((node.tagName === "TEXTAREA" || (node.tagName === "INPUT" && ["text", ""].includes(node.type))) && !node.disabled && !node.readOnly && !node.dataset.noEmoji) {
+        if (dialog.current?.open) setOpen(false);
+        setTarget(node);
+      }
     };
     document.addEventListener("focusin", focus);
     return () => document.removeEventListener("focusin", focus);
   }, []);
   useEffect(() => {
-    if (!open) { dialog.current?.close(); return; }
-    dialog.current?.showModal();
+    if (!open) return;
+    const owner = selection.current.owner;
+    const observer = new MutationObserver(() => { if (owner.hidden) setOpen(false); });
+    if (owner) observer.observe(owner, {attributes: true, attributeFilter: ['hidden']});
     panel.reposition();
     import("../emojiCatalog.json").then(module => setData(module.default)).catch(() => setError("Could not load the emoji list."));
+    return () => observer.disconnect();
   }, [open]);
   function launch() {
     if(!visibleTarget)return;
-    selection.current = { start: target.selectionStart ?? target.value.length, end: target.selectionEnd ?? target.value.length,value:target.value };
+    selection.current = { target, start: target.selectionStart ?? target.value.length, end: target.selectionEnd ?? target.value.length,value:target.value, owner:pane };
     setError(""); setOpen(true);
   }
   const matches = data.filter(item => (!category || item.group === category) && `${item.name} ${item.keywords}`.toLowerCase().includes(query.toLowerCase()));
@@ -61,8 +72,8 @@ export default function EmojiPicker() {
         <button className="emoji-launch" type="button" aria-label="Open emoji picker" title="Open emoji · drag to move, or focus and use arrow keys" {...launcher.handlers}
           onClick={event=>{const dragged=launcher.consumeDrag();if(event.detail===0||!dragged)launch();}}>{collapsed?'😀':'😀 Emoji'}</button>
         {!collapsed&&<button type="button" aria-label="Collapse emoji launcher" title="Collapse emoji launcher" onMouseDown={event=>event.preventDefault()} onClick={()=>collapse(true)}>−</button>}
-      </div>, chatSlot || target.closest("dialog") || document.body)}
-    <dialog ref={dialog} style={panel.style} className="emoji-dialog" aria-label="Emoji picker" onClose={() => {if(!dialog.current?.open){setOpen(false);restoreFocus();}}}>
+      </div>, chatSlot || target.closest("dialog") || pane?.querySelector('.pane-content') || document.body)}
+    <PaneDialog open={open} owner={selection.current.owner} ref={dialog} style={panel.style} className="emoji-dialog" aria-label="Emoji picker" onClose={() => {setOpen(false);restoreFocus();}}>
       <header><h2>Emoji</h2><button type="button" className="emoji-move" aria-label="Move emoji picker" title="Drag to move, or use arrow keys; Shift moves in smaller steps" {...panel.handlers}>↕ Move</button><button type="button" onClick={()=>{collapse(true);setOpen(false);}}>Collapse picker</button><button type="button" onClick={() => setOpen(false)}>Close emoji picker</button></header>
       {collapsed&&!chatSlot&&<button type="button" onClick={()=>collapse(false)}>Expand launcher</button>}
       <input type="search" autoFocus aria-label="Search emoji" placeholder="Search faces, animals, hearts…" value={query} onChange={event => { setQuery(event.target.value); setLimit(120); }} />
@@ -79,6 +90,6 @@ export default function EmojiPicker() {
       {!matches.length && <p>No matching emoji.</p>}
       {matches.length > limit && <button type="button" onClick={() => setLimit(value => value + 120)}>Show more emoji</button>}
 
-    </dialog>
+    </PaneDialog>
   </>;
 }

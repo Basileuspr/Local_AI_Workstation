@@ -1,3 +1,4 @@
+import PaneDialog from './PaneDialog';
 import {preventSelectionText} from '../fileSelection';
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiUrl } from "../api";
@@ -27,7 +28,6 @@ function VaultImage({ image, token, onExpired }) {
 }
 
 export default function LockedImages({ active, pending = [], onImported, searchQuery = "", pendingOnly = false, onCancel }) {
-  const dialog = useRef(null);
   const [configured, setConfigured] = useState(null);
   const [token, setToken] = useState("");
   const [pin, setPin] = useState("");
@@ -40,12 +40,6 @@ export default function LockedImages({ active, pending = [], onImported, searchQ
   const [view, setView] = useState(null);
   const [page, setPage] = useState(0);
   const batch = useBatchAction();
-  useEffect(() => {
-    if (!pendingOnly || !active) return;
-    const node = dialog.current;
-    node.showModal();
-    return () => node.close();
-  }, [pendingOnly, active]);
   const expires = useRef(null);
   const epoch = useRef(0), liveToken = useRef("");
   const clear = useCallback(() => { epoch.current += 1; liveToken.current = ""; clearTimeout(expires.current); setToken(""); setImages([]); setView(null); setPin(""); setConfirm(""); setNewPin(""); setChangingPin(false); }, []);
@@ -142,7 +136,7 @@ export default function LockedImages({ active, pending = [], onImported, searchQ
   </section>;
   if (!pendingOnly) return content;
   function cancel() { if (!batch.busy) { clear(); onCancel?.(); } }
-  return <dialog ref={dialog} className="collection-dialog image-lock-dialog" aria-label="Lock selected images"
+  return <PaneDialog open={active} className="collection-dialog image-lock-dialog" aria-label="Lock selected images"
     onCancel={event => { event.preventDefault(); cancel(); }} onClick={event => {
       if (event.target !== event.currentTarget) return;
       const rect = event.currentTarget.getBoundingClientRect();
@@ -151,5 +145,5 @@ export default function LockedImages({ active, pending = [], onImported, searchQ
     <header><h2>Lock {pending.length} image{pending.length === 1 ? "" : "s"}</h2><button type="button" autoFocus disabled={batch.busy} onClick={cancel}>Cancel</button></header>
 
     {content}
-  </dialog>;
+  </PaneDialog>;
 }

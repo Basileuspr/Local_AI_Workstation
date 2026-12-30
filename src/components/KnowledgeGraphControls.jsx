@@ -1,3 +1,4 @@
+import {placePopover, trackPopover} from '../panePopover';
 import { useEffect, useId, useRef, useState } from "react";
 
 export function GraphIcon({ name }) {
@@ -18,16 +19,9 @@ export default function KnowledgeGraphControls({ inView, count, edgeCount, match
   showGuides, onGuides, labels, onLabels, onView, onRotate, onDepth, locked, expanded, onExpand }) {
   const panel = useRef(null), trigger = useRef(null), id = useId();
   const [open, setOpen] = useState(false);
-  function place() {
-    const anchor = trigger.current?.getBoundingClientRect(), menu = panel.current;
-    if (!anchor || !menu) return;
-    menu.style.left = `${Math.max(8, Math.min(anchor.right - 268, window.innerWidth - 276))}px`;
-    menu.style.top = `${Math.max(8, Math.min(anchor.bottom + 8, window.innerHeight - menu.offsetHeight - 8))}px`;
-  }
+  function place() { placePopover(trigger.current, panel.current, {gap: 8}); }
   useEffect(() => {
-    if (!open) return;
-    window.addEventListener("resize", place); window.addEventListener("scroll", place, true);
-    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+    if (open) return trackPopover(trigger.current, place);
   }, [open]);
   const close = () => { panel.current?.hidePopover(); trigger.current?.focus({ preventScroll: true }); };
   return <>

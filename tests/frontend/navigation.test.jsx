@@ -27,6 +27,21 @@ describe("persistent workspace navigation", () => {
     expect(markup).toContain('class="workspace-refresh"');
     expect(markup).toContain('aria-label="Refresh ');
   });
+  it.each([
+    ["OPEN_IMAGE_WORKFLOW", "workflows", "workflowToOpen"],
+    ["OPEN_ITERATIVE_SCENE", "workflows", "sceneToOpen"],
+    ["OPEN_KNOWLEDGE_NODE", "knowledge", "knowledgeNodeTarget"],
+    ["OPEN_INDEX_ENTRY", "library", "indexEntryTarget"],
+  ])("delivers %s to an already visible side pane", (type, pinnedTab, field) => {
+    const state = {activeSidebarTab: "generate"};
+    const action = {type, payload: "chosen"};
+    const single = reducer(state, action);
+    expect(single.activeSidebarTab).toBe(pinnedTab);
+    const pair = reducer(state, {...action, pinnedTab});
+    expect(pair.activeSidebarTab).toBe("generate");
+    expect(pair[field]).toEqual(single[field]);
+    expect(reducer(state, {type:"SET_SIDEBAR_TAB", payload:pinnedTab, pinnedTab})).toBe(state);
+  });
   it("falls back safely for damaged and obsolete navigation", () => {
     const local = storage();
     local.setItem(NAVIGATION_STORAGE_KEY, "invalid JSON");

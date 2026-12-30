@@ -54,7 +54,9 @@ export default function ViewerBrowser({active,onOpenSource,accountOnly=false}) {
     const remove=desktop.onViewerBrowserTabShortcut?.(shortcut);
     const removeWindow=desktop.onViewerBrowserNewWindow?.(newWindow);
     const keydown=event=>{
-      if(!(event.ctrlKey || event.metaKey) || event.altKey)return;
+      if(event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey)return;
+      const pane=surface.current?.closest('.split-chat > [data-capture-tab]');
+      if(pane && !pane.contains(event.target))return;
       const key=event.key.toLowerCase(),action=key==='t'&&!event.shiftKey?'new':key==='w'&&!event.shiftKey?'close':key==='tab'?(event.shiftKey?'previous':'next'):null;
       if(key==='n' && !event.shiftKey && desktop.newViewerBrowserWindow){event.preventDefault();newWindow();return;}
       if(action){event.preventDefault();shortcut(action);}

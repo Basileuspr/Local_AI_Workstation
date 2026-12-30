@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import PaneDialog from './PaneDialog';
+import { useRef, useState } from "react";
 import { dragBox, expandBox, earlierFocus } from "../characterParts";
 import * as api from "../characterPartsApi";
 import ProtectedImage from "../ImagePrivacy";
 
 export default function CharacterRegionEditor({ initial, source, dataset, catalog, reference, onFocus, onSave, onClose }) {
   const [draft, setDraft] = useState(initial), [busy, setBusy] = useState(false), [error, setError] = useState("");
-  const dialog = useRef(null), drag = useRef(null);
-  useEffect(() => { dialog.current.showModal(); }, []);
+  const drag = useRef(null);
   function point(event) { const rect = event.currentTarget.getBoundingClientRect(); return [(event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height]; }
   function change(value) { setDraft(current => ({ ...current, ...value })); }
   const box = draft.box, valid = box.every(Number.isFinite) && box[0] < box[2] && box[1] < box[3] && box.every(value => value >= 0 && value <= 1);
@@ -17,7 +17,7 @@ export default function CharacterRegionEditor({ initial, source, dataset, catalo
     catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   }
-  return <dialog ref={dialog} className="character-dialog character-region-editor" aria-label="Review character region" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
+  return <PaneDialog className="character-dialog character-region-editor" aria-label="Review character region" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <header><div><h2>{initial.id ? "Review selection" : "Add a selection"}</h2><p>{source.name} · {source.width} × {source.height}</p></div><button type="button" disabled={busy} onClick={onClose}>Close</button></header>
     <div className="character-editor-grid">
       <div>
@@ -51,5 +51,5 @@ export default function CharacterRegionEditor({ initial, source, dataset, catalo
     </div>
     {error && <p className="character-error" role="alert">{error}</p>}
     <footer><button disabled={busy || !valid || !named} onClick={() => save("pending")}>Save for later</button><button disabled={busy || !valid || !named} onClick={() => save("rejected")}>Reject</button>{onFocus && <button className="character-primary" disabled={busy || !valid || !named} onClick={() => save(draft.state, true)}>Use as focus</button>}<button disabled={busy || !valid || !named} onClick={() => save("accepted")}>{busy ? "Saving…" : "Accept selection"}</button></footer>
-  </dialog>;
+  </PaneDialog>;
 }

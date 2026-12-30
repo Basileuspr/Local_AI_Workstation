@@ -1,3 +1,4 @@
+import PaneDialog from './PaneDialog';
 import FreshFileInput from "./FreshFileInput";
 import ChatToolReview from './ChatToolReview';
 import { defaultChatTools } from './ChatToolSettings';
@@ -66,14 +67,9 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
   const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
   const [openTool, setOpenTool] = useState(null);
   const [steerOpen, setSteerOpen] = useState(false), [steerDraft, setSteerDraft] = useState('');
-  const steerDialog = useRef(null);
   const steeringJob = chatSubmissions.find(job => job.id === refs.generationRequestId && job.status === 'running'
     && job.pane_id === pane.id && job.session_id === state.currentSessionId);
   const canSteer = Boolean(steeringJob && !['saving', 'cancelling', 'compacting'].includes(steeringJob.stage) && refs.abortController && !refs.abortController.signal.aborted);
-  useEffect(() => {
-    if (steerOpen && active) steerDialog.current?.showModal();
-    else steerDialog.current?.close();
-  }, [steerOpen, active]);
   useEffect(() => { setSteerOpen(false); setSteerDraft(''); }, [state.currentSessionId]);
   const [webActivity, setWebActivity] = useState({});
   const [researchRun, setResearchRun] = useState(null);
@@ -121,14 +117,15 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
   }, [state.chatDraftVersion]);
   useEffect(() => {
     const stage = event => {
-      if (!receivesExternalEvents) return;
+      const target = event.detail?.paneId;
+      if (target ? !active || pane.id !== target : !receivesExternalEvents) return;
       event.preventDefault();
       if (attaching.current || isUploading) { showToast('Wait for the attachment save to finish, then add these images again.', 'error'); return; }
-      stageAttachments(event.detail);
+      stageAttachments(target ? event.detail.files : event.detail);
     };
     window.addEventListener('stage-chat-images', stage);
     return () => window.removeEventListener('stage-chat-images', stage);
-  }, [receivesExternalEvents, isUploading]);
+  }, [active, pane.id, receivesExternalEvents, isUploading]);
   useEffect(() => {
     const stage = event => {
       if (!receivesExternalEvents || attaching.current || isUploading || !Array.isArray(event.detail) || !event.detail.length) return;
@@ -140,7 +137,7 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
     return () => window.removeEventListener('stage-function-result', stage);
   }, [receivesExternalEvents, isUploading]);
 
-  const selectedEdit = destinations?.chatEdit?.sessionId === state.currentSessionId ? destinations.chatEdit : null;
+  const [selectedEdit, setSelectedEdit] = useState(null);
   useEffect(() => {
     const append = event => {
       if (!receivesExternalEvents) return;
@@ -155,11 +152,20 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
     return () => window.removeEventListener('append-chat-document', append);
   }, [receivesExternalEvents, state.currentSessionId, state.conversationHistory]);
   useEffect(() => {
-    const focus = () => { if (receivesExternalEvents) { textareaRef.current.value = "/Edit "; handleInput(); textareaRef.current.focus(); } };
+    const focus = event => {
+      const {image, sessionId} = event.detail;
+      if (!active || !sessionId || sessionId !== state.currentSessionId) return;
+      setSelectedEdit({image});
+      const input = textareaRef.current;
+      if (!isEditCommand(input.value)) input.value = "/Edit " + input.value;
+      handleInput();
+      const focused = document.activeElement;
+      if (pane.focused && (focused === document.body || input.closest('[data-capture-tab]')?.contains(focused))) input.focus();
+    };
     window.addEventListener("focus-chat-edit", focus);
     return () => window.removeEventListener("focus-chat-edit", focus);
-  }, [receivesExternalEvents]);
-  useEffect(() => { setEditJob(null); }, [state.currentSessionId, privacy.revision]);
+  }, [active, pane.focused, state.currentSessionId]);
+  useEffect(() => { setSelectedEdit(null); setEditJob(null); }, [state.currentSessionId, privacy.revision]);
 
   async function startChatEdit(text) {
     if (editLock.current) return;
@@ -202,7 +208,7 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
       { id: job.replyId, role: "assistant", content: summary, images: [base64], imagePreviews: [{ id: job.imageId, src: dataUrl, name, type: "image/png", size: blob.size }] },
     ], selectedModel);
     if (currentSessionRef.current === job.sessionId) dispatch({ type: "SET_SESSION", payload: { id: saved.id, revision: saved.revision, messages: saved.messages, title: saved.title, memorySummary: saved.memory_summary || "", summarizedMessageCount: saved.summarized_message_count || 0 } });
-    setEditJob(null); destinations.clearChatEdit();
+    setEditJob(null); setSelectedEdit(null);
     if (onSessionSaved) void Promise.resolve(onSessionSaved()).catch(error => showToast(error.message, "error"));
   }
 
@@ -385,7 +391,10 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
       requestAnimationFrame(() => {
         const node = document.querySelector(`[data-message-id="${assistantMsg.id}"]`);
         const messages = node?.closest('.chat-messages');
-        if (messages && messages.dataset.followBottom !== 'false' && !refs.imageViewerOpen) messages.scrollTop = messages.scrollHeight;
+        const content = messages?.closest('.pane-content');
+        if (messages && messages.dataset.followBottom !== 'false' && !content?.inert && !content?.querySelector('.image-viewer[open], .document-viewer[open]')) {
+          messages.scrollTop = messages.scrollHeight;
+        }
       });
     };
     const wasStopped = () => stopped || abortController.signal.aborted || (refs.stopRequested && refs.generationRequestId === requestId);
@@ -583,7 +592,8 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
           refs.stopRequested = false;
           dispatch({ type: "SET_GENERATING", payload: false });
         }
-        if (currentSessionRef.current === sessionId && focusState.current.active && focusState.current.focused) textareaRef.current?.focus();
+        if (currentSessionRef.current === sessionId && focusState.current.active && focusState.current.focused
+          && document.activeElement === document.body) textareaRef.current?.focus();
         chatSpeech.completed({message:{...assistantMsg,content:fullResponse},sessionId,preferences:voiceOutputRef.current,
           completed:replySaved && responseCompleted && !responseFailed && !wasStopped() && !/^\[Error:/.test(fullResponse)});
       }
@@ -646,7 +656,7 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
   return (
     <div id={pane.domId("input-area")}>
       {active && editJob?.sessionId === currentSessionId && privacy.ready && <ImageEditor key={editJob.id} inlineInput={editJob} onSave={saveChatEdit} onCancel={() => setEditJob(null)} />}
-      {(openingEdit || selectedEdit) && <div className="chat-edit-selection" role="status"><span>{openingEdit ? "Opening image editor…" : `Edit: ${selectedEdit.image.name}`}</span>{selectedEdit && <button type="button" onClick={() => destinations.clearChatEdit()}>Clear selection</button>}</div>}
+      {(openingEdit || selectedEdit) && <div className="chat-edit-selection" role="status"><span>{openingEdit ? "Opening image editor…" : `Edit: ${selectedEdit.image.name}`}</span>{selectedEdit && <button type="button" onClick={() => setSelectedEdit(null)}>Clear selection</button>}</div>}
       {pendingImages.length>0 && <section aria-label="Pending attachments">{pendingRemoval.toolbar}<div className="pending-chat-images">{pendingImages.map(item=><article key={item.id}>{item.url && <img src={item.url} alt={item.file.name}/>}<span>{item.file.name}</span>{pendingRemoval.controls(item,item.file.name)}</article>)}</div></section>}
       <QueueRequestStatus requestId={refs.generationRequestId} />
       {researchRun && researchRun.sessionId === currentSessionId && <div className="chat-research-live">
@@ -759,7 +769,7 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
           &#x25A0;
         </button>
       </div>
-      <dialog ref={steerDialog} className="chat-steer-dialog" aria-label="Steer reply" onCancel={event => { event.preventDefault(); setSteerOpen(false); }}>
+      <PaneDialog open={steerOpen && active} className="chat-steer-dialog" aria-label="Steer reply" onCancel={event => { event.preventDefault(); setSteerOpen(false); }}>
         <form onSubmit={steerReply}>
           <h2>Steer reply</h2>
           <p>The current reply will stop and its text will be saved. Your instruction runs next in this chat; queued messages stay queued.</p>
@@ -768,7 +778,7 @@ export default function InputBar({ active = true, onNewChat, onSessionSaved, onO
           <div><button type="submit" disabled={!canSteer || !steerDraft.trim() || isUploading}>Stop &amp; steer</button>
             <button type="button" onClick={() => setSteerOpen(false)}>Cancel</button></div>
         </form>
-      </dialog>
+      </PaneDialog>
       <FreshFileInput
         ref={imageInputRef}
         className="hidden-input"

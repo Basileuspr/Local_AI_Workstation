@@ -152,7 +152,7 @@ export function liveCSS(value, reduced) {
   ];
   const button = `#app :is(${scopes.join(',')}) button:not(${protectedControls.join(',')})`;
   const panels = [
-    '.pane > section:not(.design-workspace,.document-editor)',
+    '.pane-content > section:not(.design-workspace,.document-editor)',
     '.image-library-content',
     '.workflow-mode-tabs',
     '.workflow-mode-panel > section',
@@ -200,7 +200,7 @@ export function liveCSS(value, reduced) {
     // Fixed menus and media overlays must stay relative to the window.
     if (atlas.Surfaces === 'Frost')
       styles.push(
-        '#app :is(.workspace-navigation,.sidebar-shell #sidebar,.pane > section:not(.design-workspace),.pane > div,.workflow-mode-panel > section){backdrop-filter:none}',
+        '#app :is(.workspace-navigation,.sidebar-shell #sidebar,.pane-content > section:not(.design-workspace),.pane-content > div,.workflow-mode-panel > section){backdrop-filter:none}',
       );
   }
   if (atlas.Motion && !reduced) {

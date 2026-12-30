@@ -1,17 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import PaneDialog from './PaneDialog';
+import { useRef, useState } from "react";
 
 export default function CharacterNameDialog({ title, initialName = "", description, onSave, onClose, fieldLabel = "Character name", saveLabel = "Save character" }) {
-  const dialog = useRef(null);
   const submitting = useRef(false);
   const [name, setName] = useState(initialName);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    const node = dialog.current;
-    node.showModal();
-    return () => node.close();
-  }, []);
 
   async function save(event) {
     event.preventDefault();
@@ -31,7 +25,7 @@ export default function CharacterNameDialog({ title, initialName = "", descripti
     }
   }
 
-  return <dialog ref={dialog} className="collection-dialog" aria-label={title} onCancel={event => {
+  return <PaneDialog className="collection-dialog" aria-label={title} onCancel={event => {
     event.preventDefault();
     if (!submitting.current) onClose();
   }}>
@@ -45,5 +39,5 @@ export default function CharacterNameDialog({ title, initialName = "", descripti
         <button type="submit" disabled={saving || !name.trim()}>{saving ? "Saving…" : saveLabel}</button>
       </footer>
     </form>
-  </dialog>;
+  </PaneDialog>;
 }

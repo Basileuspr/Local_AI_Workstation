@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import PaneDialog from './PaneDialog';
+import { useRef, useState } from "react";
 import ImageSettingsControls from "./ImageSettingsControls";
 import { reconcileImageLora, validateImageSelection } from "../chatImageGeneration";
 import "./ImageRequestEditor.css";
 
 export default function ImageRequestEditor({ settings, models, loras, runtime, loraError, referenceSummary, onSend, onClose }) {
-  const dialog = useRef(null), sent = useRef(false);
+  const sent = useRef(false);
   const [draft, setDraft] = useState(() => ({ ...settings }));
   const [error, setError] = useState("");
   const selectedModel = models.find(model => model.id === draft.modelId);
-  useEffect(() => { dialog.current.showModal(); }, []);
   const change = updates => setDraft(current => ({ ...current, ...updates }));
   function send(event) {
     event.preventDefault();
@@ -21,7 +21,7 @@ export default function ImageRequestEditor({ settings, models, loras, runtime, l
       onSend({ ...request });
     } catch (failure) { sent.current = false; setError(failure.message); }
   }
-  return <dialog ref={dialog} className="image-request-editor" aria-labelledby="request-editor-title" onCancel={event => { event.preventDefault(); onClose(); }}>
+  return <PaneDialog className="image-request-editor" aria-labelledby="request-editor-title" onCancel={event => { event.preventDefault(); onClose(); }}>
     <form onSubmit={send}>
       <h2 id="request-editor-title">Edit Image Request Before Send</h2>
 
@@ -41,5 +41,5 @@ export default function ImageRequestEditor({ settings, models, loras, runtime, l
       {error && <p role="alert">{error}</p>}
       <div className="request-editor-actions"><button type="submit" disabled={!draft.modelId || !draft.prompt.trim()}>Send Request</button><button type="button" onClick={onClose}>Cancel</button></div>
     </form>
-  </dialog>;
+  </PaneDialog>;
 }

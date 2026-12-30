@@ -1,3 +1,4 @@
+import PaneDialog from './PaneDialog';
 import ScrollToolbar from './ScrollToolbar';
 import ImageThumbnail from "./ImageThumbnail";
 import ImageManagerTools from './ImageManagerTools';
@@ -7,7 +8,6 @@ import { useImageStitcher } from '../imageStitcher';
 import VisualReview from './VisualReview';
 import ActionMenu from './ActionMenu';
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useImageDestinations } from '../ImageDestinations';
 import { useDispatch } from '../useStore';
 import { sortNamedItems } from '../alphabetical';
@@ -43,11 +43,9 @@ export function ImageManagerFilters({ filters, page, folders, view, onFilter, on
 }
 
 function Dialog({ title, children, onClose, className = '', onKeyDown }) {
-  const ref = useRef(null);
-  useEffect(() => { ref.current.showModal(); }, []);
-  return createPortal(<dialog ref={ref} className={`im-dialog ${className}`} onKeyDown={onKeyDown} onCancel={event => { event.preventDefault(); onClose(); }} aria-label={title}>
+  return <PaneDialog portal className={`im-dialog ${className}`} onKeyDown={onKeyDown} onCancel={event => { event.preventDefault(); onClose(); }} aria-label={title}>
     <header><h2>{title}</h2><button onClick={onClose} aria-label="Close dialog">✕</button></header>{children}
-  </dialog>, document.body);
+  </PaneDialog>;
 }
 
 function RecipeEditor({ value, folders, sourceIds, outputId, recursive, onSave, onClose }) {
@@ -108,7 +106,7 @@ export default function ImageManager({ active = true }) {
     const available = new Map([...selectedImages.current, ...page.images.map(image => [image.id, image])]);
     selectedImages.current = new Map(selected.map(id => [id, available.get(id)]).filter(([, image]) => image));
   }, [page.images, selected]);
-  useEffect(() => { setPreview(null); }, [active, filters, view]);
+  useEffect(() => { setPreview(null); }, [filters, view]);
   async function refresh() {
     const request = ++stateRequest.current, value = await images.request();
     if (request === stateRequest.current) { setState(value); setCatalogReady(true); }
@@ -343,7 +341,7 @@ export default function ImageManager({ active = true }) {
     </div>}
     {view === 'functions' && <div className="im-functions"><div className="im-controls"><button disabled={disabled} onClick={() => setRecipe({ create: true })}>Create image function</button><button disabled={disabled || !sourceIds.length || !outputId} onClick={() => perform(() => start('report', scope))}>Save catalog report</button></div>{sortNamedItems(state.functions).map(item => <article key={item.id}><h3>{item.name}</h3><p>{item.steps.map(step => images.imageSteps[step]).join(' → ')}</p><div className="im-controls"><button disabled={disabled} onClick={() => perform(() => start('function', { function_id: item.id }))}>Run function</button><button disabled={disabled} onClick={() => setRecipe(item)}>Edit</button><button disabled={disabled} onClick={() => setDeleteRecipe(item)}>Delete function</button></div></article>)}</div>}
     {view === 'history' && <div className="im-history">{state.receipts.map(receipt => <details key={receipt.id}><summary>{receipt.mode} · {receipt.status} · {receipt.entries.length} images · {receipt.started}</summary>{receipt.entries.map((entry, index) => <p className="im-path" key={index}>{entry.status}: {entry.source} → {entry.target}<small>SHA-256 {entry.sha256}</small>{entry.error && <small className="im-error">{entry.error}</small>}</p>)}</details>)}{!state.receipts.length && <p>No copies or moves have been performed.</p>}</div>}
-    {active && preview && <ImageManagerPreview {...preview} page={page} filters={filters} view={view} pageSize={pageSize} onPage={setOffset} onClose={() => setPreview(null)} onStage={stage} onEdited={edited} Dialog={Dialog} stitcher={stitcher} />}
+    {preview && <ImageManagerPreview {...preview} page={page} filters={filters} view={view} pageSize={pageSize} onPage={setOffset} onClose={() => setPreview(null)} onStage={stage} onEdited={edited} Dialog={Dialog} stitcher={stitcher} />}
     {duplicateFolder && <Dialog title="Send duplicates to folder" onClose={() => setDuplicateFolder(null)}><label>Source folder<select value={duplicateFolder.sourceId} onChange={event => setDuplicateFolder(current => ({ ...current, sourceId: event.target.value }))}>{state.folders.filter(folder => folder.purpose === 'source').map(folder => <option key={folder.id} value={folder.id}>{folder.path}</option>)}</select></label><label>Images to send<select value={duplicateFolder.members} onChange={event => setDuplicateFolder(current => ({ ...current, members: event.target.value }))}><option value="extra">Extra copies — keep one per group in source</option><option value="all">Every matching image</option></select></label><label>Action<select value={duplicateFolder.mode} onChange={event => setDuplicateFolder(current => ({ ...current, mode: event.target.value }))}><option value="move">Move</option><option value="copy">Copy</option></select></label><p className="im-path">Destination: {state.folders.find(folder => folder.id === duplicateFolder.sourceId)?.path} / Duplicates</p>{error && <p role="alert" className="im-error">{error}</p>}<footer><button onClick={() => setDuplicateFolder(null)}>Cancel</button><button disabled={disabled || !duplicateFolder.sourceId} onClick={() => perform(async () => { setPlan(null);  await start('duplicate-plan', { folder_ids: [duplicateFolder.sourceId], mode: duplicateFolder.mode, duplicate_members: duplicateFolder.members }); setDuplicateFolder(null); setView('organize'); })}>Prepare duplicate-folder plan</button></footer></Dialog>}
     {recipe && <RecipeEditor value={recipe.create ? null : recipe} folders={state.folders} sourceIds={sourceIds} outputId={outputId} recursive={recursive} onClose={() => setRecipe(null)} onSave={async value => { await images.request('/functions', 'POST', value); await refresh(); }} />}
     {forget && <Dialog title="Forget catalog folder" onClose={() => setForget(null)}><p>Remove {forget.path} and its image metadata from this catalog? Original files stay in place. Functions using this folder will need another source or output.</p>{error && <p role="alert" className="im-error">{error}</p>}<footer><button onClick={() => setForget(null)}>Cancel</button><button disabled={disabled} onClick={() => perform(async () => { await images.request(`/folders/${forget.id}`, 'DELETE'); setSourceIds(ids => ids.filter(id => id !== forget.id)); if (outputId === forget.id) setOutputId(''); resetFilters(); setForget(null); setRevision(v => v + 1); await refresh(); })}>Forget folder</button></footer></Dialog>}

@@ -7,16 +7,19 @@ function coordinator(doc) {
   if (documents.has(doc)) return documents.get(doc);
   const layers = [];
   let clients = 0, backdropStart = null;
-  const modal = () => {
+  const modal = target => {
+    const local = target?.closest?.('.pane-dialog-layer dialog[open]');
+    if (visible(local)) return local;
+    const global = node => visible(node) && !node.closest?.('.pane-dialog-layer');
     const focused = doc.activeElement?.closest?.('dialog[open]');
-    return visible(focused) ? focused : [...doc.querySelectorAll('dialog[open]')].filter(visible).at(-1);
+    return global(focused) ? focused : [...doc.querySelectorAll('dialog[open]')].filter(global).at(-1);
   };
   const outsideBounds = (node, event) => {
     const rect = node.getBoundingClientRect();
     return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
   };
   function pointer(event) {
-    const dialog = modal();
+    const dialog = modal(event.target);
     backdropStart = dialog && event.target === dialog && outsideBounds(dialog, event) ? dialog : null;
     if (dialog) return;
     // Stop at a containing popup. This also keeps a parent menu open when the
@@ -31,7 +34,7 @@ function coordinator(doc) {
   function click(event) {
     const dialog = backdropStart;
     backdropStart = null;
-    if (!dialog || modal() !== dialog || event.target !== dialog || !outsideBounds(dialog, event)) return;
+    if (!dialog || modal(event.target) !== dialog || event.target !== dialog || !outsideBounds(dialog, event)) return;
     // Use each dialog's existing cancel path, including work already in flight.
     // A synthetic cancel has no native default action, so close explicitly only
     // if its handler did not cancel the request or remove the dialog itself.
@@ -39,8 +42,9 @@ function coordinator(doc) {
     if (accepted && dialog.isConnected && dialog.open) dialog.close();
   }
   function keyboard(event) {
-    if (event.key !== 'Escape' || event.defaultPrevented || modal()) return;
-    const layer = [...layers].reverse().find(item => visible(item.node()));
+    if (event.key !== 'Escape' || event.defaultPrevented || modal(event.target)) return;
+    const pane = event.target?.closest?.('.split-chat > [data-capture-tab]');
+    const layer = [...layers].reverse().find(item => visible(item.node()) && (!pane || pane.contains(item.node())));
     if (!layer) return;
     event.preventDefault(); event.stopPropagation();
     layer.dismiss('escape');

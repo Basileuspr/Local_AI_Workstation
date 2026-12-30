@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import PaneDialog from './PaneDialog';
+import { useRef, useState } from "react";
 import { useDispatch, useStore } from "../useStore";
 import { createPromptIndexEntry } from "../api";
 import { imagePromptIndexEntry, imagePromptIndexTitle } from "../imagePromptIndex";
@@ -7,14 +7,9 @@ import "./SaveImagePrompts.css";
 
 function SavePromptPairDialog({ snapshot, onClose, onSaved }) {
   const dispatch = useDispatch();
-  const dialog = useRef(null), inFlight = useRef(false);
+  const inFlight = useRef(false);
   const [title, setTitle] = useState(() => imagePromptIndexTitle(snapshot));
   const [saving, setSaving] = useState(false), [error, setError] = useState("");
-  useEffect(() => {
-    const node = dialog.current;
-    node.showModal();
-    return () => node.close();
-  }, []);
   async function save(event) {
     event.preventDefault();
     if (inFlight.current) return;
@@ -33,7 +28,7 @@ function SavePromptPairDialog({ snapshot, onClose, onSaved }) {
     onClose();
     onSaved?.();
   }
-  return createPortal(<dialog ref={dialog} className="save-image-prompts-dialog" aria-labelledby="save-image-prompts-title"
+  return <PaneDialog portal className="save-image-prompts-dialog" aria-labelledby="save-image-prompts-title"
     onCancel={event => { event.preventDefault(); if (!inFlight.current) onClose(); }}>
     <form onSubmit={save}>
       <h2 id="save-image-prompts-title">Save prompts to Index</h2>
@@ -46,7 +41,7 @@ function SavePromptPairDialog({ snapshot, onClose, onSaved }) {
         <button type="submit" disabled={saving || !title.trim()}>{saving ? "Saving…" : "Save new entry"}</button>
       </div>
     </form>
-  </dialog>, document.body);
+  </PaneDialog>;
 }
 
 export default function SaveImagePrompts({ label = "Save prompts to Index", onSaved }) {

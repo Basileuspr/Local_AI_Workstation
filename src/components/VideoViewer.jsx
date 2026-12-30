@@ -1,17 +1,12 @@
+import PaneDialog from './PaneDialog';
 import {useEffect, useRef, useState} from 'react';
 import {imageBrowseDirection} from './ImageBrowseControls';
 
 export default function VideoViewer({videos, selectedId, onSelect, onClose, active = true}) {
-  const dialog = useRef(null), player = useRef(null), preferences = useRef(null);
+  const player = useRef(null), preferences = useRef(null);
   const [failed, setFailed] = useState(null);
   const index = videos.findIndex(item => item.id === selectedId), video = videos[index];
   const open = active && !!video;
-  useEffect(() => {
-    if (!open) return;
-    const node = dialog.current;
-    node.showModal();
-    return () => {player.current?.pause(); node.close();};
-  }, [open]);
   useEffect(() => {
     const node = player.current;
     if (!node || !open) return;
@@ -26,7 +21,7 @@ export default function VideoViewer({videos, selectedId, onSelect, onClose, acti
     if (node) preferences.current = {volume: node.volume, muted: node.muted, rate: node.playbackRate};
     onSelect(videos[(index + direction + videos.length) % videos.length].id);
   }
-  return <dialog ref={dialog} className="image-viewer video-viewer" aria-label="Video viewer" onClose={onClose}
+  return <PaneDialog open={open} className="image-viewer video-viewer" aria-label="Video viewer" onClose={onClose}
     onClick={event => {if (event.target === event.currentTarget) onClose();}}
     onKeyDown={event => {const direction = imageBrowseDirection(event); if (direction) {event.preventDefault(); step(direction);}}}>
     {video && <>
@@ -39,5 +34,5 @@ export default function VideoViewer({videos, selectedId, onSelect, onClose, acti
       {failed === video.id && <p role="alert">This video could not be loaded. You can still browse the other videos.</p>}
       <footer className="image-viewer-footer"><span>← → Browse videos · Esc to close</span><a href={video.downloadUrl || video.url} download>Save video</a></footer>
     </>}
-  </dialog>;
+  </PaneDialog>;
 }

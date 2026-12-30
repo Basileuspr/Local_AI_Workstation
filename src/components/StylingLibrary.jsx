@@ -1,3 +1,4 @@
+import PaneDialog from './PaneDialog';
 import ScrollToolbar from './ScrollToolbar';
 import { useEffect, useRef, useState } from 'react';
 import { downloadBlob } from '../downloadBlob';
@@ -14,11 +15,6 @@ function ExampleCode({ example, theme, motion, onClose, onEdit }) {
   const fullDocument = stylingExampleDocument(example, { theme });
   const source = language === 'html' ? example.html : css;
 
-  useEffect(() => {
-    const node = dialog.current;
-    if (!node.open) node.showModal();
-  }, []);
-
   async function copy(text, label) {
     setNotice(''); setError('');
     try {
@@ -29,7 +25,7 @@ function ExampleCode({ example, theme, motion, onClose, onEdit }) {
     }
   }
 
-  return <dialog ref={dialog} className="sl-code-dialog" aria-label={`${example.title} code`} onClose={onClose}
+  return <PaneDialog ref={dialog} className="sl-code-dialog" aria-label={`${example.title} code`} onClose={onClose}
     onClick={event => { if (event.target === event.currentTarget) dialog.current.close(); }}>
     <header><div><span className="sl-category-label">{example.category}</span><h2>{example.title}</h2></div>
       <button type="button" aria-label="Close example code" onClick={() => dialog.current.close()}>Close</button></header>
@@ -56,7 +52,7 @@ function ExampleCode({ example, theme, motion, onClose, onEdit }) {
     </div>
     <div id="sl-source" className="sl-source" role="tabpanel" aria-labelledby={`sl-tab-${language}`} tabIndex="0"><pre><code>{source}</code></pre></div>
     <div className="sl-copy-feedback" aria-live="polite">{notice && <span role="status">{notice}</span>}{error && <span role="alert">{error}</span>}</div>
-  </dialog>;
+  </PaneDialog>;
 }
 
 export default function StylingLibrary({ active = true, onEdit, onAddToPlayground }) {

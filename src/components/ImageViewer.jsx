@@ -1,7 +1,7 @@
+import PaneDialog from './PaneDialog';
 import ImageZoom from './ImageZoom';
 import ImageFileActions from './ImageFileActions';
-import { useEffect, useRef, useState } from "react";
-import { useRefs } from "../useStore";
+import { useEffect, useState } from "react";
 import { useImageDestinations } from "../ImageDestinations";
 import ImageItemActions from "./ImageItemActions";
 import ImageSeedControls from "./ImageSeedControls";
@@ -18,8 +18,6 @@ export function adjacentImageId(images, selectedId, direction) {
 }
 
 export default function ImageViewer({ images, selectedId, onSelect, onClose, onOpenSource, onAnalyze, active = true, actions, renderImage, onRemove, previewOnly = false, stitcher }) {
-  const dialog = useRef(null);
-  const refs = useRefs();
   const destinations = useImageDestinations();
   const [sending, setSending] = useState(false), [actionError, setActionError] = useState("");
   const [failedSource, setFailedSource] = useState(null), [retry, setRetry] = useState(0);
@@ -37,17 +35,6 @@ export default function ImageViewer({ images, selectedId, onSelect, onClose, onO
   }, {label:'viewer images', disabled:sending});
   useEffect(() => setActionError(""), [selectedId]);
 
-  useEffect(() => {
-    if (!open) { dialog.current?.close(); return; }
-    const node = dialog.current;
-    node.showModal();
-    if (refs) refs.imageViewerOpen = true;
-    return () => {
-      if (refs) refs.imageViewerOpen = false;
-      node.close();
-    };
-  }, [open, refs]);
-
   function step(direction) { onSelect(adjacentImageId(images, selectedId, direction)); }
   async function take(destination) {
     setSending(true); setActionError("");
@@ -56,7 +43,7 @@ export default function ImageViewer({ images, selectedId, onSelect, onClose, onO
     finally { setSending(false); }
   }
 
-  return <dialog ref={dialog} className="image-viewer" aria-label={previewOnly ? "Image preview" : "Image viewer"} onClose={onClose}
+  return <PaneDialog open={open} className="image-viewer" aria-label={previewOnly ? "Image preview" : "Image viewer"} onClose={onClose}
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}
     onKeyDown={event => {
       const direction = imageBrowseDirection(event);
@@ -97,5 +84,5 @@ export default function ImageViewer({ images, selectedId, onSelect, onClose, onO
         {actions?.(image)}
       </footer>
     </>}
-  </dialog>;
+  </PaneDialog>;
 }

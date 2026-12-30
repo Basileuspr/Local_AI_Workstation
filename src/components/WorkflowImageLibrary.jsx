@@ -1,8 +1,9 @@
+import PaneDialog from './PaneDialog';
 import ScrollToolbar from './ScrollToolbar';
 import {preventSelectionText} from '../fileSelection';
 import ImageThumbnail from "./ImageThumbnail";
 import ProtectedImage from "../ImagePrivacy";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { imageSourceUrl as apiUrl } from "../imageSources";
 import * as api from "../imageWorkflowApi";
 import CollectionPager from "./CollectionPager";
@@ -54,7 +55,6 @@ export default function WorkflowImageLibrary({ active, onFile, onLock, searchQue
   const [selected, setSelected] = useState(null);
   const [selectedImageId, setSelectedImageId] = useState(null);
   const [refresh, setRefresh] = useState(0);
-  const dialog = useRef(null);
   const [removedIds,setRemovedIds]=useState([]);
   const visibleRuns=runs.map(run=>({...run,
     outputs:run.outputs.filter(image=>!removedIds.includes(`${run.workflow_id}:${run.id}:${image.id}`)),
@@ -84,11 +84,6 @@ export default function WorkflowImageLibrary({ active, onFile, onLock, searchQue
     window.addEventListener("storage", storage);
     return () => { window.removeEventListener("image-library-changed", changed); window.removeEventListener("storage", storage); };
   }, []);
-
-  useEffect(() => {
-    if (selected && active) dialog.current?.showModal();
-    else dialog.current?.close();
-  }, [selected, active]);
 
   const filtered = visibleRuns.filter(run => `${run.workflow_name} ${run.id}`.toLowerCase().includes(query.trim().toLowerCase()));
   const pages = Math.max(1, Math.ceil(filtered.length / 4));
@@ -128,7 +123,7 @@ export default function WorkflowImageLibrary({ active, onFile, onLock, searchQue
       actions={image => <><button type="button" onClick={()=>removeImages([image])}>Remove from view</button><button type="button" onClick={() => { setSelectedImageId(null); setSelected({run:image.run, image:null}); }}>Save / stitch this run</button>
         {onFile && <button type="button" onClick={() => { setSelectedImageId(null); onFile([image]); }}>Add to folder</button>}
         {onLock && <button type="button" onClick={() => { setSelectedImageId(null); onLock([image], () => setSelectedImageId(image.id)); }}>Lock image</button>}</>} />
-    <dialog ref={dialog} className="workflow-image-dialog" aria-label="Workflow image preview" onClose={() => setSelected(null)}>
+    <PaneDialog open={!!selected && active} className="workflow-image-dialog" aria-label="Workflow image preview" onClose={() => setSelected(null)}>
       {selected && <>
         <header><h2>{selected.run.workflow_name} · Run {selected.run.id.slice(0, 8)}</h2><button type="button" autoFocus onClick={() => setSelected(null)}>Close preview</button></header>
         {selected.image && <figure><ProtectedImage src={apiUrl(selected.image.url)} alt={selected.image.name} /><figcaption>{selected.image.name} · {selected.image.width} × {selected.image.height}</figcaption></figure>}
@@ -137,6 +132,6 @@ export default function WorkflowImageLibrary({ active, onFile, onLock, searchQue
           onCreated={() => setRefresh(value => value + 1)} />
 
       </>}
-    </dialog>
+    </PaneDialog>
   </section>;
 }

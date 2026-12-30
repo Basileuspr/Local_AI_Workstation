@@ -1,3 +1,4 @@
+import {usePaneRequests} from './paneDialog';
 import { createContext, useContext, useState } from "react";
 import { useDispatch } from "./useStore";
 import PromptIterationDialog from "./components/PromptIterationDialog";
@@ -6,15 +7,20 @@ import "./components/AnalyzeIterate.css";
 
 const Context = createContext(null);
 export function AnalyzeIterateProvider({ children }) {
-  const [target, setTarget] = useState(null), dispatch = useDispatch();
+  const [targets, open, close] = usePaneRequests(), dispatch = useDispatch();
   const [promptPreferences, setPromptPreferences] = useState({});
-  const close = () => setTarget(null);
-  return <Context.Provider value={{ prompts: () => setTarget({ kind: "prompts" }), image: image => setTarget({ kind: "image", image }) }}>
+  return <Context.Provider value={{ prompts: () => open({kind: "prompts"}), image: image => open({kind: "image", image}) }}>
     {children}
-    {target?.kind === "prompts" && <PromptIterationDialog onClose={close} preferences={promptPreferences} onPreferences={setPromptPreferences} />}
-    {target?.kind === "image" && <SceneIterationDialog image={target.image} onClose={close} onOpenScene={id => {
-      dispatch({ type: "OPEN_ITERATIVE_SCENE", payload: id }); close();
-    }} />}
+    {targets.map(target => {
+      const props = {owner: target.owner, onClose: () => close(target)};
+      const key = target.owner?.dataset.captureTab || 'window';
+      return target.kind === "prompts"
+        ? <PromptIterationDialog key={key} {...props} preferences={promptPreferences} onPreferences={setPromptPreferences} />
+        : <SceneIterationDialog key={key} {...props} image={target.image} onOpenScene={id => {
+            dispatch({ type: "OPEN_ITERATIVE_SCENE", payload: id });
+            close(target);
+          }} />;
+    })}
   </Context.Provider>;
 }
 export function useAnalyzeIterate() { return useContext(Context); }

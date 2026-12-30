@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useCallback, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useCallback, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { StoreProvider, useStore, useDispatch, useRefs } from "./useStore.jsx";
 import * as api from "./api";
@@ -247,12 +247,14 @@ function AppInner() {
   }, []);
 
   // --- Sidebar refresh ---
+  const pinnedChat = chatWorkspace.workspacePin?.tab === 'chats';
   async function refreshSidebar() {
     try {
-      if (state.activeSidebarTab === "chats") {
+      if (state.activeSidebarTab === "chats" || pinnedChat) {
         const sessions = await api.listSessions();
         dispatch({ type: "SET_SESSIONS", payload: sessions });
-      } else if (state.activeSidebarTab === "knowledge") {
+      }
+      if (state.activeSidebarTab === "knowledge") {
         const docs = await api.listKnowledgeBase();
         dispatch({ type: "SET_KB_DOCUMENTS", payload: docs });
       }
@@ -264,7 +266,7 @@ function AppInner() {
   // Refresh sidebar when tab changes
   useEffect(() => {
     refreshSidebar();
-  }, [state.activeSidebarTab]);
+  }, [state.activeSidebarTab, pinnedChat]);
 
   // --- Session actions ---
   const handleNewChat = useCallback(() => {
@@ -279,7 +281,6 @@ function AppInner() {
     try {
       const session = await api.createSession();
       if (navigation !== sessionNavigation.current) return session;
-      dispatch({ type: "SET_SIDEBAR_TAB", payload: "chats" });
       dispatch({
         type: "SET_SESSION",
         payload: {
@@ -303,7 +304,7 @@ function AppInner() {
       async (sessionId, targetMessageId = "") => {
         if (sessionId === chatState.current.secondary.sessionId) {
           chatWorkspace.setPin({ kind: "chat", sessionId });
-          dispatch({ type: "SET_SIDEBAR_TAB", payload: "chats" });
+          dispatch({ type: "SET_SIDEBAR_TAB", payload: "chats", primary: true });
           chats.setFocused("secondary");
           if (targetMessageId) await chats.controller.current?.load(sessionId, targetMessageId);
           return true;
@@ -409,6 +410,7 @@ function AppInner() {
   const pinnedTab = activeTab === "chats"
     ? dualChat ? "second-chat" : chatWorkspace.pin?.kind === "tool" ? chatWorkspace.pin.tab : chatWorkspace.pin ? "chat-attachment" : null
     : chatWorkspace.workspacePin?.tab || null;
+  useLayoutEffect(() => { refs.pinnedTab = pinnedTab; }, [refs, pinnedTab]);
   const pinnedTitle = activeTab === "chats" ? chatWorkspace.title : appTabLabels[pinnedTab];
   const [modelViewerUsed, setModelViewerUsed] = useState(false);
   const modelViewerVisible = visible("3d-viewer");
@@ -431,7 +433,7 @@ function AppInner() {
         pinnedTab={pinnedTab} pinnedTitle={pinnedTitle}
         onUnpin={() => activeTab === "chats" ? chatWorkspace.setPin(null) : chatWorkspace.setWorkspacePin(null)}
         pinNotice={activeTab === "chats" ? chatWorkspace.storageError : chatWorkspace.workspaceStorageError}
-        sidebar={closeNavigation => <Sidebar
+        sidebar={closeNavigation => <Sidebar pinnedTab={pinnedTab}
         imagesActive={visible("images")}
         imageGalleryError={sessionGallery.error}
         imageLibraryTarget={imageLibraryTarget}
@@ -507,7 +509,7 @@ function AppInner() {
             />
             <SettingsPanel />
             <div className="chat-conversation">
-            <MessageList
+            <MessageList active={visible("chats")}
               onNewChat={handleCreateChat}
               onSessionSaved={handleSessionSaved}
             />

@@ -51,7 +51,7 @@ Keep environments, models and runtime data local to each computer.
 | `node scripts/qa-model-guidance.cjs` | Verify preset preview/apply boundaries, atomic chat profiles, image/media controls, audio input preservation, read-only supporting guides and 390-pixel layout in isolated Chromium |
 | `node scripts/qa-settings-experience.cjs` | Verify immutable generation receipts, batch increments, hint dismissal, emoji movement/collapse, caret preservation, saved placement and narrow layout with synthetic inputs |
 | `node scripts/qa-hardening.cjs` | Verify deferred workspace mounting, preserved drafts/background jobs, completed-message rendering, checklist actions and slow Face/LoRA polling in an isolated production renderer |
-| `node scripts/qa-gallery-live.cjs` | Verify live Gallery updates beside Generate/Chat, Qwen completion, collection navigation, disconnection recovery, drafts and narrow panes with synthetic APIs in isolated production Chromium |
+| `node scripts/qa-gallery-live.cjs` | Verify live Gallery updates beside Generate/Chat, Qwen completion, collection navigation, disconnection recovery, split-view previews, nested dialogs, sending a first message in both pane orders and every pinned tool guide beside an editable Chat with synthetic APIs in isolated production Chromium |
 | `node scripts/qa-media-generation.cjs` | Verify Qwen reference uploads, Wan settings, cancellation and narrow layouts with synthetic jobs in isolated Chromium |
 | `node scripts/qa-media-navigation.cjs` | Verify editor drafts and undo history, live batch/Qwen groups, generated video decoding, filtered Media Manager order and fullscreen navigation with synthetic media in isolated Chromium |
 | `node scripts/qa-scene-continuity.cjs` | Check reference uploads, saved settings, shot sequencing and stopping on a weak match in isolated Chromium with synthetic results |
@@ -173,6 +173,18 @@ parent that spans its results; a wrapper containing only controls cannot stick
 through the results. Reuse the original handlers and disabled state. Menus inside
 bounded groups must use the existing top-layer ActionMenu or expand in normal flow.
 Keep independently scrolling editors and native surfaces in their existing layout.
+
+Use `PaneDialog` for workspace previews and dialogs. In split views it blocks
+only the content below it in the same pane. Single views retain native modal
+behavior. Capture `dialogPane()` before awaiting a request when the dialog
+renders outside the originating workspace, then pass it as `owner`. For a
+shared provider, keep one request per pane with `usePaneRequests`. Reserve
+window-wide dialogs for application settings and other app-wide operations.
+Use `placePopover` and `trackPopover` for top-layer menus and tooltips.
+
+Tool links dispatch `SET_SIDEBAR_TAB` as usual. When the destination is already
+pinned, the store preserves the primary workspace. Set `primary: true` for
+explicit navigation controls that must change the primary workspace.
 
 Use `confirmAction` for asynchronous in-page confirmations, with `await` before
 performing the action. Avoid blocking `window.confirm`/`alert` in the renderer.

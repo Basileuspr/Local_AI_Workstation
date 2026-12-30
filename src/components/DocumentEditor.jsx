@@ -1,3 +1,4 @@
+import PaneDialog from './PaneDialog';
 import { useEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { apiUrl } from '../api';
@@ -39,12 +40,14 @@ function NumberControl({ label, value, min, max, step = 1, disabled, onCommit })
 }
 function Dialog({ title, children, onClose, onSubmit, action = 'Apply' }) {
   const ref = useRef(null);
-  useEffect(() => { const previous = document.activeElement; ref.current.showModal(); ref.current.querySelector('input, textarea, select')?.focus(); return () => previous?.focus?.(); }, []);
-  return <dialog ref={ref} className="de-dialog" aria-label={title} onCancel={onClose} onClick={e => { if (e.target === ref.current) onClose(); }}>
+  useEffect(() => {
+    if (ref.current.contains(document.activeElement)) ref.current.querySelector('input, textarea, select')?.focus();
+  }, []);
+  return <PaneDialog ref={ref} className="de-dialog" aria-label={title} onCancel={onClose} onClick={e => { if (e.target === ref.current) onClose(); }}>
     <form onSubmit={e => { e.preventDefault(); onSubmit?.(); }}><header><h2>{title}</h2><button type="button" aria-label="Close dialog" onClick={onClose}>×</button></header>
       <div className="de-dialog-content">{children}</div><footer><button type="button" onClick={onClose}>{onSubmit ? 'Cancel' : 'Close'}</button>{onSubmit && <button className="de-primary" type="submit">{action}</button>}</footer>
     </form>
-  </dialog>;
+  </PaneDialog>;
 }
 async function conversion(path, options) {
   const response = await fetch(apiUrl(`/document-editor/${path}`), options);

@@ -1,3 +1,4 @@
+import PaneDialog from './PaneDialog';
 import ScrollToolbar from './ScrollToolbar';
 import {useRangeSelection} from '../useRangeSelection';
 import {preventSelectionText,hasSelectionModifier} from '../fileSelection';
@@ -32,11 +33,10 @@ function CaptionEditor({ source, onSave, busy }) {
 }
 
 export function LibraryPicker({ images, onImport, onClose, busy }) {
-  const dialog = useRef(null), [chosen, setChosen] = useState(new Set()), [query, setQuery] = useState(""), [page, setPage] = useState(0);
-  useEffect(() => { dialog.current.showModal(); }, []);
+  const [chosen, setChosen] = useState(new Set()), [query, setQuery] = useState(""), [page, setPage] = useState(0);
   const visible = images.filter(item => `${item.name} ${item.session_title || ""}`.toLowerCase().includes(query.toLowerCase()));
   const sourceRange = useRangeSelection(visible.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(item => item.key),chosen,setChosen,{limit:100});
-  return <dialog ref={dialog} className="character-dialog" aria-label="Choose training source images" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
+  return <PaneDialog className="character-dialog" aria-label="Choose training source images" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <header><div><h2>Choose source images</h2></div><button disabled={busy} onClick={onClose}>Close</button></header>
     <label>Search images<input value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} /></label>
     <ThumbnailRetryButton />
@@ -49,7 +49,7 @@ export function LibraryPicker({ images, onImport, onClose, busy }) {
     {!visible.length && <p>No matching library images. You can also import files or a folder.</p>}
     <footer><button disabled={page === 0} onClick={() => setPage(value => value - 1)}>Previous images</button><span>{chosen.size} selected</span><button disabled={(page + 1) * PAGE_SIZE >= visible.length} onClick={() => setPage(value => value + 1)}>Next images</button>
       <button className="character-primary" disabled={busy || !chosen.size} onClick={() => onImport(images.filter(item => chosen.has(item.key)).map(item => item.source))}>{busy ? "Importing…" : "Import selected"}</button></footer>
-  </dialog>;
+  </PaneDialog>;
 }
 
 export default function CharacterStudio({ active, openDataset }) {

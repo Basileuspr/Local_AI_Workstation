@@ -6,6 +6,10 @@
 .workspace-panes.split-chat.split-stacked { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(var(--chat-min-height, 280px), var(--chat-share, 1fr)) 10px minmax(var(--pinned-min-height, 200px), var(--pinned-share, .8fr)); overflow-y: auto; }
 .workspace-panes.split-chat.split-stacked > .chat-pane-divider { grid-column: 1; grid-row: 2; }
 .workspace-panes.split-chat.split-stacked > .pinned-workspace { grid-column: 1; grid-row: 3; }
+.split-stacked .chat-session-surface .chat-conversation { flex-basis: 185px; }
+.split-stacked .chat-session-surface .model-status-text { max-height: 3.2em; overflow: auto; }
+.split-stacked .chat-session-surface .chat-header .header-title-group { flex: 1 1 64px; }
+.split-stacked .chat-session-surface :is(#header, #header-secondary).chat-header { padding: 6px 10px; gap: 6px; }
 .workspace-panes > .pane { background: var(--bg-primary); }
 .pinned-pane-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 0 0 auto; padding: 9px 12px; border-bottom: 1px solid var(--border); }
 .pinned-pane-heading strong { min-width: 0; overflow-wrap: anywhere; font-size: 13px; }

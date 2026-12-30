@@ -1,3 +1,4 @@
+import PaneDialog from './PaneDialog';
 import ScrollToolbar from './ScrollToolbar';
 import {preventSelectionText} from '../fileSelection';
 import ImageThumbnail from "./ImageThumbnail";
@@ -36,16 +37,13 @@ export default function ImageReview({ active }) {
   const [page, setPage] = useState(0);
   const [compact, setCompact] = useState(true);
   const [filing, setFiling] = useState(null);
-  const upload = useRef(null), dialog = useRef(null), action = useRef(false), editor = useRef(null);
+  const upload = useRef(null), action = useRef(false), editor = useRef(null);
   const filtered = reviewImages(library.images, folder, filters, query, favoritesOnly);
   // Filtered-out images cannot remain selected for Start slideshow.
   const batch = useBatchAction();
   const current = slides[position];
   const size = compact ? 12 : 6, pages = Math.max(1, Math.ceil(filtered.length / size)), currentPage = Math.min(page, pages - 1);
   const selection = useSelection(filtered, image => image.id, folder, filtered.slice(currentPage * size, (currentPage + 1) * size));
-  useEffect(() => {
-    if (current && active) dialog.current?.showModal(); else dialog.current?.close();
-  }, [!!current, active]);
   useEffect(() => {
     const known = new Set(library.tags.map(tag => tag.id));
     setFilters(current => current.filter(id => known.has(id)));
@@ -162,7 +160,7 @@ export default function ImageReview({ active }) {
     <div hidden={view !== 'classify'}><VisualReview embedded source="library" active={active&&view==='classify'} ids={(selection.enabled ? selection.items : filtered.slice(currentPage*size,(currentPage+1)*size)).map(image=>image.id)} onChanged={()=>{api.changed();library.refresh();}} /></div>
     <div hidden={view !== 'organize'}><ReviewWorkflow embedded source="library" active={active&&view==='organize'} ids={selection.items.map(image=>image.id)} onChanged={()=>{api.changed();library.refresh();}} /></div>
     {filing && <FileImagesDialog images={filing} folders={library.folders} onClose={() => setFiling(null)} />}
-    <dialog ref={dialog} className="review-slideshow" aria-label="Image review slideshow" onCancel={event => { event.preventDefault(); close(); }} onClose={() => { if (!active) saveCaption()?.catch(() => {}); }} onKeyDown={event => {
+    <PaneDialog open={!!current && active} className="review-slideshow" aria-label="Image review slideshow" onCancel={event => { event.preventDefault(); close(); }} onClose={() => { if (!active) saveCaption()?.catch(() => {}); }} onKeyDown={event => {
       if (busy || event.target.closest("input, textarea, select")) return;
       if (event.key === "ArrowRight") { event.preventDefault(); navigate(Math.min(slides.length - 1, position + 1)); }
       if (event.key === "ArrowLeft") { event.preventDefault(); navigate(Math.max(0, position - 1)); }
@@ -185,7 +183,7 @@ export default function ImageReview({ active }) {
         }} />
         {error && <p role="alert">{error}</p>}
       </>}
-    </dialog>
+    </PaneDialog>
   </section>;
 }
 

@@ -16,7 +16,9 @@ import { useSelection, useBatchAction } from "../useSelection";
 import { applySessionRename } from '../sessionPersistence';
 import { ChatSessionItem, ChatRenameDialog } from './ChatListActions';
 
-export default function Sidebar({ onLoadSession, onNewChat, onNavigate, imageLibraryTarget, imagesActive, imageGalleryError }) {
+const panelLabels = { chats: "Chats", images: "Image library", generate: "Prompt buttons" };
+
+export default function Sidebar({ pinnedTab, onLoadSession, onNewChat, onNavigate, imageLibraryTarget, imagesActive, imageGalleryError }) {
   const state = useStore();
   const chats = useDualChat(), workspace = useChatWorkspace();
   const dual = workspace?.pin?.kind === "chat";
@@ -35,6 +37,10 @@ export default function Sidebar({ onLoadSession, onNewChat, onNavigate, imageLib
     sessionImages,
     currentSessionId,
   } = state;
+  const [chosenPanel, setChosenPanel] = useState(null);
+  const panels = [activeSidebarTab, pinnedTab].filter(tab => panelLabels[tab]);
+  const panel = panels.includes(chosenPanel) ? chosenPanel : panels[0];
+  useEffect(() => { setChosenPanel(null); }, [activeSidebarTab, pinnedTab]);
   const latest = useRef(state);
   latest.current = state;
   const chatSelection = useSelection(sessions);
@@ -46,7 +52,7 @@ export default function Sidebar({ onLoadSession, onNewChat, onNavigate, imageLib
   }
 
   function selectTab(tab) {
-    dispatch({ type: "SET_SIDEBAR_TAB", payload: tab });
+    dispatch({ type: "SET_SIDEBAR_TAB", payload: tab, primary: true });
     if (tab !== "chats") onNavigate?.();
   }
 
@@ -61,8 +67,8 @@ export default function Sidebar({ onLoadSession, onNewChat, onNavigate, imageLib
   }, []);
 
   useEffect(() => {
-    if (activeSidebarTab === "chats") refreshDeleted();
-  }, [activeSidebarTab, sessions, refreshDeleted]);
+    if (panel === "chats") refreshDeleted();
+  }, [panel, sessions, refreshDeleted]);
 
   const refreshRuntime = useCallback(async () => {
     runtimeObserver().invalidate();
@@ -204,8 +210,6 @@ export default function Sidebar({ onLoadSession, onNewChat, onNavigate, imageLib
     }
   }
 
-  const contentHeading = { chats: "Chats", images: "Image library", generate: "Prompt buttons" }[activeSidebarTab];
-
   return (
     <div id="sidebar">
       <div id="sidebar-header">
@@ -216,12 +220,16 @@ export default function Sidebar({ onLoadSession, onNewChat, onNavigate, imageLib
 
       <SidebarNavigation activeTab={activeSidebarTab} onSelect={selectTab} />
 
+      {panels.length > 1 && <div className="sidebar-pane-controls" role="group" aria-label="Sidebar controls">
+        {panels.map(tab => <button type="button" key={tab} aria-pressed={panel === tab}
+          onClick={() => setChosenPanel(tab)}>{panelLabels[tab]}</button>)}
+      </div>}
       <div id="sidebar-content">
-        {contentHeading && <h2 className="sidebar-content-heading">{contentHeading}</h2>}
-        <div data-capture-sidebar="generate" hidden={activeSidebarTab !== "generate"}>
+        {panels.length === 1 && <h2 className="sidebar-content-heading">{panelLabels[panel]}</h2>}
+        <div data-capture-sidebar="generate" hidden={panel !== "generate"}>
           <PromptPhraseButtons />
         </div>
-        <div data-capture-sidebar="chats" hidden={activeSidebarTab !== "chats"}>
+        <div data-capture-sidebar="chats" hidden={panel !== "chats"}>
         {deleted.length > 0 && (
           <details className="trash-section">
             <summary>Recently deleted ({deleted.length})</summary>
@@ -273,7 +281,7 @@ export default function Sidebar({ onLoadSession, onNewChat, onNavigate, imageLib
 
         </div>
 
-        <div hidden={activeSidebarTab !== "images"}>
+        <div hidden={panel !== "images"}>
           <ImageGallery images={sessionImages} onOpen={onLoadSession} active={imagesActive ?? activeSidebarTab === "images"}
             sessionError={imageGalleryError}
             workspaceTarget={imageLibraryTarget} onNavigate={onNavigate}

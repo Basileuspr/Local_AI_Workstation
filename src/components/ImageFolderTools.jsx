@@ -1,27 +1,25 @@
-import { useEffect, useRef, useState } from "react";
+import PaneDialog from './PaneDialog';
+import { useRef, useState } from "react";
 import * as api from "../imageLibraryApi";
 import { processBatch, batchFeedback } from "../bulkActions";
 import {useImageRemoval} from './ImageRemovalControls';
 import ImageThumbnail, { FileImageThumbnail, ThumbnailRetryButton } from "./ImageThumbnail";
 
 export function FolderEditor({ folder, onClose, onSaved }) {
-  const dialog = useRef(null);
   const [name, setName] = useState(folder?.name || "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { dialog.current.showModal(); }, []);
-  return <dialog ref={dialog} className="collection-dialog" aria-label={folder ? "Rename image folder" : "New image folder"} onCancel={event => { if (busy) event.preventDefault(); }} onClose={onClose}>
+  return <PaneDialog className="collection-dialog" aria-label={folder ? "Rename image folder" : "New image folder"} onCancel={event => { if (busy) event.preventDefault(); }} onClose={onClose}>
     <form onSubmit={async event => { event.preventDefault(); if (busy) return; setBusy(true); try { const saved = await api.folder(name, folder?.id); api.changed(); onSaved(saved); } catch (failure) { setError(failure.message); } finally { setBusy(false); } }}>
       <h2>{folder ? "Rename folder" : "New folder"}</h2>
       <label>Folder name<input autoFocus value={name} maxLength={120} onChange={event => setName(event.target.value)} /></label>
       {error && <p role="alert">{error}</p>}
       <footer><button type="button" disabled={busy} onClick={onClose}>Cancel</button><button disabled={busy || !name.trim()}>Save folder</button></footer>
     </form>
-  </dialog>;
+  </PaneDialog>;
 }
 
-export default function FileImagesDialog({ images, folders, onClose, createNew = false }) {
-  const dialog = useRef(null);
+export default function FileImagesDialog({ owner, images, folders, onClose, createNew = false }) {
   const [destination, setDestination] = useState(createNew ? "" : folders[0]?.id || "");
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,7 +30,6 @@ export default function FileImagesDialog({ images, folders, onClose, createNew =
     const next=remaining.current.filter(image=>!removed.includes(image));
     remaining.current=next;setPending(next);
   },{label:'images to file',disabled:busy,key:image=>images.indexOf(image)});
-  useEffect(() => { dialog.current.showModal(); }, []);
   async function save(event) {
     event.preventDefault(); if (busy || !remaining.current.length) return;
     setBusy(true);
@@ -56,7 +53,7 @@ export default function FileImagesDialog({ images, folders, onClose, createNew =
     } catch (error) { setFeedback(error.message); }
     finally { setBusy(false); }
   }
-  return <dialog ref={dialog} className="collection-dialog" aria-label="Add images to folder" onCancel={event => { if (busy) event.preventDefault(); }} onClose={onClose}>
+  return <PaneDialog owner={owner} className="collection-dialog" aria-label="Add images to folder" onCancel={event => { if (busy) event.preventDefault(); }} onClose={onClose}>
     <form onSubmit={save}><h2>Add {pending.length} image(s) to a folder</h2>
       <ThumbnailRetryButton />
       {removal.toolbar}<ul className="thumbnail-file-list">{pending.map(image=><li key={images.indexOf(image)}>{image.url ? <span className="file-thumbnail-slot"><ImageThumbnail src={image.url} alt={image.name || image.filename || 'Image'} /></span> : <FileImageThumbnail file={image.file} />}<span className="thumbnail-filename">{image.name || image.filename || 'Image'}</span>{removal.controls(image,image.name || image.filename || `image ${images.indexOf(image)+1}`)}</li>)}</ul>
@@ -66,5 +63,5 @@ export default function FileImagesDialog({ images, folders, onClose, createNew =
       {feedback && <p role="status">{feedback}</p>}
       <footer><button type="button" disabled={busy} onClick={onClose}>Close</button><button disabled={busy || !pending.length || (createNew && !newName.trim() && !destination)}>{busy ? "Saving…" : "Add to folder"}</button></footer>
     </form>
-  </dialog>;
+  </PaneDialog>;
 }

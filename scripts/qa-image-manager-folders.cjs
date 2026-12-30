@@ -30,7 +30,7 @@ app.whenReady().then(async () => {
     child.once('error', reject);
   });
   protocol.handle('app', async request => {
-    const response = await net.fetch(pathToFileURL(appAsset(path.join(root, process.env.LAW_QA_IMAGE_BUILD || 'dist'), request.url)).toString());
+    const response = await net.fetch(pathToFileURL(appAsset(path.resolve(root, process.env.LAW_QA_IMAGE_BUILD || 'dist'), request.url)).toString());
     return new Response(response.body, { headers: { ...Object.fromEntries(response.headers), ...APP_HEADERS } });
   });
   win = new BrowserWindow({ show: false, width: 1200, height: 950, webPreferences: { preload: path.join(root, 'electron/preload.js'), contextIsolation: true, nodeIntegration: false, offscreen: true, backgroundThrottling: false } });
@@ -89,10 +89,22 @@ app.whenReady().then(async () => {
     };
     await until(thumbnail, 'initial thumbnail');
     const oldThumbnail = await thumbnail();
+    await select('Side pane workspace', 'chats');
+    await until(() => js("!!document.querySelector('.pinned-workspace #chat-input')"), 'pinned chat');
     await js("document.querySelector('[aria-label=\"Edit landscape.png\"]').click()");
     await ready();
     assert(await js("document.querySelector('.im-edit-save').disabled"));
     await field('Brightness', 24); await ready(); await capture('adjustments');
+    assert(await js("!!document.querySelector('.primary-workspace .im-edit[open]:not(:modal)')"));
+    await js("document.querySelector('#chat-input').focus()");
+    assert(await js("document.activeElement.id==='chat-input'"));
+    await js("document.querySelector('[data-sidebar-route=chats]').click()");
+    await until(() => js("document.querySelector('[data-capture-tab=image-manager]').hidden"), 'manager hidden');
+    await js("document.querySelector('[data-sidebar-route=image-manager]').click()");
+    await until(() => js("!!document.querySelector('.primary-workspace .im-edit[open]')"), 'editor restored');
+    assert(await js("document.querySelector('.im-edit input[aria-label=Brightness]').value==='24' && !document.querySelector('.im-edit-save').disabled"));
+    checks.push('An unsaved image adjustment survives typing focus in Chat and switching away and back.');
+    await select('Side pane workspace', '');
     await edit('Cancel'); await click('Cancel', '.action-confirmation');
     await until(() => js("!document.querySelector('.action-confirmation')"), 'kept editing');
     await edit('Cancel'); await click('Confirm', '.action-confirmation');

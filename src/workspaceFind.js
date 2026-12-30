@@ -101,6 +101,8 @@ export function createWorkspaceTextFind(doc = document) {
 }
 
 export function workspaceFindScope(doc, tab) {
-  const modal = [...doc.querySelectorAll('dialog[open]')].filter(node => node.getClientRects().length).at(-1);
-  return modal || [...doc.querySelectorAll('[data-capture-tab]')].find(node => node.dataset.captureTab === tab && !node.hidden && node.getClientRects().length) || null;
+  const dialogs = [...doc.querySelectorAll('dialog[open]')].filter(node => node.getClientRects().length);
+  const global = dialogs.filter(node => !node.closest('.pane-dialog-layer')).at(-1);
+  const pane = [...doc.querySelectorAll('[data-capture-tab]')].find(node => node.dataset.captureTab === tab && !node.hidden && node.getClientRects().length);
+  return global || dialogs.filter(node => pane?.contains(node)).at(-1) || pane || null;
 }

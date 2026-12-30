@@ -20,9 +20,26 @@ const qa = window.galleryQA = {sessionImages: [sessionImage(1)], owned: [], sess
   },
 };
 const previous = window.fetch;
+const chat = qa.chat = {id: 'gallery-chat', title: 'Gallery chat', revision: 'v1', messages: []};
 window.fetch = async (input, options = {}) => {
   const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+  if (url.pathname === '/models') return json({models: [{name:'Gallery model', capabilities:['completion'], context_length:8192}]});
+  if (url.pathname === '/status') return json({backend:{ok:true},ollama:{reachable:true},models:{chat_count:1},knowledge_base:{ok:true,documents:0}});
+  if (url.pathname === '/sessions/list') return json({sessions: chat.messages.length ? [{id:chat.id,title:chat.title,message_count:chat.messages.length}] : []});
+  if (url.pathname === '/sessions/new' || url.pathname === '/sessions/gallery-chat') return json(chat);
+  if (url.pathname === '/sessions/gallery-chat/messages/append') {
+    chat.messages.push(...JSON.parse(options.body).messages);
+    return json(chat);
+  }
+  if (url.pathname === '/chat') {
+    await new Promise(resolve => { qa.finishReply = resolve; });
+    return new Response('data: {"token":"Gallery chat reply","done":true}\n\n', {headers: {'Content-Type':'text/event-stream'}});
+  }
   if (url.pathname === '/sessions/images') {qa.sessionReads++; return json(qa.failSessions ? {detail: 'Offline fixture'} : {images: qa.sessionImages, hidden_images: []}, qa.failSessions ? 503 : 200);}
+  if (url.pathname === '/image-library' && qa.holdFolder) {
+    qa.holdFolder = false;
+    await new Promise(resolve => {qa.folderReady = resolve;});
+  }
   if (url.pathname === '/image-library') {qa.libraryReads++; return json({images: qa.owned, folders: [{id: 'fixture-folder', name: 'My collection'}], tags: [], warnings: []});}
   if (url.pathname === '/image-library/vault/status') return json({configured: false, locked_hashes: []});
   if (url.pathname === '/media-generation/jobs') return json({jobs: qa.media});

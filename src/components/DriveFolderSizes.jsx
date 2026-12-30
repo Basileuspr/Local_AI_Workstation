@@ -1,3 +1,4 @@
+import PaneDialog from './PaneDialog';
 import { useEffect, useRef, useState } from "react";
 
 const colors = ["#4fc3f7", "#a78bfa", "#5eead4", "#f6c453", "#fb923c", "#f472b6", "#818cf8", "#a3e635"];
@@ -52,11 +53,10 @@ export default function DriveFolderSizes({ root }) {
   const [job, setJob] = useState(null);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
-  const dialog = useRef(null), latestJob = useRef(null), generation = useRef(0);
+  const latestJob = useRef(null), generation = useRef(0);
   const desktop = typeof window !== "undefined" ? window.workstationDesktop : null;
   const running = starting || job?.status === "running";
   function update(value) { latestJob.current = value; setJob(value); }
-  useEffect(() => { if (open && !dialog.current?.open) dialog.current?.showModal(); }, [open]);
   useEffect(() => () => {
     generation.current++;
     if (latestJob.current?.status === "running") desktop?.cancelDriveFolderScan?.(latestJob.current.id).catch(() => {});
@@ -111,7 +111,7 @@ export default function DriveFolderSizes({ root }) {
   function close() { void cancel(); setOpen(false); }
   return <>
     <button type="button" onClick={() => job?.report ? setOpen(true) : start()} aria-label={`Show top-level folder sizes on ${root}`} title="Scan top-level folders and sort by size">Folder sizes</button>
-    {open && <dialog ref={dialog} className="folder-space-dialog" aria-labelledby={`folder-space-title-${root[0]}`} onCancel={event => { event.preventDefault(); close(); }}>
+    {open && <PaneDialog className="folder-space-dialog" aria-labelledby={`folder-space-title-${root[0]}`} onCancel={event => { event.preventDefault(); close(); }}>
       <header className="folder-space-header"><div><h2 id={`folder-space-title-${root[0]}`}>Folder sizes · {root}</h2><p>Top-level folders, including all files inside them</p></div><button type="button" onClick={close} aria-label="Close folder sizes">Close</button></header>
       <div className="folder-space-body">
         {running && <p className="dashboard-note" role="status">{starting || !job?.report ? "Starting read-only scan…" : `Scanning ${job.report.current_folder || root} · ${job.report.files.toLocaleString()} files counted…`} Large drives can take several minutes.</p>}
@@ -119,6 +119,6 @@ export default function DriveFolderSizes({ root }) {
         <FolderSpaceResults report={job?.report} status={job?.status} />
       </div>
       <footer className="folder-space-footer"><span>Read-only · Closing stops an active scan</span>{running ? <button type="button" onClick={cancel}>Cancel scan</button> : <button type="button" onClick={start}>Rescan</button>}</footer>
-    </dialog>}
+    </PaneDialog>}
   </>;
 }

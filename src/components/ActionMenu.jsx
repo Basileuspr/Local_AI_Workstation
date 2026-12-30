@@ -1,5 +1,6 @@
 import {useEffect, useId, useRef, useState} from 'react';
 import './ActionMenu.css';
+import {placePopover, trackPopover} from '../panePopover';
 
 // Action-only popovers: editors and their drafts stay in their own workspaces.
 // The native top layer keeps menus reachable inside scrolling or pinned panes.
@@ -7,16 +8,7 @@ export default function ActionMenu({label = 'More actions', title, actions}) {
   const id = useId(), trigger = useRef(null), panel = useRef(null);
   const [open, setOpen] = useState(false);
   const available = actions.filter(Boolean);
-  function position() {
-    const node = panel.current, anchor = trigger.current;
-    if (!node || !anchor) return;
-    const rect = anchor.getBoundingClientRect(), margin = 8;
-    node.style.maxHeight = `${Math.max(80, window.innerHeight - margin * 2)}px`;
-    const bounds = node.getBoundingClientRect();
-    const below = rect.bottom + 4;
-    node.style.left = `${Math.max(margin, Math.min(rect.right - bounds.width, window.innerWidth - bounds.width - margin))}px`;
-    node.style.top = `${Math.max(margin, Math.min(below + bounds.height <= window.innerHeight - margin ? below : rect.top - bounds.height - 4, window.innerHeight - bounds.height - margin))}px`;
-  }
+  function position() { placePopover(trigger.current, panel.current); }
   function close() { panel.current?.hidePopover(); trigger.current?.focus({preventScroll:true}); }
   function toggle() {
     if (panel.current?.matches(':popover-open')) close();
@@ -24,10 +16,7 @@ export default function ActionMenu({label = 'More actions', title, actions}) {
   }
   useEffect(() => {
     if (!open) return;
-    // Keep the menu with its anchor when the workspace scrolls or changes size.
-    window.addEventListener('resize', position);
-    window.addEventListener('scroll', position, true);
-    return () => { window.removeEventListener('resize', position); window.removeEventListener('scroll', position, true); };
+    return trackPopover(trigger.current, position);
   }, [open]);
   function keyboard(event) {
     const buttons = [...panel.current.querySelectorAll('button:not(:disabled)')];

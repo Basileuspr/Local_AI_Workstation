@@ -1,3 +1,5 @@
+import PaneDialog from './PaneDialog';
+import {actionPane} from '../paneDialog';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import './ChatListActions.css';
@@ -61,12 +63,16 @@ export function ChatSessionItem({ session, active, paneLabel = '', disabled = fa
 }
 
 export function ChatRenameDialog({ session, returnFocus, onSave, onClose }) {
-  const dialog = useRef(null), input = useRef(null), submitting = useRef(false);
+  const [owner] = useState(() => actionPane(returnFocus));
+  const input = useRef(null), submitting = useRef(false);
   const [title, setTitle] = useState(session.title || ''), [saving, setSaving] = useState(false), [error, setError] = useState('');
   useEffect(() => {
-    const node = dialog.current;
-    node.showModal(); input.current.focus(); input.current.select();
-    return () => { node.close(); if (returnFocus?.isConnected && returnFocus.getClientRects().length) returnFocus.focus(); };
+    if (document.activeElement === input.current) input.current.select();
+    return () => {
+      if (document.activeElement === document.body && returnFocus?.isConnected && returnFocus.getClientRects().length) {
+        returnFocus.focus({preventScroll: true});
+      }
+    };
   }, [returnFocus]);
   async function save(event) {
     event.preventDefault();
@@ -76,7 +82,7 @@ export function ChatRenameDialog({ session, returnFocus, onSave, onClose }) {
     catch (failure) { setError(failure.message || 'Could not rename this chat. Please try again.'); }
     finally { submitting.current = false; setSaving(false); }
   }
-  return createPortal(<dialog ref={dialog} className="chat-rename-dialog" aria-label="Rename chat"
+  return <PaneDialog portal owner={owner} className="chat-rename-dialog" aria-label="Rename chat"
     onCancel={event => { event.preventDefault(); if (!submitting.current) onClose(); }}>
     <form onSubmit={save} aria-busy={saving}>
       <h2>Rename chat</h2>
@@ -84,5 +90,5 @@ export function ChatRenameDialog({ session, returnFocus, onSave, onClose }) {
       {error && <p role="alert" className="chat-rename-error">{error}</p>}
       <footer><button type="button" disabled={saving} onClick={onClose}>Cancel</button><button type="submit" disabled={saving || !title.trim() || title.trim().length > 120}>{saving ? 'Saving…' : 'Save name'}</button></footer>
     </form>
-  </dialog>, document.body);
+  </PaneDialog>;
 }

@@ -46,12 +46,12 @@ app.whenReady().then(async()=>{
   await js("[...document.querySelectorAll('nav[aria-label=\"Preview workspaces\"] button')].find(b=>b.textContent==='Pin reference in preview').click()");
   await until("!!document.querySelector('.pinned-pane-heading .workspace-info-button')",'pinned information');
   await js("document.querySelector('.pinned-pane-heading .workspace-info-button').click()");
-  assert((await js("document.querySelector('.pinned-pane-heading .workspace-info-dialog').innerText")).includes('Application folders'));
-  await js("document.querySelector('.pinned-pane-heading .workspace-info-heading button').click()");
+  assert((await js("document.querySelector('.pinned-workspace .workspace-info-dialog[open]').innerText")).includes('Application folders'));
+  await js("document.querySelector('.pinned-workspace .workspace-info-heading button').click()");
   win.setSize(620,820);
   await js("document.querySelector('.workspace-navigation .workspace-info-button').click()");
   await sleep(100);
-  assert(await js("(()=>{const d=document.querySelector('.workspace-navigation .workspace-info-dialog');return d.scrollWidth<=d.clientWidth+1})()"));
+  assert(await js("(()=>{const d=document.querySelector('.primary-workspace .workspace-info-dialog[open]');return d.scrollWidth<=d.clientWidth+1})()"));
   await capture('chat-information-narrow.png');
   checks.push('Escape preserves the chat draft; pinned workspace has its own guide; Media Manager is covered while Info is open; narrow dialog fits');
   fs.writeFileSync(path.join(work,'report.json'),JSON.stringify({ok:true,checks,tabs},null,2));

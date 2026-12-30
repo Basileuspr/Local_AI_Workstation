@@ -1,5 +1,5 @@
+import PaneDialog from './PaneDialog';
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { loadThinkingTrace, mergeTracePage, exportThinkingTrace } from "../thinkingTrace";
 import { openThinkingTerminal } from "../api";
 import "./ThinkingTrace.css";
@@ -12,11 +12,6 @@ export default function ThinkingTrace({ onClose }) {
   const [exportError, setExportError] = useState("");
   const [exporting, setExporting] = useState(false);
   const [exportNotice, setExportNotice] = useState("");
-  useEffect(() => {
-    const previousFocus = document.activeElement;
-    dialog.current.showModal();
-    return () => previousFocus?.focus();
-  }, []);
   useEffect(() => {
     let active = true, timer;
     let snapshot = { content: "", offset: 0, revision: "" };
@@ -64,7 +59,7 @@ export default function ThinkingTrace({ onClose }) {
     } catch (failure) { setExportError(failure.message || "Could not export thinking trace"); }
     finally { setExporting(false); }
   }
-  return createPortal(<dialog ref={dialog} className="thinking-trace-dialog" aria-labelledby="thinking-trace-title"
+  return <PaneDialog portal ref={dialog} className="thinking-trace-dialog" aria-labelledby="thinking-trace-title"
     onClose={onClose} onCancel={event => { event.preventDefault(); dialog.current.close(); }}>
     <header>
       <h2 id="thinking-trace-title">Thinking trace</h2>
@@ -84,5 +79,5 @@ export default function ThinkingTrace({ onClose }) {
       </button>
     </footer>
 
-  </dialog>, document.body);
+  </PaneDialog>;
 }

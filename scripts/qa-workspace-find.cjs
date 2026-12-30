@@ -31,6 +31,12 @@ app.whenReady().then(async()=>{
   const routes=await js('[...document.querySelectorAll("[data-sidebar-route]")].map(n=>({id:n.dataset.sidebarRoute,label:n.textContent.trim()}))');
   async function navigate(id){
     const route=routes.find(route=>route.id===id);
+    if (id==='styling-library') {
+      await navigate('design-programming');
+      await js("document.querySelector('[data-capture-tab=design-programming] [data-design-route=styling-library]').click()");
+      await wait("document.querySelector('.styling-library')?.clientHeight>0",'Styling Library');
+      return;
+    }
     await js("(()=>{if(document.querySelector('#app-navigation[inert]'))document.querySelector('.navigation-toggle').click();})()");await pause(40);
     await fill('[aria-label="Find a tab"]',route.label);await pause(40);
     await js(`document.querySelector('[data-sidebar-route="${id}"]').click()`);

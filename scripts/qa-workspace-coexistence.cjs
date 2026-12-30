@@ -59,7 +59,14 @@ if(!process.versions.electron) {
       ipcMain.handle(`viewer-browser:${action}`,async(event,value)=>trusted(event)?browser[action](value):{error:'Desktop access required.'});
     const js=code=>win.webContents.executeJavaScript(code);
     const settled=()=>js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
-    const navigate=async tab=>{await js(`document.querySelector('[data-sidebar-route="${tab}"]').click()`);await settled();};
+    const navigate=async tab=>{
+      if(tab==='markdown'){
+        await navigate('design-programming');
+        await until(()=>js("!!document.querySelector('[data-capture-tab=design-programming] [data-design-route=markdown]')"),'design tools');
+        await js("document.querySelector('[data-capture-tab=design-programming] [data-design-route=markdown]').click()");
+      } else await js(`document.querySelector('[data-sidebar-route="${tab}"]').click()`);
+      await settled();
+    };
     const select=(selector,value)=>js(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
     await win.loadURL(`${host}/tests/fixtures/workspaceControls.html?coexistence=1`);
     await until(()=>js("!!document.querySelector('[data-sidebar-route=browser]')"),'app mount');
@@ -73,6 +80,7 @@ if(!process.versions.electron) {
     await navigate('generate');await select('[aria-label="Side pane workspace"]','browser');
     await until(()=>view.getVisible(),'native browser beside Generate');
     assert.equal(view.webContents,original,'uses the existing browser renderer');
+    await until(()=>js("!!document.querySelector('#image-studio textarea') && !!document.querySelector('[aria-label=\"Image model\"] option[value=\"preview-image\"]')"),'Generate model selector');
     await select('[aria-label="Image model"]','preview-image');
     await js("(()=>{const e=document.querySelector('#image-studio textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'Keep this prompt while watching the video');e.dispatchEvent(new Event('input',{bubbles:true}));})()");
     await until(()=>js("!document.querySelector('.image-generate-btn').disabled"),'Generate enabled');
@@ -107,6 +115,7 @@ if(!process.versions.electron) {
     const originalTab=browser.state().activeTabId;
     await js("[...document.querySelectorAll('.viewer-browser button')].find(n=>n.textContent.trim()==='+ New tab').click()");
     await until(()=>browser.state().activeTabId!==originalTab,'new browser tab while generating');
+    await until(()=>js("document.querySelectorAll('.browser-tabs [role=tab]:enabled').length===2 && document.querySelector('.browser-tabs [role=tab]').getAttribute('aria-selected')==='false'"),'tab switch controls ready');
     await js("document.querySelector('.browser-tabs [role=tab]').click()");
     await until(()=>browser.state().activeTabId===originalTab&&browser.findContents()===original,'original browser tab restored');
     view=win.contentView.children.find(candidate=>candidate.webContents===original);
@@ -137,13 +146,30 @@ if(!process.versions.electron) {
     const options=await js("[...document.querySelector('[aria-label=\"Side pane workspace\"]').options].map(n=>n.value)");
     assert(options.includes('chats')&&options.includes('media-manager')&&!options.includes('generate'));
     await js("document.querySelector('[aria-label=\"Generate information\"]').click()");
-    await until(()=>!view.getVisible(),'information dialog hides native browser');
+    await until(()=>js("!!document.querySelector('.primary-workspace .workspace-info-dialog[open]')"),'primary guide');
+    await sleep(200);
+    assert(view.getVisible(),'Generate guide leaves the pinned native browser usable');
+    await js("document.querySelector('.pinned-pane-heading .workspace-info-button').click()");
+    await until(()=>!view.getVisible(),'Browser guide hides its own native surface');
+    await js("document.querySelector('.pinned-workspace .workspace-info-heading button').click()");
+    await until(()=>view.getVisible(),'browser restored while Generate guide remains open');
+    assert(await js("!!document.querySelector('.primary-workspace .workspace-info-dialog[open]')"));
     await js("document.querySelector('[aria-label=\"Close Generate information\"]').click()");
     await until(()=>view.getVisible(),'browser restored after information dialog');
     await js("document.querySelector('[aria-label=\"Close side pane\"]').click()");
     await until(()=>!view.getVisible(),'unpin hides native browser');assert(!original.isDestroyed());
     assert.deepEqual(await js('window.workspaceCoexistenceQA.stopped'),[],'tab changes and unpin never cancel image generation');
     checks.push('Pin choices cover other workspaces; drafts, generation, browser identity and dialog boundaries survive navigation/unpin');
+    await navigate('chats');
+    await js("document.querySelector('[aria-label=\"Workspace options\"]').click()");
+    await select('[aria-label="Pin tool beside chat"]','browser');
+    await js("document.querySelector('[aria-label=\"Workspace options\"]').click()");
+    await until(()=>view.getVisible(),'pinned Browser beside Chat');
+    await js("document.querySelector('[aria-label=\"Chat options\"]').click()");
+    await until(()=>js("!!document.querySelector('.chat-options .disclosure-panel:not([hidden])')"),'Chat options visible');
+    await sleep(200);
+    assert(view.getVisible(),'Chat options leave the adjacent browser visible');
+    checks.push('Chat options leave Browser and its native video visible');
     fs.writeFileSync(path.join(work,'result.json'),JSON.stringify({passed:true,checks,simulatedInference:true,work},null,2));
     console.log(JSON.stringify({passed:true,checks:checks.length,work}));
     clearTimeout(watchdog);await browser.dispose();win.destroy();server.close();app.quit();

@@ -158,13 +158,15 @@ export function reducer(state, action) {
 }
 
 function reduceState(state, action) {
+  // A handoff to an already visible tool delivers its payload in place.
+  const destination = tab => action.pinnedTab === tab ? state.activeSidebarTab : tab;
   switch (action.type) {
     case "OPEN_IMAGE_WORKFLOW":
-      return { ...state, activeSidebarTab: "workflows", workflowToOpen: action.payload };
+      return { ...state, activeSidebarTab: destination("workflows"), workflowToOpen: action.payload };
     case "IMAGE_WORKFLOW_OPENED":
       return { ...state, workflowToOpen: null };
     case "OPEN_ITERATIVE_SCENE":
-      return { ...state, activeSidebarTab: "workflows", sceneToOpen: action.payload };
+      return { ...state, activeSidebarTab: destination("workflows"), sceneToOpen: action.payload };
     case "ITERATIVE_SCENE_OPENED":
       return state.sceneToOpen === action.payload ? { ...state, sceneToOpen: null } : state;
     case "SET_CONNECTED":
@@ -197,7 +199,7 @@ function reduceState(state, action) {
 
     case "START_NEW_CHAT": {
       const scope = state.knowledgeScopes?.draft || { mode: "off", ids: [] };
-      return { ...state, activeSidebarTab: "chats", currentSessionId: null, sessionRevision: null,
+      return { ...state, activeSidebarTab: destination("chats"), currentSessionId: null, sessionRevision: null,
         conversationHistory: [], sessionTitle: "New Chat", memorySummary: "", summarizedMessageCount: 0,
         scrollTargetMessageId: "", chatDraftVersion: (state.chatDraftVersion || 0) + 1,
         knowledgeMode: scope.mode, knowledgeDocIds: scope.mode === "selected" ? scope.ids : null,
@@ -306,14 +308,14 @@ function reduceState(state, action) {
       return { ...state, scrollTargetMessageId: "" };
 
     case "SET_SIDEBAR_TAB":
-      return { ...state, activeSidebarTab: action.payload };
+      return action.pinnedTab === action.payload ? state : { ...state, activeSidebarTab: action.payload };
 
     case "OPEN_INDEX_ENTRY":
-      return { ...state, activeSidebarTab: "library", indexEntryTarget: { id: action.payload } };
+      return { ...state, activeSidebarTab: destination("library"), indexEntryTarget: { id: action.payload } };
     case "CLEAR_INDEX_ENTRY_TARGET":
       return { ...state, indexEntryTarget: null };
     case "OPEN_KNOWLEDGE_NODE":
-      return { ...state, activeSidebarTab: "knowledge", knowledgeNodeTarget: { id: action.payload } };
+      return { ...state, activeSidebarTab: destination("knowledge"), knowledgeNodeTarget: { id: action.payload } };
     case "CLEAR_KNOWLEDGE_NODE_TARGET":
       return { ...state, knowledgeNodeTarget: null };
 
@@ -561,9 +563,17 @@ export function StoreProvider({ children }) {
     imageResetUi: null,
   });
 
+  // Read the current pair when the request arrives, including after an async
+  // file read. Explicit sidebar and dock selections always change the primary.
+  const dispatchToWorkspace = useCallback(action => {
+    const {pinnedTab} = refs.current;
+    const navigation = action.type === "SET_SIDEBAR_TAB" || action.type === "START_NEW_CHAT" || action.type.startsWith("OPEN_");
+    dispatch(navigation && pinnedTab && !action.primary ? {...action, pinnedTab} : action);
+  }, []);
+
   return (
     <StoreContext.Provider value={state}>
-      <DispatchContext.Provider value={dispatch}>
+      <DispatchContext.Provider value={dispatchToWorkspace}>
         <RefsContext.Provider value={refs.current}>
           {children}
         </RefsContext.Provider>

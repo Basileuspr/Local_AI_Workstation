@@ -55,11 +55,12 @@ export const MessageMarkdown = memo(function MessageMarkdown({ message, messageI
     : <MarkdownMessage>{summarizeContent(message)}</MarkdownMessage>;
 });
 
-export default function MessageList({ onNewChat, onSessionSaved }) {
+export default function MessageList({ active = true, onNewChat, onSessionSaved }) {
   const state = useStore();
   const pane = useChatPane();
   const dispatch = useDispatch();
   const chatWorkspace = useChatWorkspace();
+  const canPinDocument = chatWorkspace && state.activeSidebarTab === "chats" && (!chatWorkspace.pin || chatWorkspace.pin.kind === "document");
   const fileInputRef = useRef(null);
   const [dragActive, setDragActive] = useState(false);
   const [imagePreview, setImagePreview] = useState(null);
@@ -101,8 +102,8 @@ export default function MessageList({ onNewChat, onSessionSaved }) {
   }
   useEffect(() => {
     if (!pane.focused) return;
-    chatSpeech.configure({sessionId:currentSessionId,active:state.activeSidebarTab === 'chats',preferences:state.voiceOutput});
-  },[currentSessionId,state.activeSidebarTab,state.voiceOutput,pane.focused]);
+    chatSpeech.configure({sessionId:currentSessionId,active,preferences:state.voiceOutput});
+  },[currentSessionId,active,state.voiceOutput,pane.focused]);
   useEffect(() => () => chatSpeech.stop(),[]);
 
   /**
@@ -174,12 +175,12 @@ export default function MessageList({ onNewChat, onSessionSaved }) {
   async function handleFiles(files) {
     setDragActive(false);
     if (!currentSessionId) {
-      window.dispatchEvent(new CustomEvent('stage-chat-images', { detail: Array.from(files), cancelable: true }));
+      window.dispatchEvent(new CustomEvent('stage-chat-images', { detail: {paneId: pane.id, files: Array.from(files)}, cancelable: true }));
       return;
     }
     const images = Array.from(files).filter(file => file.type.startsWith('image/'));
     if (images.length) {
-      const staged = new CustomEvent('stage-chat-images', {detail:images,cancelable:true});
+      const staged = new CustomEvent('stage-chat-images', {detail:{paneId:pane.id,files:images},cancelable:true});
       window.dispatchEvent(staged);
       if (staged.defaultPrevented) files = Array.from(files).filter(file => !images.includes(file));
     }
@@ -352,8 +353,8 @@ export default function MessageList({ onNewChat, onSessionSaved }) {
                     {message.knowledge_sources.length ? <ul>{message.knowledge_sources.map((source, i) => <li key={i}>{source.filename} — excerpt {source.chunk_index + 1}, {source.characters} characters</li>)}</ul> : <p>No Knowledge excerpts were supplied for this reply.</p>}
                   </details>}
                   {(message.artifacts || []).filter(artifact => artifact.kind === "docx").map(artifact => <DocumentAttachment key={artifact.id} artifact={artifact}
-                    onView={chatWorkspace ? item => chatWorkspace.setPin({ kind: "document", artifactId: item.id }) : setDocumentPreview}
-                    besideChat={!!chatWorkspace} />)}
+                    onView={canPinDocument ? item => chatWorkspace.setPin({ kind: "document", artifactId: item.id }) : setDocumentPreview}
+                    besideChat={!!canPinDocument} />)}
                   {(message.artifacts || []).filter(artifact => artifact.kind === "converted-image").map(artifact => <ConvertedAttachment key={artifact.id} artifact={artifact} />)}
                   {!!message.tool_activity?.length && <details className="chat-tool-history"><summary>Tool activity</summary>
                     <ul>{message.tool_activity.filter(item => item.status !== 'validating').map((item, toolIndex) =>
@@ -367,7 +368,7 @@ export default function MessageList({ onNewChat, onSessionSaved }) {
                   disabled={!currentSessionId || !message.id || pinBusy.includes(message.id) || (state.isGenerating && index === conversationHistory.length - 1)}
                   title={message.pinned ? 'Remove this message from pinned messages' : 'Pin this message in this conversation'}
                   onClick={() => togglePin(message)}>{message.pinned ? 'Unpin' : 'Pin'}</button>
-                {message.role === 'assistant' && message.content && <ChatSpeak message={{...message,id:messageId}} sessionId={currentSessionId} active={state.activeSidebarTab === 'chats'} streaming={state.isGenerating && index === conversationHistory.length - 1}/>}
+                {message.role === 'assistant' && message.content && <ChatSpeak message={{...message,id:messageId}} sessionId={currentSessionId} active={active} streaming={state.isGenerating && index === conversationHistory.length - 1}/>}
                 <button
                   className={`copy-btn ${copiedIndex === index ? "copied" : ""}`}
                   type="button"
@@ -389,8 +390,8 @@ export default function MessageList({ onNewChat, onSessionSaved }) {
         accept=".txt,.md,.pdf,.docx,.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
         onChange={(e) => handleFiles(e.target.files)}
       />
-      <ImageViewer images={viewerImages} selectedId={imagePreview?.id} onSelect={id => setImagePreview(viewerImages.find(image => image.id === id))} onClose={() => setImagePreview(null)} active={["chats", "knowledge"].includes(state.activeSidebarTab)} />
-      <DocumentViewer artifact={documentPreview} onClose={() => setDocumentPreview(null)} active={["chats", "knowledge"].includes(state.activeSidebarTab)} />
+      <ImageViewer images={viewerImages} selectedId={imagePreview?.id} onSelect={id => setImagePreview(viewerImages.find(image => image.id === id))} onClose={() => setImagePreview(null)} active={active} />
+      <DocumentViewer artifact={documentPreview} onClose={() => setDocumentPreview(null)} active={active} />
     </div>
     </>
   );

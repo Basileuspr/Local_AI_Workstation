@@ -11,13 +11,14 @@ const timeout = setTimeout(() => finish(Error("Dual chat QA timed out")), 90000)
 function finish(error) { clearTimeout(timeout); child?.stdin.end("stop\n"); win?.destroy(); if (error) console.error(error); app.exit(error ? 1 : 0); }
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 app.whenReady().then(async () => {
-  await new Promise((resolve, reject) => {
-    const build = spawn(process.execPath, [path.join(root, "node_modules/esbuild/bin/esbuild"),
-      "tests/fixtures/dualChat.jsx", "tests/fixtures/dualChatFull.jsx", "--bundle", "--format=esm", "--jsx=automatic", "--loader:.svg=dataurl",
-      "--define:import.meta.env={}", `--outdir=${output}`],
-      { cwd: root, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, windowsHide: true, stdio: "pipe" });
-    let stderr = ""; build.stderr.on("data", value => stderr += value);
-    build.on("error", reject); build.on("exit", code => code ? reject(Error(stderr)) : resolve(code));
+  await require('esbuild').build({
+    absWorkingDir: root, entryPoints: ['tests/fixtures/dualChat.jsx', 'tests/fixtures/dualChatFull.jsx'],
+    bundle: true, format: 'esm', jsx: 'automatic', outdir: output, loader: {'.svg':'dataurl', '.bin':'file'},
+    define: {'import.meta.env':'{}'},
+    plugins: [{name:'raw-assets', setup(build) {
+      build.onLoad({filter:/.*/}, args => args.suffix === '?raw'
+        ? {contents: fs.readFileSync(args.path, 'utf8'), loader:'text'} : undefined);
+    }}],
   });
   for (const [file, entry] of [["index.html", "dualChat"], ["full.html", "dualChatFull"]])
     fs.writeFileSync(path.join(output, file), `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="${entry}.css"></head><body><div id="root"></div><script type="module" src="${entry}.js"></script></body></html>`);
@@ -33,8 +34,8 @@ app.whenReady().then(async () => {
   const failures = [];
   win.webContents.on("console-message", event => { if (event.level === "error" && /Error|Unhandled/.test(event.message)) failures.push(event.message); });
   const js = source => win.webContents.executeJavaScript(source, true);
-  const until = async (fn, label) => { for (let i = 0; i < 160; i++) { if (await fn()) return; await sleep(50); } console.error(await js("document.body.innerText")); throw Error("Timed out: " + label); };
-  const select = (selector, value) => js(`(()=>{const e=document.querySelector(${JSON.stringify(selector)}); if(!e)throw Error('No select'); e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  const until = async (fn, label) => { for (let i = 0; i < 160; i++) { if (await fn()) return; await sleep(50); } console.error(await js("JSON.stringify({toast:window.dualChatQA?.state.toast, pair:window.dualChatQA?.workspace.pin, secondary:window.dualChatQA?.chats.secondary, text:document.body.innerText.slice(-300)})"),failures.slice(-5)); throw Error("Timed out: " + label); };
+  const select = (selector, value) => js(`(()=>{const e=document.querySelector(${JSON.stringify(selector)}); if(!e)throw Error('No select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,"value").set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   const text = (selector, value) => js(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.focus();e.dispatchEvent(new FocusEvent('focusin',{bubbles:true}));Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   const send = async (id, prompt) => { await text(`#chat-input${id === "b" ? "-secondary" : ""}`, prompt); await js(`document.querySelector('#send-btn${id === "b" ? "-secondary" : ""}').click()`); };
   await win.loadURL(`${fixture.url}/?apiBase=${encodeURIComponent(fixture.url)}&chat=${fixture.chat}`);
@@ -147,6 +148,22 @@ app.whenReady().then(async () => {
   await select('[aria-label="Conversation in Chat B"]', fixture.other);
   await until(() => js("document.querySelector('#session-title-secondary').textContent === 'Second conversation'"), "complete app second chat");
   assert.deepEqual(await js("[...document.querySelectorAll('.workspace-panes > [data-capture-tab]:not([hidden])')].map(e=>e.dataset.captureTab)"), ["chats", "second-chat"]);
+  win.webContents.focus();
+  await text('#chat-input-secondary','reduce brightness');
+  await text('#chat-input','Keep typing in A');
+  await js(`(() => {
+    const dataTransfer=new DataTransfer();
+    dataTransfer.items.add(new File(['sample'], 'drop.png', {type:'image/png'}));
+    document.querySelector('#messages-secondary').dispatchEvent(new DragEvent('drop',{dataTransfer,bubbles:true,cancelable:true}));
+  })()`);
+  await until(() => js("!!document.querySelector('[data-chat-pane=secondary] .pending-chat-images article')"), 'drop routed to Chat B while Chat A has focus');
+  assert(await js("!document.querySelector('[data-chat-pane=primary] .pending-chat-images')"));
+  await js("document.querySelector('[data-chat-pane=secondary] .pending-chat-images button').click()");
+  await js(`window.dispatchEvent(new CustomEvent("focus-chat-edit",{detail:{sessionId:${JSON.stringify(fixture.other)}, image:{name:"Chosen in B"}}}))`);
+  await until(() => js("!!document.querySelector('[data-chat-pane=secondary] .chat-edit-selection')"), 'edit selection belongs to Chat B');
+  assert.deepEqual(await js("[document.activeElement.id, document.querySelector('#chat-input').value, document.querySelector('#chat-input-secondary').value]"),
+    ['chat-input','Keep typing in A','/Edit reduce brightness']);
+  await js("document.querySelector('[data-chat-pane=secondary] .chat-edit-selection button').click()");
   await clickTitle("Second conversation");
   assert.equal(await js("document.querySelector('#session-title').textContent"), "First conversation");
   assert.equal(await js("document.querySelector('#model-select-secondary').value"), "beta:latest");
@@ -247,6 +264,6 @@ app.whenReady().then(async () => {
   const finalState = await api("/qa/state");
   console.log(JSON.stringify({ result: "passed", output, data: fixture.data, requests: state.requests.length,
     fullApplicationRequests: finalState.requests.length - state.requests.length,
-    maximumConcurrentProviderRequests: finalState.maximum, operations: finalState.operations, checks: ["independent histories/models/drafts", "FIFO A/B/A", "safe model unload/load", "switching/loading health", "dismiss/reopen notice", "background persistence", "followup context", "unique DOM IDs", "complete application integration", "normal and tool-pinned chats have no popup", "second pinned chat retains popup", "waiting and switch cancellation", "two blank chat creation", "new/existing image-only chats with Enter/Send", "multiple images without an invented prompt", "stacked layout"] }));
+    maximumConcurrentProviderRequests: finalState.maximum, operations: finalState.operations, checks: ["independent histories/models/drafts", "drop and edit actions stay with Chat B while typing in Chat A", "FIFO A/B/A", "safe model unload/load", "switching/loading health", "dismiss/reopen notice", "background persistence", "followup context", "unique DOM IDs", "complete application integration", "normal and tool-pinned chats have no popup", "second pinned chat retains popup", "waiting and switch cancellation", "two blank chat creation", "new/existing image-only chats with Enter/Send", "multiple images without an invented prompt", "stacked layout"] }));
   finish();
 }).catch(finish);

@@ -18,7 +18,10 @@ export function ChatWorkspaceProvider({ children, remember = true }) {
   const key = state.currentSessionId || "draft";
   const previous = useRef(state.currentSessionId), seen = useRef(null);
   const checklistDrafts = useRef(new Map());
-  const pin = Object.hasOwn(pins, key) ? pins[key] : null;
+  // Creating the first session changes the key one render before storage is
+  // migrated. Keep the side pane continuously visible through that render.
+  const migratingDraft = !previous.current && state.currentSessionId;
+  const pin = Object.hasOwn(pins, key) ? pins[key] : (migratingDraft && pins.draft) || null;
   const setPin = useCallback(value => {
     const clean = validChatPin(value);
     setPins(current => { const next = { ...current }; if (clean) next[key] = clean; else delete next[key]; return next; });
@@ -55,14 +58,14 @@ export function ChatWorkspaceProvider({ children, remember = true }) {
     // Loading a historical chat does not open an old attachment unexpectedly.
     if (seen.current?.key === key && state.activeSidebarTab === "chats") {
       const created = artifacts.filter(item => !seen.current.ids.has(item.id)).at(-1);
-      if (created && pin?.kind !== "chat") setPin({ kind: "document", artifactId: created.id });
+      if (created && (!pin || pin.kind === "document")) setPin({ kind: "document", artifactId: created.id });
     }
     seen.current = { key, ids };
   }, [key, state.conversationHistory, state.activeSidebarTab]);
   const artifact = pin?.kind === "document" ? state.conversationHistory.flatMap(message => message.artifacts || []).find(item => item.id === pin.artifactId && item.kind === "docx") : null;
   const message = pin?.kind === "message" ? state.conversationHistory.find(item => item.id === pin.messageId) : null;
   const title = pin?.kind === "chat" ? "Chat B · Separate conversation" : pin?.kind === "tool" ? appTabLabels[pin.tab] : pin?.kind === "document" ? artifact?.name || "Document" : "Checklist";
-  function pinTool(tab) { setPin({ kind: "tool", tab }); dispatch({ type: "SET_SIDEBAR_TAB", payload: "chats" }); }
+  function pinTool(tab) { setPin({ kind: "tool", tab }); dispatch({ type: "SET_SIDEBAR_TAB", payload: "chats", primary: true }); }
   return <Context.Provider value={{ pin, setPin, pinTool, artifact, message, title, storageError, checklistDrafts,
     workspacePin, setWorkspacePin, workspaceStorageError }}>
     <ActionsContext.Provider value={actions}>{children}</ActionsContext.Provider>
