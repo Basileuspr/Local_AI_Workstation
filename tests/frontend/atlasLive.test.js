@@ -9,6 +9,27 @@ import { pickPreferences } from '../../src/preferences';
 import { pages } from '../../src/atlasPages';
 
 describe('live Atlas looks', () => {
+  it('preserves malformed storage, valid siblings and the prior value after rejected writes', () => {
+    const storage = {
+      text: null,
+      getItem() { return this.text; },
+      setItem(key, value) { this.text = value; },
+    };
+    const [good] = saveProfile({ name: 'Original', ink: 'Marine' }, storage);
+    const original = storage.text;
+    for (const bad of ['', '{', '{}', 'null', JSON.stringify([good, good]),
+      JSON.stringify([good, null]), JSON.stringify([good, { ...good, name: 'Bad', ink: 'unknown' }])]) {
+      storage.text = bad;
+      if (bad.startsWith('[')) expect(readProfiles(storage)).toEqual([good]);
+      expect(() => saveProfile({ name: 'New' }, storage)).toThrow();
+      expect(storage.text).toBe(bad);
+    }
+    storage.text = original;
+    storage.setItem = () => { throw Error('Quota exceeded'); };
+    expect(() => saveProfile({ name: 'Original', ink: 'Celadon' }, storage)).toThrow('Quota exceeded');
+    expect(storage.text).toBe(original);
+    expect(readProfiles(storage)).toEqual([good]);
+  });
   it('maps every sample page and standard layout to live routes', () => {
     expect(Object.keys(layouts).sort()).toEqual(
       ['chat', 'studio', 'dashboard', ...pages.map((p) => p.name)].sort(),
