@@ -1,0 +1,119 @@
+.da-shell {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 20px;
+  container-type: inline-size;
+}
+.da-grid {
+  display: grid;
+  grid-template-columns: 195px minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 14px;
+}
+.da-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 12px;
+}
+.da-bar h3 {
+  margin-right: auto;
+  font-size: 16px;
+}
+.da-shell button[aria-pressed='true'],
+.design-playground .da-toggle {
+  background: var(--accent-dim);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.da-grid aside,
+.da-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.da-list {
+  overflow: auto;
+  max-height: 640px;
+  display: grid;
+  gap: 6px;
+  padding: 4px;
+}
+.da-list button {
+  display: grid;
+  text-align: left;
+  gap: 4px;
+}
+.da-list small {
+  color: var(--text-dim);
+}
+.da-colors {
+  display: flex;
+  overflow: hidden;
+  border-radius: 4px;
+}
+.da-colors i {
+  flex: 1;
+  height: 15px;
+}
+.da-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  gap: 8px;
+}
+.da-main summary {
+  font-size: 12px;
+  color: var(--accent);
+  cursor: pointer;
+}
+.da-main details[open] summary,
+.da-main details .da-fields {
+  margin-bottom: 12px;
+}
+.da-stage {
+  display: flex;
+  gap: 9px;
+  background: var(--bg-primary);
+  padding: 8px;
+  border-radius: 10px;
+  justify-content: center;
+}
+.da-frame {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+.da-frame iframe,
+.da-demo {
+  display: block;
+  width: 100%;
+  height: clamp(380px, 52vh, 730px);
+  border: none;
+  border-radius: 7px;
+  overflow: auto;
+}
+.da-demo {
+  background: var(--bg-primary);
+}
+@container (max-width:740px) {
+  .da-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .da-list {
+    display: flex;
+  }
+  .da-list button {
+    min-width: 148px;
+  }
+  .da-stage {
+    flex-direction: column;
+    align-items: center;
+  }
+  .da-frame {
+    flex: auto;
+  }
+}

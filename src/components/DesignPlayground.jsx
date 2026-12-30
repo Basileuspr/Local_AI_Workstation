@@ -6,6 +6,7 @@ import { filterStylingExamples, stylingCategories, stylingExamples } from '../st
 import { previewDocument } from '../codePreview';
 import { downloadBlob } from '../downloadBlob';
 import './DesignPlayground.css';
+import DesignAtlas from './DesignAtlas';
 
 function SelectField({ label, value, options, onChange }) {
   return <label className="dp-field">{label}<select value={value} onChange={event => onChange(event.target.value)}>
@@ -22,6 +23,7 @@ export default function DesignPlayground({ active = true, incomingExample, onEdi
   const [notice, setNotice] = useState(''), [error, setError] = useState(''), [storageError, setStorageError] = useState('');
   const [undo, setUndo] = useState(null);
   const file = useRef(null);
+  const [atlasOpen, setAtlasOpen] = useState(false);
   const applied = normalizeAppearance(appearance);
   const sameAppearance = JSON.stringify(draft.appearance) === JSON.stringify(applied);
   const canUndo = undo && JSON.stringify(undo.applied) === JSON.stringify(applied);
@@ -67,7 +69,12 @@ export default function DesignPlayground({ active = true, incomingExample, onEdi
   }
 
   return <section className="design-playground" aria-label="UI customization playground">
-    <div className="dp-intro"><div><h2>Your interface, piece by piece.</h2><p>Start with a template, then mix colors, type, spacing, and components.</p></div><span className="dp-draft-state">{sameAppearance ? 'Matches app appearance' : 'Previewing a draft'}</span></div>
+    <div className="dp-intro"><div><h2>Your interface, piece by piece.</h2><p>Start with a template, then mix colors, type, spacing, and components.</p></div>
+      <button type="button" className="da-toggle" aria-expanded={atlasOpen} onClick={() => setAtlasOpen(open => !open)}>{atlasOpen ? 'Close Design Atlas' : 'Open Design Atlas · 110 options'}</button>
+      <span className="dp-draft-state">{sameAppearance ? 'Matches app appearance' : 'Previewing a draft'}</span></div>
+    {atlasOpen && <DesignAtlas active={active} draft={draft} onEdit={onEdit} onUse={design => {
+      setDraft(normalizeDesign(design)); setPreset(''); setNotice('Design Atlas base loaded.');
+    }} />}
     <section className="dp-templates" aria-label="Starting templates">{designTemplates.map(template => {
       const normalized = normalizeAppearance(template.appearance), colors = appearanceVariables(normalized);
       const selected = JSON.stringify(draft.appearance) === JSON.stringify(normalized);
