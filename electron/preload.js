@@ -1,5 +1,45 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
+// Bind each surface to fixed channels inside the isolated preload. The
+// renderer cannot supply an IPC channel or choose a workflow controller.
+function browserControls(channel,newWindow) {
+    return {
+        startViewerBrowser: () => ipcRenderer.invoke(channel+':start'),
+        viewerBrowserState: () => ipcRenderer.invoke(channel+':state'),
+        placeViewerBrowser: value => ipcRenderer.invoke(channel+':place',value),
+        navigateViewerBrowser: url => ipcRenderer.invoke(channel+':navigate',url),
+        viewerBrowserCommand: action => ipcRenderer.invoke(channel+':command',action),
+        createViewerBrowserTab: url => ipcRenderer.invoke(channel+':createTab',url),
+        newViewerBrowserWindow: () => ipcRenderer.invoke(newWindow),
+        onViewerBrowserNewWindow: callback => {
+            const listener=()=>callback();ipcRenderer.on(channel+':new-window',listener);
+            return ()=>ipcRenderer.removeListener(channel+':new-window',listener);
+        },
+        selectViewerBrowserTab: id => ipcRenderer.invoke(channel+':selectTab',id),
+        closeViewerBrowserTab: id => ipcRenderer.invoke(channel+':closeTab',id),
+        viewerBrowserTabShortcut: action => ipcRenderer.invoke(channel+':shortcut',action),
+        setViewerBrowserTabSettings: value => ipcRenderer.invoke(channel+':setTabSettings',value),
+        onViewerBrowserTabShortcut: callback => {
+            const listener=(_event,value)=>{if(['new','close','next','previous'].includes(value))callback(value);};
+            ipcRenderer.on(channel+':tab-shortcut',listener);
+            return ()=>ipcRenderer.removeListener(channel+':tab-shortcut',listener);
+        },
+        clearViewerBrowserData: kind => ipcRenderer.invoke(channel+':clearData',kind),
+        browserBookmarks: () => ipcRenderer.invoke('browser-bookmarks:list'),
+        saveBrowserBookmark: value => ipcRenderer.invoke('browser-bookmarks:save',value),
+        removeBrowserBookmark: id => ipcRenderer.invoke('browser-bookmarks:remove',id),
+        createBrowserBookmarkFolder: value => ipcRenderer.invoke('browser-bookmarks:createFolder',value),
+        importBrowserBookmarks: () => ipcRenderer.invoke('browser-bookmarks:import'),
+        viewerBrowserProfiles: () => ipcRenderer.invoke(channel+':profiles'),
+        createViewerBrowserProfile: name => ipcRenderer.invoke(channel+':createProfile',name),
+        selectViewerBrowserProfile: id => ipcRenderer.invoke(channel+':selectProfile',id),
+        onViewerBrowserAddress: callback => {
+            const listener=()=>callback();ipcRenderer.on(channel+':address',listener);
+            return ()=>ipcRenderer.removeListener(channel+':address',listener);
+        },
+    };
+}
+
 contextBridge.exposeInMainWorld("workstationDesktop", {
     phoneToolsStatus: () => ipcRenderer.invoke('phone-tools:status'),
     choosePhoneToolFolder: id => ipcRenderer.invoke('phone-tools:choose', id),
@@ -84,7 +124,8 @@ contextBridge.exposeInMainWorld("workstationDesktop", {
     openGitHubPublicationLog: () => ipcRenderer.invoke('github-publication:log'),
     startMediaManager: () => ipcRenderer.invoke("media-manager:start"),
     mediaManagerStatus: () => ipcRenderer.invoke("media-manager:status"),
-    startViewerBrowser: () => ipcRenderer.invoke('viewer-browser:start'),
+    ...browserControls('viewer-browser','browser-window:new'),
+    reelsBrowser: browserControls('reels-browser','reels-browser:new'),
     reelsState: () => ipcRenderer.invoke('reels:state'),
     webBackground: enabled => ipcRenderer.invoke('web-research:background',enabled),
     readWebResearchBrowser: id => ipcRenderer.invoke('web-research:read',id),
@@ -95,46 +136,14 @@ contextBridge.exposeInMainWorld("workstationDesktop", {
     resumeReels: value => ipcRenderer.invoke('reels:resume',value),
     cancelReels: () => ipcRenderer.invoke('reels:cancel'),
     clearReelsCache: () => ipcRenderer.invoke('reels:clear'),
-    viewerBrowserState: () => ipcRenderer.invoke('viewer-browser:state'),
-    placeViewerBrowser: value => ipcRenderer.invoke('viewer-browser:place',value),
-    navigateViewerBrowser: url => ipcRenderer.invoke('viewer-browser:navigate',url),
     inspectViewerBrowser: () => ipcRenderer.invoke('viewer-browser:inspect'),
     viewerBrowserSource: id => ipcRenderer.invoke('viewer-browser:source',id),
-    viewerBrowserCommand: action => ipcRenderer.invoke('viewer-browser:command',action),
-    createViewerBrowserTab: url => ipcRenderer.invoke('viewer-browser:createTab',url),
-    newViewerBrowserWindow: () => ipcRenderer.invoke('browser-window:new'),
-    onViewerBrowserNewWindow: callback => {
-        const listener=()=>callback();ipcRenderer.on('viewer-browser:new-window',listener);
-        return ()=>ipcRenderer.removeListener('viewer-browser:new-window',listener);
-    },
-    selectViewerBrowserTab: id => ipcRenderer.invoke('viewer-browser:selectTab',id),
-    closeViewerBrowserTab: id => ipcRenderer.invoke('viewer-browser:closeTab',id),
-    viewerBrowserTabShortcut: action => ipcRenderer.invoke('viewer-browser:shortcut',action),
-    setViewerBrowserTabSettings: value => ipcRenderer.invoke('viewer-browser:setTabSettings',value),
-    onViewerBrowserTabShortcut: callback => {
-        const listener=(_event,value)=>{if(['new','close','next','previous'].includes(value))callback(value);};
-        ipcRenderer.on('viewer-browser:tab-shortcut',listener);
-        return ()=>ipcRenderer.removeListener('viewer-browser:tab-shortcut',listener);
-    },
-    clearViewerBrowserData: kind => ipcRenderer.invoke('viewer-browser:clearData',kind),
-    browserBookmarks: () => ipcRenderer.invoke('browser-bookmarks:list'),
-    saveBrowserBookmark: value => ipcRenderer.invoke('browser-bookmarks:save',value),
-    removeBrowserBookmark: id => ipcRenderer.invoke('browser-bookmarks:remove',id),
-    createBrowserBookmarkFolder: value => ipcRenderer.invoke('browser-bookmarks:createFolder',value),
-    importBrowserBookmarks: () => ipcRenderer.invoke('browser-bookmarks:import'),
-    viewerBrowserProfiles: () => ipcRenderer.invoke('viewer-browser:profiles'),
-    createViewerBrowserProfile: name => ipcRenderer.invoke('viewer-browser:createProfile',name),
-    selectViewerBrowserProfile: id => ipcRenderer.invoke('viewer-browser:selectProfile',id),
     startBrowserWorkflow: value => ipcRenderer.invoke('viewer-browser:startWorkflow',value),
     browserTool: value => ipcRenderer.invoke('viewer-browser:browserTool',value),
     browserWorkflowState: () => ipcRenderer.invoke('viewer-browser:workflowState'),
     cancelBrowserWorkflow: value => ipcRenderer.invoke('viewer-browser:cancelWorkflow',value),
     resumeBrowserWorkflow: value => ipcRenderer.invoke('viewer-browser:resumeWorkflow',value),
     clearBrowserWorkflowMedia: () => ipcRenderer.invoke('viewer-browser:clearWorkflowMedia'),
-    onViewerBrowserAddress: callback => {
-        const listener=()=>callback();ipcRenderer.on('viewer-browser:address',listener);
-        return ()=>ipcRenderer.removeListener('viewer-browser:address',listener);
-    },
     placeMediaManager: (placement) => ipcRenderer.invoke("media-manager:place", placement),
     focusMediaManager: () => ipcRenderer.invoke("media-manager:focus"),
     refreshMediaManager: () => ipcRenderer.invoke("media-manager:refresh"),

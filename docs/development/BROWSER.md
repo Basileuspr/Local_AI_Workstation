@@ -25,11 +25,16 @@ address/title in memory. Selecting it loads that address again in the same
 profile. Cookies remain, but forms, navigation history and playback position can
 be lost. Tab addresses/titles are not saved for automatic startup restoration.
 
-Moving among Web tools preserves the main window's selected browser page and
-account profile. The Reels account browser and research fallback use that same
-page. If Browser is also visible in a side pane, its page controls retain the
-native surface. Extra Browser windows keep independent pages. Public search,
-preview, imports and recurring checks do not use Browser cookies or sign-ins.
+Browser and Reels Analyzer each have a native page, tabs, navigation history,
+sign-ins, privacy controls, suspension settings and a Sound Mixer channel. Select
+either workspace in **Side pane** to use both together. Shortcuts and Find follow
+the focused page. Hiding Reels or running a batch leaves Browser available.
+Extra windows inherit the profile family of the page that opened them. The
+bookmark library remains shared.
+
+Research's explicit rendered-page fallback still uses the main Browser page.
+Public search, preview, imports and recurring checks use separate retrieval
+without Browser or Reels sign-ins.
 
 Chromium owns playback, adaptive streaming and available hardware decoding.
 The host avoids unnecessary repaint/placement work while video plays and

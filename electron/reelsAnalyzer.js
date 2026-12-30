@@ -5,7 +5,8 @@ function strict(value,keys) {
     if(!value || typeof value!=='object' || Array.isArray(value) || Object.keys(value).some(k=>!keys.includes(k)))throw Error('Unsupported Reels arguments.');
 }
 function createReelsAnalyzer({browser,request}) {
-    let binding=null,active=null,lastError=null,recovering=false;
+    let binding=null,active=null,lastError=null,recovering=false,starting=false;
+    const busy=()=>!!active || recovering || starting;
     const unwrap=value=>{if(value?.error)throw Error(value.error);return value;};
     const stopped=run=>{if(run.stop)throw Error('reels_stopped');};
     function verifyProfile(profile) {
@@ -33,7 +34,7 @@ function createReelsAnalyzer({browser,request}) {
     }
     async function discover(value) {
         strict(value,['profileId','accountTarget']);
-        if(active || recovering)throw Error('Pause processing or wait for recovery before changing the source.');
+        if(busy())throw Error('Pause processing or wait for recovery before changing the source.');
         const workflow=await sourcePage(value.profileId,value.accountTarget);
         try {
             const found=await browser.browserTool({workflowId:workflow.workflowId,action:'reels',pageRef:workflow.page.pageRef});
@@ -157,29 +158,32 @@ function createReelsAnalyzer({browser,request}) {
     }
     return {
         discover,
-        busy:()=>!!active || recovering,
+        busy,
         async controls(value) {
             strict(value,['profileId']);
-            if(active || recovering)throw Error('Pause processing or wait for recovery before reading account controls.');
+            if(busy())throw Error('Pause processing or wait for recovery before reading account controls.');
             verifyProfile(value.profileId);
             const workflow=await browser.startWorkflow({profileId:value.profileId});
             try{return {profileId:value.profileId,revision:browser.state().revision,tabId:browser.state().activeTabId,
                 ...(workflow.page.accountStatus||{status:workflow.page.accountRef && workflow.page.accountRef!=='e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'?'identified':'unavailable'})};}
             finally{await browser.cancelWorkflow({workflowId:workflow.workflowId});}
         },
-        async state(){return {...await request('state'),active:active?{batchId:active.batch.id,index:active.index,stage:active.stage,pauseRequested:active.pause}:null,recovering,error:lastError};},
+        async state(){return {...await request('state'),active:active?{batchId:active.batch.id,index:active.index,stage:active.stage,pauseRequested:active.pause}:null,recovering,starting,error:lastError};},
         async start(value) {
             strict(value,['visionModel','summaryModel','whisperModel','videoName']);
-            if(active || recovering || !binding)throw Error('Discover the source before starting a sequence, and wait for recovery to finish.');
-            verifyProfile(binding.profileId);
-            await request('preflight',{visionModel:value.visionModel,summaryModel:value.summaryModel,whisperModel:value.whisperModel});
-            const batch=await request('create',{profileId:binding.profileId,sourceUrl:binding.sourceUrl,reels:binding.reels.map(r=>r.url),
-                accountRef:binding.accountRef,visionModel:value.visionModel,summaryModel:value.summaryModel,whisperModel:value.whisperModel});
-            return launch(batch,binding.accountTarget,binding.accountRef,value.videoName);
+            if(busy() || !binding)throw Error('Discover the source before starting a sequence, and wait for recovery to finish.');
+            starting=true;
+            try {
+                verifyProfile(binding.profileId);
+                await request('preflight',{visionModel:value.visionModel,summaryModel:value.summaryModel,whisperModel:value.whisperModel});
+                const batch=await request('create',{profileId:binding.profileId,sourceUrl:binding.sourceUrl,reels:binding.reels.map(r=>r.url),
+                    accountRef:binding.accountRef,visionModel:value.visionModel,summaryModel:value.summaryModel,whisperModel:value.whisperModel});
+                return launch(batch,binding.accountTarget,binding.accountRef,value.videoName);
+            }finally{starting=false;}
         },
         async resume(value) {
             strict(value,['batchId','accountTarget','videoName']);
-            if(active || recovering || !ID.test(value.batchId))throw Error('A sequence is still stopping or recovering, or its ID is invalid.');
+            if(busy() || !ID.test(value.batchId))throw Error('A sequence is still stopping or recovering, or its ID is invalid.');
             recovering=true;
             try {
             const batch=(await request('state')).batches.find(b=>b.id===value.batchId);
@@ -213,7 +217,7 @@ function createReelsAnalyzer({browser,request}) {
             }
             return {stopped:true};
         },
-        async clear(){if(active || recovering)throw Error('Cancel the sequence and wait for it to stop before clearing cache.');return request('clear');},
+        async clear(){if(busy())throw Error('Cancel the sequence and wait for it to stop before clearing cache.');return request('clear');},
         async dispose(){if(active && !(await this.cancel()).stopped)throw Error('Wait for the local Reels worker to stop before exiting.');},
     };
 }

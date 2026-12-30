@@ -2,12 +2,11 @@ const {redactSecrets}=require('./redactSecrets');
 
 // Named read-only fallback. The user chooses and navigates the Browser page.
 // No JS, cookies, account fields, URLs or selectors are accepted from a model.
-function createWebResearch({browser,request,busy=()=>false}) {
+function createWebResearch({browser,request}) {
     return {
         background:enabled=>{if(typeof enabled!=='boolean')throw Error('Choose enable or disable monitoring.');return request('/web-system/background',{enabled});},
         read:async id=>{
             if(typeof id!=='string'||!/^[a-f0-9]{32}$/.test(id))throw Error('Select a current research request.');
-            if(busy())throw Error('Pause or cancel Reels processing before reading this browser page.');
             const initial=browser.state();const url=new URL(initial.url);
             if(url.protocol!=='https:'||url.username||url.password||[...url.searchParams.keys()].some(k=>/token|secret|password|signature|session|authorization|api.?key|csrf|cookie/i.test(k)||/^(sig|key|code|state|nonce|auth|jwt|ticket|sso)$/i.test(k)))throw Error('Choose a public HTTPS page with a stable address.');
             let workflow;

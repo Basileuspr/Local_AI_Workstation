@@ -4,6 +4,7 @@ export const mixerChannels = [
   {id:'video', name:'Video', detail:'Local videos & review previews', color:'#34d399'},
   {id:'alerts', name:'Alerts', detail:'Timer & output test', color:'#fbbf24'},
   {id:'browser', name:'Browser', detail:'Desktop browser players', color:'#fb923c', native:true},
+  {id:'reels-analyzer', name:'Reels', detail:'Reels account browser', color:'#e879f9', native:true},
   {id:'media-manager', name:'Media Manager', detail:'Desktop media previews', color:'#f472b6', native:true},
   {id:'integrations', name:'Linked apps', detail:'Spotify & embedded players', color:'#2dd4bf', native:true},
   {id:'microphone', name:'Microphone', detail:'Live input · monitoring starts off', color:'#f87171'},
@@ -38,7 +39,7 @@ export function mediaMixerChannel(media) {
   if(validMixerChannel(explicit))return explicit;
   const tab=media?.closest?.('[data-capture-tab]')?.dataset?.captureTab;
   if(tab==='sound-mixer')return 'audio';
-  if(['browser','media-manager','integrations'].includes(tab))return tab;
+  if(['browser','reels-analyzer','media-manager','integrations'].includes(tab))return tab;
   if(tab==='chats')return 'speech';
   return media?.tagName?.toLowerCase()==='video' ? 'video' : 'audio';
 }

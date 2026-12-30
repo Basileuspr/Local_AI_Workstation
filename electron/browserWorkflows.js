@@ -48,8 +48,7 @@ function target(value) {
     return value;
 }
 
-function createBrowserWorkflows({getContents,getProfileId,getRevision,storagePath,allowRequest,prepareMedia,cancelMedia,stopPage,restorePage}) {
-    const store=createWorkflowStore(storagePath);
+function createBrowserWorkflows({getContents,getProfileId,getRevision,storagePath,store=createWorkflowStore(storagePath),allowRequest,prepareMedia,cancelMedia,stopPage,restorePage}) {
     let active=null,recovering=null;
     function publicState() {return {active:active?store.history().find(r=>r.id===active.id):null,history:store.history()};}
     function check(run) {
@@ -245,9 +244,22 @@ function createBrowserWorkflows({getContents,getProfileId,getRevision,storagePat
         if(!['navigate','read','discover','reels','click','fill','scroll','wait','capture'].includes(value.action))throw Error('Unsupported browser operation.');
         const duration=value.timeoutMs===undefined?(value.action==='capture'?120000:10000):value.timeoutMs;
         if(!Number.isInteger(duration) || duration<100 || duration>(value.action==='capture'?180000:30000))throw Error('Choose a bounded operation timeout.');
-        run.busy=true;run.controller=new AbortController();const deadline=Date.now()+duration;
-        const timer=setTimeout(()=>run.controller.abort(),duration);
+        run.busy=true;run.controller=new AbortController();
+        let timer;
         try {
+            if(value.action==='capture') {
+                // A second maximum-size write would exceed the shared cache.
+                // Wait before reading the page or starting its capture timer.
+                run.queued=true;
+                const queueDeadline=Date.now()+duration;
+                while(!store.reserve(run.id)) {
+                    await sleep(100);check(run);
+                    if(Date.now()>=queueDeadline)throw Error('capture_queue_busy');
+                }
+                run.queued=false;check(run);
+            }
+            const deadline=Date.now()+duration;
+            timer=setTimeout(()=>run.controller.abort(),duration);
             if(value.action==='reels') {
                 if(value.pageRef!==run.pageRef || run.revision!==getRevision())throw Error('stale_document');
                 const data=await evaluate(run,{action:'reels',document:run.document},deadline);
@@ -290,7 +302,8 @@ function createBrowserWorkflows({getContents,getProfileId,getRevision,storagePat
             }
             throw Error(`Browser workflow: ${reason}.`);
         } finally {
-            clearTimeout(timer);run.busy=false;run.controller=null;run.expectedNavigation=false;
+            if(value.action==='capture')store.release(run.id);
+            clearTimeout(timer);run.busy=false;run.queued=false;run.controller=null;run.expectedNavigation=false;
             const status=store.history().find(r=>r.id===run.id)?.status;
             if(run.cancelled && status==='cancelling') {
                 store.remove(run.id);store.update(run.id,{status:'cancelled',stage:'stopped',reason:'cancelled',media:null});
@@ -321,8 +334,9 @@ function createBrowserWorkflows({getContents,getProfileId,getRevision,storagePat
         const status=store.history().find(r=>r.id===run.id)?.status;
         if(run.cancelled && TERMINAL.has(status) && !run.busy)return publicState();
         run.cancelled=true;run.refs.clear();store.update(run.id,{status:'cancelling',stage:'stopping',reason:'cancelled'});
-        run.controller?.abort();if(!run.wc.isDestroyed())run.wc.stop();
-        if(run.busy)stopPage?.();
+        run.controller?.abort();
+        if(!run.queued && !run.wc.isDestroyed())run.wc.stop();
+        if(run.busy && !run.queued)stopPage?.();
         await cancelMedia?.(run.id);
         // Keep the page lease until its worker exits. New workflows cannot race
         // backend decoding or a network write still being cancelled.

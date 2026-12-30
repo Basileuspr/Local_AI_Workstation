@@ -25,7 +25,9 @@ export default function WorkspaceFind({ activeTab, pinnedTab, onOpen }) {
     const tab = native || target?.closest?.('[data-capture-tab]')?.dataset.captureTab || state.activeTab;
     const root = workspaceFindScope(document, tab);
     if (!state.open || state.scope?.root !== root) previousFocus.current = target;
-    const nextNative = root?.tagName === 'DIALOG' ? null : nativeTabs.has(tab) ? tab : null;
+    // Reels has both a native account page and searchable HTML summaries.
+    const page = native || (nativeTabs.has(tab) ? tab : null);
+    const nextNative = root?.tagName === 'DIALOG' ? null : page;
     dismissPopupLayers(document, 'find', node => !!node.closest('.workspace-navigation'));
     for (const popup of document.querySelectorAll('[popover]')) if (popup.matches(':popover-open')) popup.hidePopover();
     if (state.scope?.root !== root || state.scope?.native !== nextNative) {
@@ -68,7 +70,11 @@ export default function WorkspaceFind({ activeTab, pinnedTab, onOpen }) {
       const mod = event.ctrlKey || event.metaKey;
       if (mod && !event.altKey && event.key.toLowerCase() === 'f') {
         if (event.target.closest?.('.document-editor') && !event.target.closest('.workspace-find')) return;
-        event.preventDefault(); event.stopPropagation(); show(event.target); return;
+        event.preventDefault(); event.stopPropagation();
+        if (latest.current.open && event.target.closest?.('.workspace-find')) {
+          input.current?.focus(); input.current?.select(); return;
+        }
+        show(event.target); return;
       }
       if (!latest.current.open) return;
       const pane = event.target.closest?.('[data-capture-tab]');

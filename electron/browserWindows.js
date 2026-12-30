@@ -37,13 +37,13 @@ function createBrowserWindows({BrowserWindow, createBrowser, profileRegistry, ge
     async function open(source) {
         if(disposed)throw Error('The application is closing.');
         if(windows.size>=MAX_BROWSER_WINDOWS)throw Error(`Close a Browser window before opening another (maximum ${MAX_BROWSER_WINDOWS} extra windows).`);
-        const url=rendererUrl(),profiles=profileRegistry.fork(source.state().selected);
-        const win=new BrowserWindow({width:1100,height:800,minWidth:480,minHeight:420,title:'Browser · Local AI Workstation',
+        const url=rendererUrl(),profiles=(source.profileRegistry || profileRegistry).fork(source.state().selected);
+        const win=new BrowserWindow({width:1100,height:800,minWidth:480,minHeight:420,title:profiles.reels?'Reels browser · Local AI Workstation':'Browser · Local AI Workstation',
             show:false,backgroundColor:'#080c14',autoHideMenuBar:true,
             webPreferences:{preload:path.join(__dirname,'browserWindowPreload.js'),sandbox:true,contextIsolation:true,
                 nodeIntegration:false,webSecurity:true,webviewTag:false,partition:`workstation-browser-ui-${randomUUID()}`}});
-        const browser=createBrowser({getWindow:()=>win,profileRegistry:profiles});
-        const entry={window:win,browser,url,id:win.webContents.id};windows.set(entry.id,entry);
+        const browser=createBrowser({getWindow:()=>win,profileRegistry:profiles,profileDirectory:profiles.directory});
+        const entry={window:win,browser,profiles,url,id:win.webContents.id};windows.set(entry.id,entry);
         if(mix)browser.setMix(mix);
         win.setMenu(null);onCreate?.(win);
         win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
@@ -59,8 +59,8 @@ function createBrowserWindows({BrowserWindow, createBrowser, profileRegistry, ge
             win.show();return {opened:true};
         }catch(error){if(!win.isDestroyed())win.destroy();await cleanup(entry);throw error;}
     }
-    async function closeProfile(id) {
-        const matching=[...windows.values()].filter(entry=>entry.browser.state().selected===id);
+    async function closeProfile(id,registry=profileRegistry) {
+        const matching=[...windows.values()].filter(entry=>entry.profiles.reels===registry.reels && entry.browser.state().selected===id);
         for(const entry of matching){await cleanup(entry);if(!entry.window.isDestroyed())entry.window.destroy();}
     }
     return {open,controller:event=>entryFor(event)?.browser,

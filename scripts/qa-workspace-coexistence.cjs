@@ -14,14 +14,14 @@ if(!process.versions.electron) {
   child.on('error',error=>{console.error(error);process.exitCode=1;});child.on('exit',code=>{process.exitCode=code;});
 } else {
   const {app,BrowserWindow,WebContentsView,session,ipcMain}=require('electron'),http=require('node:http');
-  const {createViewerBrowser}=require('../electron/viewerBrowser');
+  const {createBrowserPanes,registerBrowserPaneIpc}=require('../electron/browserPanes');
   const {configureRendering}=require('../electron/windowRendering');
   const work=process.env.LAW_COEXISTENCE_WORK,host=process.env.LAW_COEXISTENCE_URL||'http://127.0.0.1:5299';
   app.setPath('userData',path.join(work,'profile'));configureRendering({app});
   app.commandLine.appendSwitch('host-resolver-rules','MAP coexistence.example.com 127.0.0.1');
   app.commandLine.appendSwitch('no-proxy-server');
   app.commandLine.appendSwitch('disable-features','CalculateNativeWinOcclusion');
-  let win,browser,server,view;const checks=[];
+  let win,browser,reels,server,view;const checks=[];
   const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   async function until(fn,label){for(let i=0;i<150;i++){if(await fn())return;await sleep(100);}throw Error('Timed out: '+label);}
   const watchdog=setTimeout(()=>{console.error('Coexistence QA exceeded two minutes');app.exit(1);},120000);
@@ -33,7 +33,9 @@ if(!process.versions.electron) {
         res.writeHead(range?206:200,{'Content-Type':'video/mp4','Accept-Ranges':'bytes','Content-Length':end-start+1,
           ...(range?{'Content-Range':`bytes ${start}-${end}/${bytes.length}`}:{})});return res.end(bytes.subarray(start,end+1));
       }
-      res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>Coexistence video</title><style>body{margin:0;background:#142434;color:white}video{width:100%}</style><h1>Owned video fixture</h1><video controls muted loop src="/clip.mp4"></video>');
+      res.setHeader('Content-Type','text/html');
+      if(req.url==='/conversation')return res.end('<title>Fixture account</title><h2>Reels conversation</h2><input id="draft"><a href="/reel/">Next reel</a>');
+      res.end('<!doctype html><title>Coexistence video</title><style>body{margin:0;background:#142434;color:white}video{width:100%}</style><h1>Owned video fixture</h1><video controls muted loop src="/clip.mp4"></video>');
     });await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
     const site=`http://coexistence.example.com:${server.address().port}`;
     win=new BrowserWindow({show:false,skipTaskbar:true,title:'Workspace coexistence QA - sample data',width:1440,height:900,webPreferences:{preload:path.join(__dirname,'../electron/preload.js'),
@@ -42,11 +44,12 @@ if(!process.versions.electron) {
     // disposable sample window without taking the user's focus.
     win.showInactive();
     win.webContents.on('console-message',event=>{if(['error','warning'].includes(event.level))console.log('Renderer:',event.message);});
-    const TestView=class extends WebContentsView{constructor(options){super(options);view=this;}};
-    browser=createViewerBrowser({WebContentsView:TestView,session,getWindow:()=>win,profileDirectory:path.join(work,'browser'),
-      workflowDirectory:path.join(work,'workflows'),dialog:{showMessageBox:async()=>({response:1})},
-      allowRequest:url=>{try{return new URL(url).origin===site;}catch{return false;}}});
     const trusted=event=>event.sender===win.webContents && event.senderFrame===win.webContents.mainFrame && event.senderFrame.url.startsWith(host+'/');
+    const find=require('../electron/workspaceFind').createWorkspaceFind({ipcMain,getWindow:()=>win,trustedDesktop:trusted,
+      targets:{browser:()=>browser.findContents(),'reels-analyzer':()=>reels.findContents()}});
+    ({viewerBrowser:browser,reelsBrowser:reels}=createBrowserPanes({WebContentsView,session,getWindow:()=>win,watchFind:find.watch,profileDirectory:path.join(work,'browser'),
+      workflowDirectory:path.join(work,'workflows'),dialog:{showMessageBox:async()=>({response:1})},
+      allowRequest:url=>{try{return new URL(url).origin===site;}catch{return false;}}}));
     ipcMain.on('app:connection',event=>{event.returnValue=trusted(event)?{base:'http://127.0.0.1:1',token:''}:null;});
     ipcMain.handle('app:capabilities',()=>({features:{media_manager:{available:false,detail:'QA only'}}}));
     ipcMain.handle('app:startup-status',()=>({state:'ready'}));ipcMain.on('documents:dirty',()=>{});
@@ -55,8 +58,7 @@ if(!process.versions.electron) {
     ipcMain.handle('maintenance:import-status',()=>({active:false}));
     ipcMain.handle('github-publication:state',()=>({running:false}));
     ipcMain.handle('reels:state',()=>({batches:[],summaries:[],active:null}));
-    for(const action of ['start','state','place','navigate','command','profiles','createTab','selectTab','closeTab','shortcut','setTabSettings'])
-      ipcMain.handle(`viewer-browser:${action}`,async(event,value)=>trusted(event)?browser[action](value):{error:'Desktop access required.'});
+    registerBrowserPaneIpc({ipcMain,trustedDesktop:trusted,viewerBrowser:browser,reelsBrowser:reels,reelsAnalyzer:{busy:()=>false}});
     const js=code=>win.webContents.executeJavaScript(code);
     const settled=()=>js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
     const navigate=async tab=>{
@@ -71,8 +73,9 @@ if(!process.versions.electron) {
     await win.loadURL(`${host}/tests/fixtures/workspaceControls.html?coexistence=1`);
     await until(()=>js("!!document.querySelector('[data-sidebar-route=browser]')"),'app mount');
     await navigate('browser');await until(()=>browser.state().ready,'browser start');await browser.navigate(site);
-    await until(()=>!browser.state().loading,'video page');const original=view.webContents;
-    await until(()=>view.getVisible(),'video surface shown');
+    await until(()=>!browser.state().loading && browser.findContents(),'video page');
+    const original=browser.findContents();
+    view=win.contentView.children.find(candidate=>candidate.webContents===original);
     original.setBackgroundThrottling(false);
     await until(()=>original.executeJavaScript("document.querySelector('video')?.readyState>=2"),'video decode');
     await original.executeJavaScript("document.querySelector('video').play()",true);
@@ -134,9 +137,72 @@ if(!process.versions.electron) {
       await until(()=>view.getVisible(),'Browser paired with '+tab);
       assert.equal(view.webContents,original);checks.push('Browser paired with '+tab);
       if(tab==='reels-analyzer') {
-        assert(await js("document.querySelector('[data-capture-tab=\"reels-analyzer\"] .viewer-browser [role=status]')?.textContent.includes('another visible workspace')"),'secondary account browser points to the visible Browser instead of hiding it');
-        win.webContents.send('viewer-browser:address');
-        await until(()=>js("document.activeElement?.closest('[data-capture-tab]')?.dataset.captureTab==='browser'"),'address shortcut focuses the Browser that owns the native page');
+        const frames=()=>original.executeJavaScript("document.querySelector('video').getVideoPlaybackQuality().totalVideoFrames");
+        const scrollPage=()=>js("document.querySelector('.reels-analyzer .browser-surface').scrollIntoView({block:'center'})");
+        const addressPane=()=>js("document.activeElement?.closest('[data-capture-tab]')?.dataset.captureTab");
+        const key=(wc,keyCode)=>{for(const type of ['keyDown','keyUp'])wc.sendInputEvent({type,keyCode,modifiers:['control']});};
+        const before=browser.state(),beforeFrames=await frames();
+        await until(()=>reels.state().ready,'Reels account browser ready');
+        await js("workstationDesktop.reelsBrowser.navigateViewerBrowser("+JSON.stringify(site+'/conversation')+")");
+        await scrollPage();
+        await until(()=>!reels.state().loading && reels.findContents(),'Reels conversation alongside Browser');
+        const account=reels.findContents(),accountTab=reels.state().activeTabId;
+        const accountView=win.contentView.children.find(candidate=>candidate.webContents===account);
+        assert.notEqual(account,original);assert.notEqual(account.session,original.session);
+        await account.executeJavaScript("document.querySelector('#draft').value='Keep this conversation'");
+        await settled();
+        const a=view.getBounds(),b=accountView.getBounds();
+        assert(view.getVisible() && accountView.getVisible() && b.height>50 && b.width>50);
+        assert(a.x+a.width<=b.x+1 || b.x+b.width<=a.x+1,'native surfaces do not overlap');
+        key(account,'L');await until(async()=>await addressPane()==='reels-analyzer','Reels address shortcut');
+        key(original,'L');await until(async()=>await addressPane()==='browser','Browser address shortcut');
+        key(account,'T');await until(()=>reels.state().tabs.length===2,'Reels-only new tab');
+        assert.equal(browser.state().tabs.length,before.tabs.length);
+        await until(()=>js("document.querySelector('.reels-analyzer [aria-label=\"Close tab 2\"]:enabled')!==null"),'Reels close button');
+        await js("document.querySelector('.reels-analyzer [aria-label=\"Close tab 2\"]').click()");
+        await scrollPage();await until(()=>reels.findContents()===account,'original Reels tab restored');
+        assert.equal(await account.executeJavaScript("document.querySelector('#draft').value"),'Keep this conversation');
+        await account.executeJavaScript("document.querySelector('a').click()",true);
+        await until(()=>!reels.state().loading && reels.state().url===site+'/reel/','Reels follows link');
+        await account.executeJavaScript("document.querySelector('video').play()",true);
+        const playingFrames=await frames();
+        await until(async()=>await frames()>playingFrames+5 && await account.executeJavaScript("document.querySelector('video').currentTime>.2"),'both videos playing');
+        await account.executeJavaScript("document.querySelector('video').pause()");
+        assert(await original.executeJavaScript("!document.querySelector('video').paused"),'pausing Reels does not pause Browser');
+        assert.equal(reels.state().back,true,'Reels can go back to its own conversation');
+        await js("workstationDesktop.reelsBrowser.viewerBrowserCommand('back')");
+        await until(()=>!reels.state().loading && reels.state().url===site+'/conversation','Reels history');
+        assert.equal(browser.state().url,before.url);assert.equal(browser.state().revision,before.revision);
+        assert.equal(browser.findContents(),original);assert.equal(browser.state().activeTabId,originalTab);
+        await until(async()=>await frames()>beforeFrames+3,'Browser video continues through Reels navigation');
+        await account.executeJavaScript("document.querySelector('#draft').value='Keep this conversation'");
+        await js("[...document.querySelectorAll('.reels-analyzer button')].find(n=>n.textContent==='Hide account browser').click()");
+        await until(()=>!reels.findContents(),'hide only Reels');
+        assert.equal(browser.findContents(),original);
+        await js("[...document.querySelectorAll('.reels-analyzer button')].find(n=>n.textContent==='Open account browser').click()");
+        await scrollPage();await until(()=>reels.findContents()===account,'show Reels again');
+        await js("document.querySelector('.pinned-pane-heading .workspace-info-button').click()");
+        await until(()=>!browser.findContents(),'Browser guide only hides Browser');
+        assert.equal(reels.findContents(),account);
+        await js("document.querySelector('.pinned-workspace .workspace-info-heading button').click()");
+        await until(()=>browser.findContents()===original,'restore adjacent Browser');
+        assert.equal(reels.state().activeTabId,accountTab);
+        assert.equal(await account.executeJavaScript("document.querySelector('#draft').value"),'Keep this conversation');
+        await navigate('browser');await select('[aria-label="Side pane workspace"]','reels-analyzer');
+        await until(()=>js("!!document.querySelector('.pinned-workspace .reels-analyzer .browser-surface')"),'Reels pinned');
+        await scrollPage();await until(()=>browser.findContents()===original && reels.findContents()===account,'panes reversed');
+        key(account,'F');await until(()=>js("document.activeElement.getAttribute('aria-label')==='Find text'"),'Find from pinned Reels');
+        key(win.webContents,'F');await settled();
+        await js("(()=>{const e=document.querySelector('[aria-label=\"Find text\"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'Reels conversation');e.dispatchEvent(new Event('input',{bubbles:true}));})()");
+        await until(()=>js("document.querySelector('.workspace-find output').textContent==='1 of 1'"),'Find still targets the Reels guest');
+        key(original,'F');await until(()=>js("document.querySelector('.workspace-find output').textContent==='No matches'"),'Find switches to Browser');
+        await js("document.querySelector('[aria-label=\"Close find\"]').click()");
+        await settled();assert.equal(reels.findContents(),account);assert.equal(browser.findContents(),original);
+        const cleared=await js("workstationDesktop.reelsBrowser.clearViewerBrowserData('cache')");
+        assert.equal(cleared.ready,false);assert.equal(cleared.error,'');assert(account.isDestroyed());
+        assert.equal(browser.findContents(),original);assert.equal(browser.state().activeTabId,originalTab);
+        checks.push('Find follows the focused page in either pane order and clearing Reels cache leaves Browser untouched');
+        checks.push('Reels and Browser render simultaneously with independent tabs, Ctrl+L/T, history, sign-ins, visibility and advancing playback');
       }
     }
     await navigate('generate');await until(()=>view.getVisible(),'restored Generate pair');
@@ -172,7 +238,7 @@ if(!process.versions.electron) {
     checks.push('Chat options leave Browser and its native video visible');
     fs.writeFileSync(path.join(work,'result.json'),JSON.stringify({passed:true,checks,simulatedInference:true,work},null,2));
     console.log(JSON.stringify({passed:true,checks:checks.length,work}));
-    clearTimeout(watchdog);await browser.dispose();win.destroy();server.close();app.quit();
+    clearTimeout(watchdog);await reels.dispose();await browser.dispose();win.destroy();server.close();app.quit();
   }).catch(async error=>{console.error(error.stack||error);clearTimeout(watchdog);
     if(win&&!win.isDestroyed()) {
       console.error(await win.webContents.executeJavaScript('JSON.stringify({text:document.body.innerText.slice(0,1600),errors:window.workspaceControlsQA?.errors})').catch(()=>''));

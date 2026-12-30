@@ -7,9 +7,9 @@ const ID = /^[a-f0-9]{32}$/;
 // Checkpoints contain only unsigned page identity and an opaque account hash;
 // no DOM, signed URLs, form values, cookies, or request headers.
 // Media is disposable; checkpoints and future saved analyses are independent.
-function createWorkflowStore(root) {
+function createWorkflowStore(root, media = {directory:root && path.join(root,'media')}) {
     const records=new Map();
-    const checkpointDir=root && path.join(root,'checkpoints'), mediaDir=root && path.join(root,'media');
+    const checkpointDir=root && path.join(root,'checkpoints'), mediaDir=media.directory;
     const archiveDir=root && path.join(root,'archive');
     function directory(id) {
         if(!ID.test(id) || !mediaDir)throw Error('Workflow storage unavailable.');
@@ -59,13 +59,22 @@ function createWorkflowStore(root) {
     }
     return {
         root:mediaDir, directory, remove, update,
+        // Reels persists its own recovery checkpoints in SQLite. Its temporary
+        // page operations share the bounded media directory, never Browser
+        // history. Only the persistent store performs startup orphan cleanup.
+        transient:()=>createWorkflowStore(null,media),
+        reserve(id) {
+            if(media.writer)return false;
+            media.writer=id;return true;
+        },
+        release(id) {if(media.writer===id)media.writer=null;},
         get:id=>{const row=records.get(id);return row?structuredClone(row):null;},
         history:()=>[...records.values()].reverse().map(r=>structuredClone(r)),
         create(profileId) {
-            if(records.size>=MAX_RECORDS && root) {
+            if(records.size>=MAX_RECORDS) {
                 const old=[...records.values()].find(r=>['completed','cancelled','failed'].includes(r.status) && !r.media);
                 if(old) {
-                    fs.renameSync(path.join(checkpointDir,old.id+'.json'),path.join(archiveDir,old.id+'.json'));
+                    if(root)fs.renameSync(path.join(checkpointDir,old.id+'.json'),path.join(archiveDir,old.id+'.json'));
                     records.delete(old.id);
                 }
             }
@@ -76,9 +85,15 @@ function createWorkflowStore(root) {
         allocate(id) {
             let bytes=0;
             if(mediaDir)for(const entry of fs.readdirSync(mediaDir).filter(x=>ID.test(x))) {
-                for(const f of fs.readdirSync(directory(entry))) {
-                    const p=path.join(directory(entry),f);if(fs.lstatSync(p).isFile())bytes+=fs.statSync(p).size;
-                }
+                // A completed Reels analysis can release its files while
+                // Browser checks the remaining shared space.
+                try {
+                    const folder=directory(entry);
+                    for(const f of fs.readdirSync(folder)) {
+                        const stat=fs.lstatSync(path.join(folder,f),{throwIfNoEntry:false});
+                        if(stat?.isFile())bytes+=stat.size;
+                    }
+                }catch(error){if(error.code!=='ENOENT')throw error;}
             }
             // Reserve a maximal video, 16 bounded VTT tracks and complete
             // ten-minute AAC output. Small completed captures may coexist.
@@ -86,8 +101,10 @@ function createWorkflowStore(root) {
             const dir=directory(id);fs.mkdirSync(dir,{recursive:true});return dir;
         },
         clear() {
-            if(mediaDir)for(const id of fs.readdirSync(mediaDir).filter(id=>ID.test(id)))remove(id);
-            for(const row of records.values())if(row.media)update(row.id,{media:null});
+            for(const row of records.values()) {
+                remove(row.id);
+                if(row.media)update(row.id,{media:null});
+            }
             return {cleared:true};
         },
     };

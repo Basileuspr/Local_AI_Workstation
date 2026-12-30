@@ -1,5 +1,5 @@
 'use strict';
-const TARGETS = new Set(['browser', 'media-manager', 'integrations']);
+const TARGETS = new Set(['browser', 'reels-analyzer', 'media-manager', 'integrations']);
 function createWorkspaceFind({ ipcMain, getWindow, targets, trustedDesktop }) {
   let active = null, pending = null;
   const watched = new WeakSet();

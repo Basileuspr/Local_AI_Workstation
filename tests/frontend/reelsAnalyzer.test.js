@@ -41,6 +41,15 @@ describe('durable sequential Reels control',()=>{
     expect(Array.isArray(result)).toBe(false);expect(result.elements).toBeUndefined();expect(result.accountRef).toBeUndefined();
     f.setProfile('other');await expect(f.analyzer.controls({profileId:'default'})).rejects.toThrow(/profile/);
   });
+  it('reserves the Reels account before asynchronous preflight and blocks duplicate starts',async()=>{
+    const f=fixture();await f.analyzer.discover({profileId:'default'});
+    const pending=f.analyzer.start({visionModel:'fixture',whisperModel:'small'});
+    expect(f.analyzer.busy()).toBe(true);
+    await expect(f.analyzer.start({visionModel:'fixture',whisperModel:'small'})).rejects.toThrow(/wait/);
+    await pending;await settle(f);
+    expect(f.batches).toHaveLength(1);
+    expect(f.analyzer.busy()).toBe(false);
+  });
   it('saves, deletes media, exits and then opens the next reel in the same account',async()=>{
     const f=fixture();await f.analyzer.discover({profileId:'default'});f.order.length=0;
     await f.analyzer.start({visionModel:'fixture',whisperModel:'small'});await settle(f);

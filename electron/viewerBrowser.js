@@ -27,8 +27,10 @@ function inspectDocument() {
     return items;
 }
 
-function createViewerBrowser({WebContentsView, session, getWindow, dialog, allowRequest, watchFind, profileDirectory, profileRegistry, workflowDirectory, prepareMedia, cancelMedia, tabClock, beforeClearProfile}) {
-    const mixer=createNativeMixer('browser');
+function createViewerBrowser({WebContentsView, session, getWindow, dialog, allowRequest, watchFind, profileDirectory, profileRegistry, workflowDirectory, workflowStore, reelsPane=false, prepareMedia, cancelMedia, tabClock, beforeClearProfile}) {
+    const profiles=profileRegistry || createBrowserProfiles(profileDirectory), sessions=new Map();
+    const mixer=createNativeMixer(profiles.reels?'reels-analyzer':'browser');
+    const channel=reelsPane?'reels-browser':'viewer-browser';
     let view=null, isolated=null, starting=null, placement={visible:false}, revision=0, error='', notice='', popup=null, inspection=null;
     const resources=new Map(), sources=new Map();
     const owned=new Set(), popups=new Set();
@@ -39,9 +41,8 @@ function createViewerBrowser({WebContentsView, session, getWindow, dialog, allow
     const playbackPriority=createBrowserPlaybackPriority({isVisible:wc=>{
         const win=getWindow();return wc===contents() && !!view?.getVisible() && !!win && win.isVisible() && !win.isMinimized();
     }});
-    const profiles=profileRegistry || createBrowserProfiles(profileDirectory), sessions=new Map();
     const workflows=createBrowserWorkflows({getContents:contents,getProfileId:()=>profiles.selected().id,getRevision:()=>revision,
-        storagePath:workflowDirectory,allowRequest,prepareMedia,cancelMedia,stopPage:()=>close(),restorePage:restoreWorkflowPage});
+        storagePath:workflowDirectory,store:workflowStore,allowRequest,prepareMedia,cancelMedia,stopPage:()=>close(),restorePage:restoreWorkflowPage});
     const tabs=createBrowserTabs({directory:profileDirectory,...tabClock,onSuspend:tab=>destroyTabView(tab.id)});
     function profile() {
         if(!isolated) {
@@ -89,7 +90,7 @@ function createViewerBrowser({WebContentsView, session, getWindow, dialog, allow
         const wc=contents(),tab=tabs.active();
         return {ready:!!wc,url:tab?.url || '',title:tab?.title || '',loading:wc?.isLoading() || false,
             back:wc?.navigationHistory.canGoBack() || false,forward:wc?.navigationHistory.canGoForward() || false,revision,error,notice,popup,
-            profilePath:isolated?.storagePath || null,persistent:true,clearing:!!clearing,
+            reelsProfile:profiles.reels,profilePath:isolated?.storagePath || null,persistent:true,clearing:!!clearing,
             ...profiles.list(),...tabs.list(),workflow:workflows.activeState()};
     }
     function place(value) {
@@ -120,7 +121,7 @@ function createViewerBrowser({WebContentsView, session, getWindow, dialog, allow
         views.set(tab.id,tabView);view=tabView;
         tabView.setVisible(false);getWindow().contentView.addChildView(tabView);
         const wc=tabView.webContents,live=()=>views.get(tab.id)===tabView && !wc.isDestroyed();
-        watchFind?.(wc,'browser');
+        watchFind?.(wc,reelsPane?'reels-analyzer':'browser');
         secureContents(wc,tab.id);
         wc.on('did-start-navigation',(_event,url,inPlace,mainFrame)=>{if(mainFrame && live()){
             tabs.update(tab.id,{url});tab.error='';
@@ -137,13 +138,13 @@ function createViewerBrowser({WebContentsView, session, getWindow, dialog, allow
         }});
         wc.on('before-input-event',(event,input)=>{
             if(wc===contents() && input.type==='keyDown' && (input.control || input.meta) && !input.alt && !input.shift && input.key.toLowerCase()==='n') {
-                event.preventDefault();getWindow()?.webContents.send('viewer-browser:new-window');return;
+                event.preventDefault();getWindow()?.webContents.send(channel+':new-window');return;
             }
-            if(input.type==='keyDown' && (input.key==='F6' || ((input.control || input.meta) && input.key.toLowerCase()==='l'))) {
-                event.preventDefault();getWindow()?.webContents.focus();getWindow()?.webContents.send('viewer-browser:address');
+            if(wc===contents() && input.type==='keyDown' && (input.key==='F6' || ((input.control || input.meta) && input.key.toLowerCase()==='l'))) {
+                event.preventDefault();getWindow()?.webContents.focus();getWindow()?.webContents.send(channel+':address');
             }
             const shortcut=tabShortcut(input);
-            if(shortcut && wc===contents()){event.preventDefault();getWindow()?.webContents.send('viewer-browser:tab-shortcut',shortcut);}
+            if(shortcut && wc===contents()){event.preventDefault();getWindow()?.webContents.send(channel+':tab-shortcut',shortcut);}
         });
         return wc.loadURL(tab.url).catch(failure=>{
             if(live() && failure.code!=='ERR_ABORTED'){tab.error='Could not load this page. Check its address or connection.';if(wc===contents())error=tab.error;}
@@ -284,7 +285,7 @@ function createViewerBrowser({WebContentsView, session, getWindow, dialog, allow
         if(!['cookies','cache','site','all'].includes(kind))throw new Error('Choose a browser data category.');
         if(clearing)return clearing;
         const ses=profile(),selected=profiles.selected().id;
-        if(!dialog || (await dialog.showMessageBox(getWindow(),{type:'warning',title:'Clear browser data',
+        if(!dialog || (await dialog.showMessageBox(getWindow(),{type:'warning',title:profiles.reels?'Clear Reels browser data':'Clear browser data',
             message:`Clear ${kind==='all'?'all browser data':kind==='site'?'site storage':kind}?`,
             detail:'Browser pages, login windows and extra Browser windows using this profile will close. Cookies or site storage removal can sign you out. Chats and AI data are unaffected.',
             buttons:['Cancel','Clear browser data'],defaultId:0,cancelId:0,noLink:true})).response!==1)return state();
@@ -292,7 +293,7 @@ function createViewerBrowser({WebContentsView, session, getWindow, dialog, allow
         if(profiles.selected().id!==selected)throw Error('The selected profile changed. Choose its privacy controls again.');
         const unblock=profiles.block(selected);
         try {
-            await beforeClearProfile?.(selected);
+            await beforeClearProfile?.(selected,profiles);
             await workflows.cancel();close();
             clearing=(async()=>{
                 await ses.closeAllConnections();
@@ -306,7 +307,7 @@ function createViewerBrowser({WebContentsView, session, getWindow, dialog, allow
         }finally{clearing=null;unblock();}
         return state();
     }
-    return {start,state,place,inspect,source,
+    return {start,state,place,inspect,source,profileRegistry:profiles,
         navigate:value=>enqueueTab(()=>navigate(value)),clearData:kind=>enqueueTab(()=>clearData(kind)),
         createTab:value=>enqueueTab(()=>createTab(value)),selectTab:id=>enqueueTab(()=>selectTab(id)),closeTab:id=>enqueueTab(()=>closeTab(id)),
         shortcut:action=>enqueueTab(()=>shortcut(action)),
@@ -329,7 +330,7 @@ function createViewerBrowser({WebContentsView, session, getWindow, dialog, allow
         restoreWorkflowPage:async(profileId,url)=>{
             if(workflows.busy())throw Error('Wait for the browser operation to stop before restoring the source.');
             const current=workflows.activeState();
-            if(current?.status==='running')throw Error('Cancel the Browser workflow before resuming Reels.');
+            if(current?.status==='running')throw Error('Wait for the account page operation to finish before resuming Reels.');
             if(current?.status==='paused')await workflows.cancel({workflowId:current.id});
             return restoreWorkflowPage(profileId,url);
         },

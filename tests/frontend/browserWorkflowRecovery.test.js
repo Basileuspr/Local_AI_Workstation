@@ -8,7 +8,7 @@ const require=createRequire(import.meta.url);
 const {createBrowserWorkflows,sourceIdentity,checkpointMatches,recoveryAddress}=require('../../electron/browserWorkflows');
 const directories=[];
 afterEach(()=>{for(const dir of directories.splice(0))fs.rmSync(dir,{recursive:true,force:true});});
-function fixture() {
+function fixture(overrides={}) {
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),'law-recovery-'));directories.push(directory);
   let url='https://example.com/reel/one/',revision=0,account='Owned fixture',selected='default',loading=false,restoreError=null,challenge=false;
   const restored=[],operations=[];
@@ -17,7 +17,7 @@ function fixture() {
       const code=scripts[0].code,request=JSON.parse(code.slice(code.lastIndexOf(')(')+2,-1));operations.push(request.action);
       return {document:'fixture-document-'+revision,account,ready:'complete',challenge,elements:[],text:'Owned fixture'};
     }};
-  const options={getContents:()=>wc,getProfileId:()=>selected,getRevision:()=>revision,storagePath:directory,allowRequest:()=>true,
+  const options={getContents:()=>wc,getProfileId:()=>selected,getRevision:()=>revision,storagePath:directory,allowRequest:()=>true,...overrides,
     restorePage:async(profile,next)=>{restored.push({profile,url:next});if(restoreError)throw Error(restoreError);url=next;revision++;}};
   let flows=createBrowserWorkflows(options);
   return {get flows(){return flows;},directory,restored,operations,
@@ -25,6 +25,22 @@ function fixture() {
     restoreError:next=>restoreError=next,loading:next=>loading=next,challenge:next=>challenge=next,restart:()=>flows=createBrowserWorkflows(options)};
 }
 describe('Browser workflow recovery decisions',()=>{
+  it('does not close pages on a queued capture timeout or cancel the other capture',async()=>{
+    const {createWorkflowStore}=require('../../electron/browserWorkflowStore');
+    const store=createWorkflowStore(),reels=store.transient(),stopPage=vi.fn();
+    const owner=reels.create('default');
+    expect(reels.reserve(owner.id)).toBe(true);
+    const {flows}=fixture({store,stopPage});
+    const capture=({workflowId,page})=>flows.tool({action:'capture',workflowId,pageRef:page.pageRef,timeoutMs:100});
+    await expect(capture(await flows.begin({profileId:'default'}))).rejects.toThrow(/capture_queue_busy/);
+    expect(store.reserve('test')).toBe(false);
+    const waiting=expect(capture(await flows.begin({profileId:'default'}))).rejects.toThrow(/cancelled/);
+    await flows.cancel();await waiting;
+    expect(stopPage).not.toHaveBeenCalled();
+    expect(store.reserve('test')).toBe(false);
+    reels.release(owner.id);
+    expect(store.reserve('test')).toBe(true);
+  });
   it('renders safely before the first browser status arrives',()=>{
     expect(workflowCheckpoint({})).toBeNull();expect(workflowCheckpoint(undefined)).toBeNull();
   });

@@ -6,8 +6,9 @@ const {pathToFileURL}=require('node:url');
 const {appAsset,APP_HEADERS}=require('../electron/security');
 const {installAudioPermissions}=require('../electron/audioPermissions');
 const {normalizeNativeMix,createNativeMixer}=require('../electron/soundMixer');
-const root=path.resolve(__dirname,'..'),assets=path.join(root,'artifacts/sound-mixer/fixture-build'),work=fs.mkdtempSync(path.join(os.tmpdir(),'law-sound-mixer-qa-'));
-const native=Object.fromEntries(['browser','media-manager','integrations'].map(id=>[id,createNativeMixer(id)]));
+const output=process.env.LAW_MIXER_QA_DIR || path.resolve(__dirname,'../artifacts/sound-mixer');
+const root=path.resolve(__dirname,'..'),assets=path.join(output,'fixture-build'),work=fs.mkdtempSync(path.join(os.tmpdir(),'law-sound-mixer-qa-'));
+const native=Object.fromEntries(['browser','media-manager','integrations','reels-analyzer'].map(id=>[id,createNativeMixer(id)]));
 let win,server;const views=[],errors=[];
 app.setPath('userData',path.join(work,'profile'));
 protocol.registerSchemesAsPrivileged([{scheme:'app',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true}}]);
@@ -72,7 +73,8 @@ app.whenReady().then(async()=>{
   assert.equal(await views[1].webContents.executeJavaScript("document.querySelector('audio').volume"),.8);
   const child=views[0].webContents.mainFrame.framesInSubtree.find(frame=>frame!==views[0].webContents.mainFrame);assert(child);await until(()=>child.executeJavaScript("document.querySelector('audio').volume===.4"),'nested frame volume');
   await views[0].webContents.executeJavaScript("document.body.appendChild(document.createElement('video'));undefined");await until(()=>views[0].webContents.executeJavaScript("document.querySelector('video').volume===.4"),'new native player volume');
-  await channelClick('Browser','Mute');await until(()=>views[0].webContents.isAudioMuted(),'native browser mute');assert(!views[1].webContents.isAudioMuted());await channelClick('Browser','Mute');
+  await channelClick('Browser','Mute');await until(()=>views[0].webContents.isAudioMuted(),'native browser mute');assert(!views[1].webContents.isAudioMuted()&&!views[3].webContents.isAudioMuted());await channelClick('Browser','Mute');
+  await channelClick('Reels','Mute');await until(()=>views[3].webContents.isAudioMuted(),'native Reels mute');assert(!views[0].webContents.isAudioMuted());await channelClick('Reels','Mute');
   await channelClick('Track 1','Solo');await until(()=>views.every(view=>view.webContents.isAudioMuted()),'native solo gates');await click('Clear solos');
   await range('Playback volume',100);await range('Browser volume',100);await until(()=>views[0].webContents.executeJavaScript("document.querySelector('audio').volume===1"),'native gain restored');
   const devices=await js("[...document.querySelector('[aria-label=\"Sound output device\"]').options].map(option=>option.value).filter(id=>id && id!=='communications')");
@@ -80,7 +82,7 @@ app.whenReady().then(async()=>{
   if(devices.length){const id=devices[0];await js(`{const input=document.querySelector('[aria-label="Sound output device"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(input,${JSON.stringify(id)});input.dispatchEvent(new Event('change',{bubbles:true}));}`);await click('Inspect output routing');await until(async()=>{await click('Inspect output routing');return js(`JSON.parse(document.querySelector('[aria-label="Recording inspection"]').textContent).outputDevice===${JSON.stringify(id)}`);},'real AudioContext sink');selectedOutputVerified=true;}
   assert.equal(await js("document.getElementById('fixture-errors').textContent"),'');assert.deepEqual(errors,[]);
   const report={passed:true,baseline,fader,muted,pan,eq,microphone,recordingSurvivesNavigation:true,sharedMaster:true,nativeMuteVolume:true,nestedPlayers:true,newPlayers:true,selectedOutputVerified,physicalMicrophoneTested:false,errors,work};
-  fs.mkdirSync(path.join(root,'artifacts/sound-mixer'),{recursive:true});fs.writeFileSync(path.join(root,'artifacts/sound-mixer/desktop-result.json'),JSON.stringify(report,null,2));
-  fs.writeFileSync(path.join(root,'artifacts/sound-mixer/desktop.png'),(await win.webContents.capturePage()).toPNG());console.log(JSON.stringify(report));
+  fs.mkdirSync(output,{recursive:true});fs.writeFileSync(path.join(output,'desktop-result.json'),JSON.stringify(report,null,2));
+  fs.writeFileSync(path.join(output,'desktop.png'),(await win.webContents.capturePage()).toPNG());console.log(JSON.stringify(report));
   clearTimeout(watchdog);for(const view of views)view.webContents.close();server.close();win.destroy();app.quit();
 }).catch(error=>{console.error(error.stack||String(error));for(const view of views)if(!view.webContents.isDestroyed())view.webContents.close();win?.destroy();server?.close();app.exit(1);});

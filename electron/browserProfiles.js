@@ -4,9 +4,10 @@ const {randomUUID} = require('node:crypto');
 const {BROWSER_PARTITION} = require('./browserSession');
 
 // Only user-chosen labels and random IDs live here. Chromium owns all secrets.
-function createBrowserProfiles(directory) {
+function createBrowserProfiles(directory, {reelsFrom} = {}) {
     const file = directory && path.join(directory, 'browser-profiles.json');
     let data = {selected:'default', profiles:[{id:'default', name:'Existing browser'}]};
+    const partition = reelsFrom ? 'persist:workstation-reels' : BROWSER_PARTITION;
     const clearing = new Set();
     if(file && fs.existsSync(file)) {
         const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -14,6 +15,11 @@ function createBrowserProfiles(directory) {
             || saved.profiles.some(p=>!valid(p.id) || typeof p.name!=='string' || p.name.length>60)
             || new Set(saved.profiles.map(p=>p.id)).size!==saved.profiles.length) throw Error('Browser profile registry needs repair. Existing profiles were preserved.');
         data = {selected:saved.profiles.some(p=>p.id===saved.selected)?saved.selected:'default', profiles:saved.profiles.map(({id,name})=>({id,name}))};
+    } else if(reelsFrom) {
+        // Existing batches refer to these profile IDs. Seed names/IDs once,
+        // leaving cookies and all other site data in the original partition.
+        data = reelsFrom.list();
+        save();
     }
     function valid(id) {return id==='default' || typeof id==='string' && /^[a-f0-9]{32}$/.test(id);}
     function save() {
@@ -25,9 +31,10 @@ function createBrowserProfiles(directory) {
     function client(initial = data.selected) {
       let selected = available(initial);
       return {
+        directory, reels:!!reelsFrom,
         list:()=>({selected,profiles:data.profiles.map(p=>({...p}))}),
         selected:()=>get(selected),
-        partition:id=>{available(id);return id==='default'?BROWSER_PARTITION:`persist:workstation-browser-${id}`;},
+        partition:id=>{available(id);return id==='default'?partition:`${partition}-${id}`;},
         select(id) {available(id);selected=id;data.selected=id;save();return this.list();},
         block(id) {available(id);clearing.add(id);return ()=>clearing.delete(id);},
         // Share the profile catalog and Chromium partitions, with a selection per window.

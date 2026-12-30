@@ -85,7 +85,8 @@ expiry and backend shutdown remove them. No automatic chat/Knowledge write occur
 For a JavaScript-only page, open it manually in Browser and explicitly use
 **Use current Browser page**. Bounded redacted prose is bound to the current
 profile/document/URL. Login challenges or changed pages stop capture. Browser
-secrets/forms are excluded and Reels ownership prevents competing capture.
+secrets and forms are excluded. Reels Analyzer has a separate account page
+that this action cannot read.
 
 ## Recurring sources
 

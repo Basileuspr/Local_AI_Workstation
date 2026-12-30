@@ -18,14 +18,16 @@ if(!process.versions.electron) {
         console.log(JSON.stringify({ok:true,artifacts:work},null,2));
     })().catch(error=>{console.error(error);process.exitCode=1;});
 } else {
-    const http=require('node:http'),{app,BrowserWindow,WebContentsView,session,ipcMain}=require('electron');
+    const http=require('node:http'),{app,BrowserWindow,WebContentsView,session,ipcMain,screen}=require('electron');
     const {createViewerBrowser}=require('../electron/viewerBrowser'),{createBrowserWindows}=require('../electron/browserWindows');
     const work=process.env.LAW_BROWSER_WINDOWS_QA,profile=path.join(work,'profile');
     app.setPath('userData',profile);app.commandLine.appendSwitch('host-resolver-rules','MAP windows.example.com 127.0.0.1');app.commandLine.appendSwitch('no-proxy-server');
     // Secure-context permission checks on this owned HTTP fixture only. This
     // switch never appears in the production launcher or browser controller.
     app.commandLine.appendSwitch('unsafely-treat-insecure-origin-as-secure',`http://windows.example.com:${process.env.LAW_BROWSER_WINDOWS_QA_PORT}`);
-    let win,browser,windows,server,vite;const extra=[],controllers=[],views=[],prompts=[],checks=[];
+    const {attachWindowRendering}=require('../electron/windowRendering');
+    const {createBrowserPanes,registerBrowserPaneIpc}=require('../electron/browserPanes');
+    let win,browser,reels,windows,server,vite;const extra=[],controllers=[],views=[],prompts=[],checks=[];
     const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     async function until(fn,label){const end=Date.now()+15000;while(Date.now()<end){if(await fn())return;await sleep(40);}throw Error(`Timed out: ${label}`);}
     const timeout=setTimeout(()=>{console.error('Browser windows QA timed out');app.exit(1);},90000);
@@ -39,21 +41,19 @@ if(!process.versions.electron) {
         const host=`http://127.0.0.1:${vite.httpServer.address().port}`;
         win=new BrowserWindow({show:false,width:1250,height:900,webPreferences:{preload:path.join(root,'electron/preload.js'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
         const profiles=require('../electron/browserProfiles').createBrowserProfiles(profile);
-        const makeBrowser=options=>createViewerBrowser({session,profileDirectory:profile,...options,
+        const optionsFor=options=>({session,profileDirectory:profile,...options,
             WebContentsView:class extends WebContentsView{constructor(value){super(value);this.qaHost=options.getWindow();this.qaContents=this.webContents;views.push(this);}},
             dialog:{showMessageBox:async parent=>{prompts.push(parent);return {response:1};}},
             allowRequest:raw=>{try{return new URL(raw).origin===site;}catch{return false;}}});
-        windows=createBrowserWindows({BrowserWindow:class extends BrowserWindow{constructor(options){super(options);extra.push(this);}},profileRegistry:profiles,
-            getMainWindow:()=>win,devUrl:host,createBrowser:options=>{const controller=makeBrowser(options);controllers.push(controller);return controller;}});
-        browser=makeBrowser({getWindow:()=>win,profileRegistry:profiles,beforeClearProfile:id=>windows.closeProfile(id)});
+        windows=createBrowserWindows({BrowserWindow:class extends BrowserWindow{constructor(options){super({...options,skipTaskbar:true});extra.push(this);}show(){this.showInactive();}},profileRegistry:profiles,
+            onCreate:window=>attachWindowRendering({window,screen}),
+            getMainWindow:()=>win,devUrl:host,createBrowser:options=>{const controller=createViewerBrowser(optionsFor(options));controllers.push(controller);return controller;}});
+        ({viewerBrowser:browser,reelsBrowser:reels}=createBrowserPanes(optionsFor({getWindow:()=>win,
+            profileRegistry:profiles,beforeClearProfile:windows.closeProfile,workflowDirectory:path.join(work,'workflows')})));
         const trusted=event=>!win.isDestroyed()&&event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame&&event.senderFrame.url.startsWith(host+'/');
         ipcMain.on('app:connection',event=>{event.returnValue=trusted(event)?{}:null;});
         for(const channel of ['app:startup-status','app:capabilities','sound-mixer:configure'])ipcMain.handle(channel,()=>({state:'ready',features:{},applied:true}));
-        ipcMain.handle('browser-window:new',async event=>{const owner=trusted(event)?browser:windows.controller(event);
-            if(!owner)return {error:'Desktop access required.'};try{return await windows.open(owner);}catch(error){return {error:error.message};}});
-        for(const action of ['start','state','place','navigate','inspect','source','command','clearData','profiles','createProfile','selectProfile','createTab','selectTab','closeTab','shortcut','setTabSettings'])
-            ipcMain.handle(`viewer-browser:${action}`,async(event,value)=>{const main=trusted(event),owner=main?browser:windows.controller(event);
-                if(!owner||!main&&!windows.allows(action))return {error:'Desktop access required.'};try{return await owner[action](value);}catch(error){return {error:error.message};}});
+        registerBrowserPaneIpc({ipcMain,trustedDesktop:trusted,viewerBrowser:browser,reelsBrowser:reels,browserWindows:windows,reelsAnalyzer:{busy:()=>false}});
         const bookmarks=require('../electron/browserBookmarks');bookmarks.registerBrowserBookmarkIpc({ipcMain,store:bookmarks.createBrowserBookmarks(profile),
             trustedDesktop:event=>trusted(event)||windows.trusted(event),dialog:{},getWindow:event=>windows.windowFor(event)||win});
         const js=(window,code)=>window.webContents.executeJavaScript(code);
@@ -102,6 +102,7 @@ if(!process.versions.electron) {
         firstPage.sendInputEvent({type:'keyDown',keyCode:'N',modifiers:['control']});firstPage.sendInputEvent({type:'keyUp',keyCode:'N',modifiers:['control']});
         await until(()=>controllers[2]?.state().ready,'remote Ctrl+N');extra[2].close();await until(()=>extra[2].isDestroyed(),'close third extra window');
         assert(pages.every(wc=>!wc.isDestroyed()));checks.push('Host and remote Ctrl+N; closing one preserves the others');
+        await until(()=>firstView.getVisible()&&!firstBrowser.state().loading,'first page visible after closing the third window');
         await js(first,"document.querySelector('[aria-label=\"Browser information\"]').click()");
         await until(()=>!firstView.getVisible(),'information dialog hides its native page');assert(mainView.getVisible()&&secondView.getVisible());
         await js(first,"document.querySelector('[aria-label=\"Close Browser information\"]').click()");await until(()=>firstView.getVisible(),'information closes');
@@ -112,12 +113,19 @@ if(!process.versions.electron) {
         fs.writeFileSync(path.join(work,'browser-native-page.png'),(await firstPage.capturePage(undefined,{stayAwake:true})).toPNG());
         const account=await js(first,"workstationDesktop.createViewerBrowserProfile('Window account')");await js(first,`workstationDesktop.selectViewerBrowserProfile(${JSON.stringify(account.id)})`);
         assert.equal(browser.state().selected,'default');assert.equal(secondBrowser.state().selected,'default');assert.equal(firstBrowser.state().selected,account.id);
+        await js(win,"workstationDesktop.reelsBrowser.newViewerBrowserWindow()");
+        await until(()=>controllers[3]?.state().ready,'Reels extra window');
+        const reelsView=await page(extra[3],controllers[3],'Reels');
+        assert.equal(controllers[3].state().reelsProfile,true);
+        assert.equal(await reelsView.webContents.executeJavaScript("localStorage.getItem('login')"),null);
         assert(!mainPage.isDestroyed()&&!secondPage.isDestroyed());await browser.clearData('cache');await until(()=>second.isDestroyed(),'clearing closes matching-profile windows');assert(!first.isDestroyed());
+        assert(!extra[3].isDestroyed());await reels.clearData('cache');
+        await until(()=>extra[3].isDestroyed(),'Reels cleanup closes the Reels window only');assert(!first.isDestroyed());
         checks.push('Profile selection is local; confirmed clearing closes only matching-profile windows');
-        await windows.dispose();await browser.dispose();assert(views.every(view=>view.qaContents.isDestroyed()));win.destroy();
+        await windows.dispose();await browser.dispose();await reels.dispose();assert(views.every(view=>view.qaContents.isDestroyed()));win.destroy();
         checks.push('Application shutdown disposes every native page and extra window');
         fs.writeFileSync(path.join(work,'result.json'),JSON.stringify({ok:true,checks},null,2));console.log(JSON.stringify({ok:true,checks},null,2));
         await vite.httpServer.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));clearTimeout(timeout);app.exit(0);
     }).catch(async error=>{console.error(error);fs.writeFileSync(path.join(work,'result.json'),JSON.stringify({ok:false,error:error.stack,checks},null,2));
-        try{await windows?.dispose();await browser?.dispose();if(win&&!win.isDestroyed())win.destroy();vite?.httpServer.close();server?.closeAllConnections();server?.close();}catch{}clearTimeout(timeout);app.exit(1);});
+        try{await windows?.dispose();await browser?.dispose();await reels?.dispose();if(win&&!win.isDestroyed())win.destroy();vite?.httpServer.close();server?.closeAllConnections();server?.close();}catch{}clearTimeout(timeout);app.exit(1);});
 }

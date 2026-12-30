@@ -1,7 +1,7 @@
 const browserSurfaces = new WeakMap();
 
-// Browser, Reels and Web use one native page. Only an active owner may place
-// it; mounting/unmounting an inactive account panel must never hide it.
+// Browser and Research share a controller. Reels has a separate bridge
+// and its own placement owner, including when both pages are visible.
 export function claimBrowserSurface(desktop, onChange, priority = 0) {
   let group = browserSurfaces.get(desktop);
   if (!group) { group = { claims: [], owner: null }; browserSurfaces.set(desktop, group); }

@@ -20,6 +20,49 @@ describe('browser account and recovery foundation',()=>{
     expect(registry.selected()).toEqual(account);
     expect(second.selected().id).toBe('default');
   });
+  it('preserves legacy batch profile IDs while separating selection, partitions and clearing',()=>{
+    const dir=fs.mkdtempSync(path.join(os.tmpdir(),'law-reels-profiles-'));
+    try {
+      const browser=createBrowserProfiles(dir),role=browser.create('Original account');
+      browser.select(role.id);
+      const load=()=>createBrowserProfiles(path.join(dir,'reels-browser'),{reelsFrom:browser});
+      const reels=load();
+      expect(reels.selected()).toEqual(role);
+      for(const id of ['default',role.id])expect(reels.partition(id)).not.toBe(browser.partition(id));
+      expect(reels.fork().partition(role.id)).toBe(reels.partition(role.id));
+      const unblock=browser.block(role.id);
+      expect(reels.fork().selected()).toEqual(role);
+      unblock();
+      const second=reels.create('Reels only');reels.select(second.id);
+      expect(load().selected()).toEqual(second);
+      expect(createBrowserProfiles(dir).selected()).toEqual(role);
+      expect(browser.list().profiles).not.toContainEqual(second);
+    }finally{fs.rmSync(dir,{recursive:true,force:true});}
+  });
+  it('isolates Reels media from Browser history, clear and simultaneous cache writes',()=>{
+    const dir=fs.mkdtempSync(path.join(os.tmpdir(),'law-pane-captures-'));
+    try {
+      const browser=createWorkflowStore(dir),reels=browser.transient();
+      const a=browser.create('default'),b=reels.create('default');
+      const clip=browser.allocate(a.id),reel=reels.allocate(b.id);
+      expect(reels.reserve(b.id)).toBe(true);
+      expect(browser.reserve(a.id)).toBe(false);
+      browser.release(a.id);
+      expect(browser.reserve(a.id)).toBe(false);
+      browser.clear();
+      expect(fs.existsSync(clip)).toBe(false);
+      expect(fs.existsSync(reel)).toBe(true);
+      expect(browser.get(b.id)).toBeNull();
+      expect(reels.get(a.id)).toBeNull();
+      reels.release(b.id);
+      expect(browser.reserve(a.id)).toBe(true);
+      browser.release(a.id);
+      for(let i=0;i<202;i++)reels.update(reels.create('default').id,{status:'cancelled'});
+      expect(reels.history()).toHaveLength(200);
+      expect(createWorkflowStore(dir).history().map(row=>row.id)).toEqual([a.id]);
+      expect(fs.existsSync(reel)).toBe(false);
+    }finally{fs.rmSync(dir,{recursive:true,force:true});}
+  });
   it('blocks opening or selecting a shared profile during clearing and releases other profiles',()=>{
     const registry=createBrowserProfiles(),account=registry.create('Independent'),other=registry.fork(account.id);
     const unblock=registry.block('default');

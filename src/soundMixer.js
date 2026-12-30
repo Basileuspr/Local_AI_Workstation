@@ -1,4 +1,4 @@
-import {channelIsMuted, defaultMixerSettings, flatChannel, validMixerChannel, normalizeMixerSettings, pcmMeter} from './mixerSettings';
+import {mixerChannels,channelIsMuted, defaultMixerSettings, flatChannel, validMixerChannel, normalizeMixerSettings, pcmMeter} from './mixerSettings';
 
 export const MIX_RECORD_LIMIT_MS=5*60*1000;
 export const MIX_RECORD_LIMIT_BYTES=32*1024*1024;
@@ -16,7 +16,7 @@ export function createSoundMixer(env=globalThis) {
   function syncNative() {
     const desktop=env.workstationDesktop || env.window?.workstationDesktop;
     if(!desktop?.setSoundMix)return;
-    const mix={volume:master.volume,muted:master.muted,channels:Object.fromEntries(['browser','media-manager','integrations'].map(id=>[id,{volume:settings.channels[id].volume,muted:channelIsMuted(settings,id)}]))};
+    const mix={volume:master.volume,muted:master.muted,channels:Object.fromEntries(mixerChannels.filter(channel=>channel.native).map(({id})=>[id,{volume:settings.channels[id].volume,muted:channelIsMuted(settings,id)}]))};
     const serial=JSON.stringify(mix);if(serial===nativeMix)return;nativeMix=serial;const version=++nativeVersion;
     void Promise.resolve().then(()=>desktop.setSoundMix(mix)).then(result=>{if(result?.error && version===nativeVersion)publish({error:result.error});}).catch(()=>{if(version===nativeVersion)publish({error:'Desktop player controls could not be updated. Restart the desktop app after updating.'});});
   }

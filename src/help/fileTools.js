@@ -19,7 +19,7 @@ export const fileToolHelp = {
   ]]],
   browser: [webNavigationHelp, ['Browsing', [
     ['Keep Browser visible', 'In Generate or another workspace, choose Browser in the top toolbar’s Side pane selector. You can navigate, play or pause videos, and switch browser tabs alongside that workspace. Switching app tabs or closing the side pane hides Browser without closing its selected page; use Close page to close it.'],
-    ['Shared account page', 'Within the main workspace, Browser, Reels and Web Research use the same selected browser page. When Browser is visible alongside an account-browser panel, the page stays in Browser; the other panel tells you where to use its page controls. Extra Browser windows have independent pages and do not take over that shared page.'],
+    ['Browser and Reels', 'Reels keeps separate tabs, website sign-ins and privacy settings. Opening an extra window uses the account profile of the pane it came from. Bookmarks are shared. Web Research still uses the main Browser page when you choose to capture it.'],
     ['Address / Go', 'Enter a public page address. F6 or Ctrl+L focuses the address bar. Local and private-network pages are blocked.'],
     ['Back / Forward / Reload', 'Navigate the current page’s history or request it again.'],
     ['New tab / Tab strip', 'Open up to 24 tabs per window in the selected account profile. Select a tab to return to its page; × closes that tab. Ctrl+T creates a tab, Ctrl+W closes the selected tab, and Ctrl+Tab or Ctrl+Shift+Tab cycles tabs. Changing account profiles closes tabs in that window.'],

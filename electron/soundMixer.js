@@ -1,6 +1,6 @@
 'use strict';
 
-const CHANNELS=['browser','media-manager','integrations'];
+const CHANNELS=['browser','reels-analyzer','media-manager','integrations'];
 function normalizeNativeMix(value) {
     if(!value || typeof value!=='object' || !Number.isFinite(value.volume) || value.volume<0 || value.volume>1 || typeof value.muted!=='boolean')throw Error('Invalid mixer settings.');
     const channels={};
