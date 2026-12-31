@@ -50,6 +50,14 @@ main.get_or_create_memory_session = lambda **_: SimpleNamespace(id=1)
 main.save_message = lambda *_: None
 main.get_relevant_memories = lambda **_: []
 async def model_reply(request):
+    if request.url.path == '/api/show':
+        return httpx.Response(200, json={'capabilities':['completion'], 'details':{}, 'model_info':{}})
+    if request.url.path == '/api/ps':
+        return httpx.Response(200, json={'models':[]})
+    if request.url.path == '/api/generate':
+        return httpx.Response(200, json={'done':True})
+    if request.url.path != '/api/chat':
+        return httpx.Response(404)
     prompt = json.loads(request.content)['messages'][-1]['content']
     await asyncio.sleep(.2)
     return httpx.Response(200, text=json.dumps({'message':{'content':'Completed reply: '+prompt},'done':True})+'\n')

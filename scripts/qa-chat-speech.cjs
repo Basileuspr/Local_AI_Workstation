@@ -18,7 +18,7 @@ app.whenReady().then(async()=>{
   const api=async(endpoint,method='GET')=>{const response=await fetch(fixture.url+endpoint,{method,headers:{'X-LAW-Session':fixture.token}});assert(response.ok);return response.json();};
   protocol.handle('app',async request=>{const response=await net.fetch(pathToFileURL(appAsset(path.join(root,'dist'),request.url)).toString());return new Response(response.body,{headers:{...Object.fromEntries(response.headers),...APP_HEADERS}});});
   ipcMain.on('app:connection',event=>{event.returnValue={base:fixture.url,token:fixture.token};});
-  for(const channel of ['maintenance:import-status','media-manager:place','app:capabilities','viewer-browser:place'])ipcMain.handle(channel,()=>({}));
+  for(const channel of ['app:rendering-status','sound-mixer:configure','maintenance:import-status','media-manager:place','app:capabilities','viewer-browser:place'])ipcMain.handle(channel,()=>({}));
   ipcMain.handle('app:startup-status',()=>({state:'ready'}));
   win=new BrowserWindow({show:false,width:1350,height:1000,webPreferences:{preload:path.join(root,'electron/preload.js'),sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
   win.webContents.setAudioMuted(true);
@@ -29,14 +29,28 @@ app.whenReady().then(async()=>{
   const reload=async()=>{const loaded=new Promise(resolve=>win.webContents.once('did-finish-load',resolve));win.webContents.reload();await loaded;await until(()=>js("!!document.querySelector('[data-message-id=old-reply] .chat-speak')"),'chat restored');};
   await win.loadURL('app://local/index.html');
   console.log('Renderer loaded');
-  await js(`localStorage.setItem('local-ai-workstation-preferences-v1',JSON.stringify({selectedModel:'fixture-model',voiceOutput:{autoSpeak:false,referenceId:${JSON.stringify(fixture.reference.id)},referenceName:'Reference.wav',referenceText:'Reference words',engine:'chatterbox-turbo',language:'English',acceleration:'cpu'}}));localStorage.setItem('local-ai-workstation-navigation-v1',JSON.stringify({tab:'chats',sessionId:${JSON.stringify(fixture.session_id)}}));`);
+  await js(`localStorage.setItem('local-ai-workstation-preferences-v1',JSON.stringify({startupBehavior:'resume',selectedModel:'fixture-model',voiceOutput:{autoSpeak:false,referenceId:${JSON.stringify(fixture.reference.id)},referenceName:'Reference.wav',referenceText:'Reference words',engine:'chatterbox-turbo',language:'English',acceleration:'cpu'}}));localStorage.setItem('local-ai-workstation-navigation-v1',JSON.stringify({tab:'chats',sessionId:${JSON.stringify(fixture.session_id)}}));`);
   await reload();
   await js("window.qaPlayCount=0;const originalPlay=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){window.qaPlayCount++;window.qaLastAudio=this;return originalPlay.call(this);};void 0;");
   const stored=()=>api('/sessions/'+fixture.session_id),calls=()=>api('/qa/calls');
   const send=async text=>{const count=(await stored()).messages.length;await js(`(()=>{const input=document.querySelector('#chat-input');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,${JSON.stringify(text)});input.dispatchEvent(new Event('input',{bubbles:true}));})()`);await js("document.querySelector('#send-btn').click()");await until(async()=>{const session=await stored();return session.messages.length>=count+2&&session.messages.at(-1).content==='Completed reply: '+text;},'completed text response');};
   const manualScope='[data-message-id=old-reply] .chat-speak';
   await send('Text only');await sleep(400);assert.equal((await calls()).length,0);
+  await js("document.querySelector('[aria-label=\"Workspace options\"]').click()");
+  await js("(()=>{const n=document.querySelector('[aria-label=\"Pin tool beside chat\"]');n.value='chat';n.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  await js("document.querySelector('[aria-label=\"Workspace options\"][aria-expanded=true]')?.click()");
+  const secondVisible="!!document.querySelector('#chat-input-secondary')?.getClientRects().length";
+  await until(()=>js(secondVisible),'second composer');
   await click(manualScope,'Speak');await until(()=>js('window.qaPlayCount===1 && window.qaLastAudio.currentTime>0'),'real HTML audio playback');
+  await js("document.querySelector('#chat-input-secondary').focus()");
+  await until(()=>js("document.activeElement===document.querySelector('#chat-input-secondary')"),'focus in Chat B');
+  const position=await js('window.qaLastAudio.currentTime');
+  await sleep(300);
+  assert(await js('!window.qaLastAudio.paused && window.qaLastAudio.currentTime>'+position),'speech keeps playing while Chat B is focused');
+  await js("document.querySelector('[aria-label=\"Close side pane\"]').click()");
+  await until(async()=>!(await js(secondVisible)),'Chat B unpinned');
+  await sleep(150);
+  assert(await js('!window.qaLastAudio.paused'),'unpinning Chat B leaves Chat A speaking');
   assert.equal((await calls())[0].text,'An older reply for manual speech.');
   await click(manualScope,'Stop');assert(await js('window.qaLastAudio.paused'));assert(await js(`document.querySelector('${manualScope} button').textContent==='Speak'`));
   await api('/qa/mode/slow','POST');await click(manualScope,'Speak');await until(async()=> (await calls()).length===2,'pending synthesis');
@@ -73,6 +87,6 @@ app.whenReady().then(async()=>{
   await js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
   fs.writeFileSync(path.join(output,'voice-output-settings.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
   const report={passed:true,syntheticInference:true,realHTMLAudioPlayback:true,speechRequests:(await calls()).length,
-    checks:['text-only unchanged','manual Speak','Stop playback','Stop generation','late result discarded','speech error preserves text','automatic completed speech','chat during playback','disabled after reload','voice persists','navigation cancellation','shared reference save','standalone voice cloning','saved voice catalogue']};
+    checks:['text-only unchanged','manual Speak','speech survives focus and unpin in Chat B','Stop playback','Stop generation','late result discarded','speech error preserves text','automatic completed speech','chat during playback','disabled after reload','voice persists','navigation cancellation','shared reference save','standalone voice cloning','saved voice catalogue']};
   fs.writeFileSync(path.join(output,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({output,...report}));finish();
 }).catch(finish);
