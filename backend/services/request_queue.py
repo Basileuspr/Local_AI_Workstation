@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from services.gpu_coordination import gpu_coordinator
+from services.image_admission import GpuBusy
 
 TERMINAL = {"completed", "failed", "cancelled"}
 
@@ -49,6 +50,12 @@ class Job:
     cpu_lane: str | None = None
     model: str | None = None
     stage_detail: str | None = None
+    image_reservation: object = field(default=None, repr=False)
+
+    def release_image_reservation(self):
+        if self.image_reservation is not None:
+            self.image_reservation.close()
+            self.image_reservation = None
 
 
 class RequestQueue:
@@ -180,6 +187,7 @@ class RequestQueue:
         with self._lock:
             if self.active is not job:
                 raise ValueError("Only the active GPU request can begin saving")
+            job.release_image_reservation()
             self.coordinator.release(job.owner)
             self.active = None
             job.requires_gpu = False
@@ -193,6 +201,7 @@ class RequestQueue:
 
     def finish(self, job, error=None):
         with self._lock:
+            job.release_image_reservation()
             job.status = "cancelled" if job.cancel_event.is_set() else "failed" if error else "completed"
             job.error = str(error) if error else None
             job.finished_at = now()
@@ -220,6 +229,25 @@ class RequestQueue:
 queue = RequestQueue()
 
 
+async def _verify_ollama_release(client, url, attempts=12):
+    """An unload acknowledgement can precede eviction or a new client loading a model."""
+    quiet = 0
+    for _ in range(attempts):
+        await asyncio.sleep(0.25)
+        response = await client.get(f"{url}/api/ps")
+        response.raise_for_status()
+        models = response.json()["models"]
+        if not isinstance(models, list):
+            raise GpuBusy("Could not verify Ollama GPU usage.")
+        if any(model.get("size_vram") != 0 for model in models):
+            quiet = 0
+        else:
+            quiet += 1
+            if quiet == 2:
+                return
+    raise GpuBusy("Ollama is still using the GPU. Stop other local model jobs before generating.")
+
+
 async def prepare_runtime(kind):
     """Free idle allocations from the other provider before starting a job."""
     from config import settings
@@ -229,15 +257,24 @@ async def prepare_runtime(kind):
         await run_in_threadpool(image_manager.park_for_chat)
     else:
         import httpx
+        contacted = False
         try:
             async with ollama_http.client(timeout=20) as client:
                 response = await client.get(f"{settings.ollama_base_url}/api/ps")
+                contacted = True
                 response.raise_for_status()
                 for model in response.json().get("models", []):
                     name = model.get("name") or model.get("model")
                     if name:
                         result = await client.post(f"{settings.ollama_base_url}/api/generate", json={"model": name, "keep_alive": 0})
                         result.raise_for_status()
+                if kind == "image":
+                    await _verify_ollama_release(client, settings.ollama_base_url)
         except httpx.ConnectError:
             # Image inference and training do not require a running Ollama.
-            pass
+            if contacted and kind == "image":
+                raise GpuBusy("Lost contact with Ollama while verifying GPU release.")
+        except httpx.TimeoutException as exc:
+            if kind == "image":
+                raise GpuBusy("Ollama did not respond in time. Check other local GPU jobs.") from exc
+            raise

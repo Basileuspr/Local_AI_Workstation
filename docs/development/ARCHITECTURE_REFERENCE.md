@@ -26,6 +26,15 @@ runtime cleanup; switching UI panes is not cancellation. Backend-owned accepted
 jobs can outlive a client connection, but interrupted work is not universally
 replayed after backend restart.
 
+On Windows, Generate reserves byte zero of
+`%LOCALAPPDATA%\LocalAI\image-inference.lock` before preparing Diffusers and
+releases it when GPU work finishes or the request fails. External benchmarks
+must take the same exclusive byte lock throughout each inference request and
+yield on contention. The file can remain on disk after the handle closes.
+Generate checks Ollama twice for GPU residency after requesting unload. A busy
+GPU fails admission with a visible error. Independent clients that ignore the
+lock can still load a model after these checks.
+
 ## Persistence ownership
 
 | Owner | Contents and boundary |

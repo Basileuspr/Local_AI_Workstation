@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from services import image_store
 from services.image_tasks import image_tasks
+from services.image_admission import GpuBusy, reserve_image_gpu
 from services.image_generation_limits import MAX_IMAGE_STEPS, MAX_IMAGE_GUIDANCE, validate_dimensions
 from services.image_generation import (
     OUTPUT_DIR,
@@ -199,7 +200,13 @@ async def generate_image(request: ImageGenerationRequest, client_request: Reques
             await queue.wait(job, client_request)
         monitor = asyncio.create_task(watch_disconnect())
         with timing.measure('runtime_preparation'):
-            await prepare_runtime("image")
+            queue.set_stage(job, "checking_gpu")
+            try:
+                job.image_reservation = reserve_image_gpu()
+                await prepare_runtime("image")
+            except GpuBusy as exc:
+                raise HTTPException(409, str(exc)) from exc
+            queue.set_stage(job, None)
         if job.cancel_event.is_set():
             raise QueueCancelled()
         worker = asyncio.create_task(run_in_threadpool(_generate_image, request, job.cancel_event,
@@ -323,7 +330,8 @@ def image_progress_snapshot(request_id: str):
         started = datetime.fromisoformat(job.started_at or job.created_at)
         phase = ("Waiting in Prompt Queue" if job.status == "queued" else "Stopping" if job.status == "cancelling"
                  else "Saving image" if job.stage == "saving" else "Image complete" if job.status == "completed"
-                 else "Stopped" if job.status == "cancelled" else "Failed" if job.status == "failed" else "Preparing runtime")
+                 else "Stopped" if job.status == "cancelled" else "Failed" if job.status == "failed"
+                 else "Checking GPU availability" if job.stage == "checking_gpu" else "Preparing runtime")
         end = datetime.fromisoformat(job.finished_at) if job.finished_at else datetime.now(timezone.utc)
         progress = {"phase": phase, "step": 0, "total_steps": 0,
                     "elapsed_seconds": round(max(0, (end - started).total_seconds()), 1)}

@@ -1,4 +1,5 @@
 import asyncio
+import os
 import threading
 from types import SimpleNamespace
 
@@ -198,6 +199,8 @@ def test_gpu_handoff_unloads_all_retained_ollama_models(monkeypatch, kind):
     unloaded = []
     async def handler(request):
         if request.url.path == "/api/ps":
+            if len(unloaded) == 2:
+                return httpx.Response(200, json={"models": []})
             return httpx.Response(200, json={"models": [{"name": "chat"}, {"model": "embedding"}]})
         assert request.url.path == "/api/generate"
         payload = json.loads(request.content)
@@ -209,6 +212,71 @@ def test_gpu_handoff_unloads_all_retained_ollama_models(monkeypatch, kind):
         client_type(transport=httpx.MockTransport(handler), **kwargs))
     asyncio.run(prepare_runtime(kind))
     assert unloaded == ["chat", "embedding"]
+
+
+def test_image_handoff_rejects_ollama_reload(monkeypatch):
+    import httpx
+    from services.request_queue import prepare_runtime, GpuBusy
+    calls = []
+    async def handler(request):
+        calls.append(request.url.path)
+        if request.url.path == "/api/generate":
+            return httpx.Response(200, json={"done": True})
+        models = [] if len(calls) == 3 else [{"name": "external", "size_vram": 4096}]
+        return httpx.Response(200, json={"models": models})
+    client_type = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs:
+        client_type(transport=httpx.MockTransport(handler), **kwargs))
+    with pytest.raises(GpuBusy, match="still using"):
+        asyncio.run(prepare_runtime("image"))
+    assert calls.count("/api/generate") == 1
+
+
+def test_busy_gpu_skips_image_worker_and_releases_queue(monkeypatch):
+    from routes import image_generation as images
+    from services.image_admission import GpuBusy
+    queue = RequestQueue(GpuCoordinator())
+    monkeypatch.setattr(images, "queue", queue)
+    monkeypatch.setattr(images, "_generate_image", lambda *a, **kw: pytest.fail("Unexpected image worker"))
+    class Client:
+        async def is_disconnected(self):
+            return False
+    async def busy(_kind):
+        assert images.image_progress_snapshot("busy")["phase"] == "Checking GPU availability"
+        raise GpuBusy("Ollama is still using the GPU")
+    monkeypatch.setattr(images, "prepare_runtime", busy)
+    with pytest.raises(images.HTTPException) as result:
+        asyncio.run(images.generate_image(images.ImageGenerationRequest(
+            model_id="test", prompt="fixture", request_id="busy"), Client()))
+    assert result.value.status_code == 409
+    assert queue.active is None and queue.coordinator.current_owner() is None
+    assert queue.jobs[0].status == "failed" and queue.jobs[0].image_reservation is None
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows interprocess reservation")
+def test_image_guard_blocks_second_process_until_output(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+    from services.image_admission import reserve_image_gpu
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    queue = RequestQueue(GpuCoordinator())
+    job = queue.enqueue("image", "fixture")
+    assert queue.try_start(job)
+    job.image_reservation = reserve_image_gpu()
+    def probe():
+        return subprocess.run([sys.executable, "-c", """
+from services.image_admission import reserve_image_gpu, GpuBusy
+try:
+    reserve_image_gpu().close()
+except GpuBusy:
+    raise SystemExit(75)
+"""], env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}).returncode
+    try:
+        assert probe() == 75
+        queue.release_gpu_for_output(job)
+        assert probe() == 0
+    finally:
+        queue.finish(job)
 
 
 @pytest.mark.parametrize("kind", ["chat", "compact", "analysis", "embedding"])
