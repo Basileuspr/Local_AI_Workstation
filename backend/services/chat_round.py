@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import json
 import re
 
-from services import chat_influences, reference_desk
+from services import chat_influences, reference_desk, reference_hints
 from services.chat_context import check_cancel, open_chat_stream
 from services.context_awareness import payload_usage
 from services.thinking_trace import TraceCapture
@@ -32,26 +32,51 @@ def _normalize(text):
     return re.sub(r"\s*\|\s*", "|", " ".join(text.casefold().split()))
 
 
+def _offer(payload, entries):
+    """Spend spare context on suggestions. Never evict conversation to add a card."""
+    small = (payload.get("options", {}).get("num_ctx") or 8192) < 1024
+    codes = reference_hints.available_codes(payload["messages"]) if entries else []
+    for size in range(min(len(entries), len(codes)), 0, -1):
+        text, cards = reference_hints.menu(entries[:size], compact=small, codes=codes)
+        candidate = [{"role": "system", "content": text}, *payload["messages"]]
+        if not payload_usage({**payload, "messages": candidate})["over_budget_estimate"]:
+            return text, dict(zip(codes[:len(cards)], entries))
+        if small:
+            break
+    return (_BRIEF_HINT if small else _HINT), {}
+
+
 class RequestLine:
     """Hold only a possible command prefix, never buffer a normal answer."""
 
-    def __init__(self, enabled):
+    def __init__(self, enabled, offered=()):
         self.pending = "" if enabled else None
         self.request = None
+        self.offered = offered
 
     def accept(self, token, chunk, messages):
         if self.pending is None:
             return token
         text = self.pending + token
         candidate = text.strip()
-        prefix = candidate[:4].casefold()
+        prefixes = ("ask ", "ask:", "request ", "request:") if self.offered else ("ask ",)
+        prefix = candidate.casefold()
         self.pending = None
         if ((chunk.get("message") or {}).get("tool_calls") or chunk.get("done_reason") not in (None, "stop")
                 or len(text) > reference_desk.MAX_REQUEST or not candidate.isprintable()
-                or not "ask ".startswith(prefix)):
+                or not any(p.startswith(prefix) or prefix.startswith(p) for p in prefixes)):
             return text
         if not chunk.get("done"):
             self.pending = text
+            return ""
+        selected = reference_hints.selection(candidate, self.offered)
+        if selected:
+            # Fitting may have added fresh text, e.g. image observations.
+            safe = reference_hints.available_codes(messages)
+            if any(code not in safe for code, item in self.offered.items() if item in selected):
+                return text
+            kinds = {entry["kind"] for entry in selected}
+            self.request = (candidate, kinds.pop() if len(kinds) == 1 else "mixed", selected)
             return ""
         try:
             parsed = reference_desk.parse_request(candidate)
@@ -62,7 +87,7 @@ class RequestLine:
         normalized = _normalize(candidate)
         if any(normalized in _normalize(m.get("content") or "") for m in messages):
             return text
-        self.request = (candidate, parsed["kind"])
+        self.request = (candidate, parsed["kind"], [])
         return ""
 
 
@@ -108,12 +133,18 @@ async def stream_round(client, base_url, payload, disconnected, trace, *, allow_
     trace = trace or TraceCapture()
     context = dict(context or {})
     enabled = allow_desk and await asyncio.to_thread(reference_desk.is_enabled)
-    hint_text = _BRIEF_HINT if payload.get("options", {}).get("num_ctx", 8192) < 1024 else _HINT
-    hint = {"role": "system", "content": hint_text}
+    offered = {}
     if enabled:
+        latest = payload["messages"][-1] if payload["messages"] else {}
+        prompt = (latest.get("content") or "") if latest.get("role") == "user" else ""
+        entries = await asyncio.to_thread(reference_desk.discover, prompt) if prompt else []
+        hint_text, offered = _offer(payload, entries)
+        hint = {"role": "system", "content": hint_text}
         payload["messages"].insert(0, hint)
         payload["_context_reference_hint"] = hint_text
         context["reference_desk"] = {"status": "available, no request"}
+        if offered:
+            context["reference_desk"]["suggested"] = len(offered)
     elif allow_desk:
         context["reference_desk"] = {"status": "off or unavailable"}
     for attempt in range(2):
@@ -121,7 +152,10 @@ async def stream_round(client, base_url, payload, disconnected, trace, *, allow_
             if enabled and not attempt and hint not in payload["messages"]:
                 enabled = False
                 context["reference_desk"] = {"status": "insufficient context"}
-            gate = RequestLine(enabled)
+            gate = RequestLine(enabled, offered)
+            # The host's own instructions include an example request. Only
+            # compare against independent message text for the echo guard.
+            sources = [] if attempt or not enabled else [m for m in payload["messages"] if m != hint]
             yield chat_influences.event(payload, mode="tools" if tools else "chat", context=context)
             for adjustment in payload.get("_context_notices", []):
                 yield "data: " + json.dumps({"notice": {"kind": "context_budget", "message": adjustment}}) + "\n\n"
@@ -149,7 +183,7 @@ async def stream_round(client, base_url, payload, disconnected, trace, *, allow_
                 token, thought = trace.chunk(chunk)
                 if thought:
                     payload["_context_thinking_emitted"] = True
-                token = gate.accept(token, chunk, [] if attempt else payload["messages"])
+                token = gate.accept(token, chunk, sources)
                 if gate.request:
                     if thought:
                         yield Delta({}, "", thought)
@@ -169,8 +203,13 @@ async def stream_round(client, base_url, payload, disconnected, trace, *, allow_
         if attempt:
             yield Delta({"done": True}, "The model requested another reference. Only one lookup is allowed per reply.", "")
             return
-        request, kind = gate.request
+        request, kind, selected = gate.request
         payload["messages"].remove(hint)
         payload.pop("_context_reference_hint", None)
-        result = await asyncio.to_thread(reference_desk.lookup, request)
+        if selected:
+            result = await asyncio.to_thread(reference_desk.lookup_selected, selected, prompt)
+        else:
+            result = await asyncio.to_thread(reference_desk.lookup, request)
         context["reference_desk"] = _supply(payload, result, request, kind)
+        if offered:
+            context["reference_desk"]["suggested"] = len(offered)

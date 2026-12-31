@@ -454,6 +454,7 @@ export const updateReferenceEntry = (id, fields) => deskRequest(`/entries/${enco
 export const deleteReferenceEntry = (id, revision) => deskRequest(`/entries/${encodeURIComponent(id)}?revision=${encodeURIComponent(revision)}`, 'DELETE');
 export const setReferenceDeskEnabled = enabled => deskRequest('/settings', 'PUT', { enabled });
 export const previewReferenceRequest = request => deskRequest('/preview', 'POST', { request });
+export const previewReferenceDiscovery = prompt => deskRequest('/discover', 'POST', { prompt });
 
 export async function saveDurableMemory({ memoryText, memoryType = "general", importance = 3 }) {
   const res = await fetch(apiUrl(`/memory`), {

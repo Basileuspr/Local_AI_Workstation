@@ -17,8 +17,9 @@ def receipt(payload, *, mode="chat", context=None):
         content = str(message.get("content") or "")
         role = message.get("role", "unknown")
         label = "Conversation message"
-        if payload.get("_context_reference_followup") and index >= len(messages) - 2:
-            # Receipts are saved with the chat. Keep the count and status only.
+        if ((payload.get("_context_reference_followup") and index >= len(messages) - 2)
+                or (role == "system" and content == payload.get("_context_reference_hint"))):
+            # Neither suggested metadata nor the transient exchange belongs in saved history.
             records.append({"position": index + 1, "role": role, "label": "Reference Desk",
                             "text": "[Reference text omitted]", "characters": len(content),
                             "truncated": False, "images": 0})

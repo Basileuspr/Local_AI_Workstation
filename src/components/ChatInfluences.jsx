@@ -25,7 +25,7 @@ export default function ChatInfluences({onOpenSettings}){
       <dt>Knowledge retrieval</dt><dd>{plan.summary.knowledge==='selected'?`${state.knowledgeDocIds?.length||0} selected documents`:plan.summary.knowledge}. Retrieved excerpts are confirmed per reply.</dd>
       <dt>Conversation</dt><dd>Recent messages{state.memorySummary?' and rolling summary':''}</dd>
       <dt>Durable memory library</dt><dd><button type="button" onClick={() => { onOpenSettings?.(); dispatch({ type: 'SET_SIDEBAR_TAB', payload: 'memory' }); }}>Browse saved memories</button></dd>
-      <dt>On-demand references</dt><dd><button type="button" onClick={() => { onOpenSettings?.(); dispatch({type:'SET_SIDEBAR_TAB',payload:'reference-desk'}); }}>Open Reference Desk</button> One Chat access switch covers both panes, including roleplay.</dd>
+      <dt>On-demand references</dt><dd><button type="button" onClick={() => { onOpenSettings?.(); dispatch({type:'SET_SIDEBAR_TAB',payload:'reference-desk'}); }}>Open Reference Desk</button> When enabled, both panes can show matching hints, including in roleplay. Excerpts require a model request.</dd>
     </dl>
     {workspace?.selected&&<div className="influence-controls"><span>Character Creator: <strong>{workspace.selected.name}</strong></span><button type="button" disabled={busy} onClick={loadSelected}>Load {workspace.selected.name} into roleplay</button></div>}
 
@@ -51,22 +51,26 @@ export function ReplyInfluences({message}){
   const transcription=actual.mode==='image_transcription';
   const desk = actual.reference_desk;
   const excerpts = desk?.count === 1 ? '1 excerpt' : `${desk?.count || 0} excerpts`;
+  const discovery = Number.isInteger(desk?.suggested) ? `${desk.suggested} suggested · ${desk.count || 0} retrieved` : '';
+  const deskSummary = discovery || (desk?.kind && (desk.count ? excerpts : desk.status));
   return <details className="reply-influences"><summary>Response influences · {local?'local conversion':`${transcription?'image transcription · ':configured?.roleplay?.name?configured.roleplay.name+' · ':''}${actual.model||'model request'}`}
-    {desk?.kind && ` · Reference Desk · ${desk.count ? excerpts : desk.status}`}</summary>
+    {deskSummary && ` · Reference Desk · ${deskSummary}`}</summary>
     {local?<p>Local image conversion. No chat model, roleplay prompt, or retrieved context was used.</p>:<>
       <p>Request assembled {new Date(actual.prepared_at).toLocaleString()} for this reply. This records app inputs, not proof that the model followed every source. Provider errors may mean the request was not processed.</p>
       {transcription&&<p>Image transcription uses your transcription request and attached pixels. This record shows the latest image request in the batch.</p>}
       {configured&&!transcription&&<p>At Send: {configured.roleplay?`Roleplay ${configured.roleplay.name}`:'Roleplay off'}; general prompt {configured.generalPrompt?'included':'off'}; style {configured.responseStyle||'off'}.</p>}
       <p>Saved user memories: <strong>{actual.durable_memory?.status||'not recorded'}</strong>. Knowledge: <strong>{actual.knowledge?.status||'not recorded'}</strong> ({actual.knowledge?.mode||'unknown'} scope).</p>
       {actual.knowledge?.sources?.length>0&&<ul>{actual.knowledge.sources.map((source,index)=><li key={index}>{source.filename} · excerpt {source.chunk_index+1} · {source.characters} characters</li>)}</ul>}
-      {desk && <p>Reference Desk · {desk.status}
+      {desk && <p>Reference Desk · {desk.status}{discovery && ` · ${discovery}`}
         {desk.kind && ` · ${desk.kind} · ${excerpts} · ${desk.characters} characters`}</p>}
       {(actual.notices||[]).map((notice,index)=><p key={index}>{notice.message}</p>)}
       <p>{actual.message_count} messages and {actual.image_count} image inputs in the model request. {actual.structured_output?'Structured output was required. ':''}Message order is shown below; it is not a guarantee of which conflicting instruction wins.</p>
       <details><summary>Effective model options</summary><pre>{JSON.stringify({model:actual.model,...actual.options,think:actual.think},null,2)}</pre></details>
       <details><summary>Instructions and context in request order</summary>{actual.messages?.map(item=><section key={item.position}>
         <strong>{item.position}. {item.label} ({item.role})</strong><small>{item.characters} characters · {item.images} images{item.truncated?' · excerpt shown':''}</small>
-        <pre>{item.text||'(No text)'}</pre>{item.truncated&&<small>Full text fingerprint: {item.sha256}</small>}
+        {item.label === 'Reference Desk' ? <pre>[Reference text omitted]</pre> : <>
+          <pre>{item.text||'(No text)'}</pre>{item.truncated&&<small>Full text fingerprint: {item.sha256}</small>}
+        </>}
       </section>)}{actual.omitted_messages>0&&<p>{actual.omitted_messages} additional messages are not expanded in this bounded record.</p>}</details>
     </>}
   </details>;

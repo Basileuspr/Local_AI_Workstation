@@ -62,7 +62,8 @@ def test_reads_never_initialize_storage(client, database):
 
 def test_owner_controls_approval_and_access_independently(client, database):
     draft = save(client)
-    assert draft == {**ENTRY, "id": draft["id"], "revision": 1, "tags": "", "source": "", "approved": False}
+    assert draft == {**ENTRY, "id": draft["id"], "revision": 1, "tags": "", "source": "",
+                     "approved": False, "when_to_use": "", "discoverable": False}
     assert database.is_file() and not desk.is_enabled()
     assert preview(client)["count"] == 0
     enable(client)
@@ -179,6 +180,8 @@ def test_owner_validates_all_fields_before_save(client, database):
         {"scope": "y" * 65}, {"title": "   "}, {"title": "x" * 121}, {"title": "line\nbreak"},
         {"body": "  "}, {"body": "x" * 4001}, {"tags": "y" * 201}, {"source": "y" * 301},
         {"approved": 1}, {"approved": "false"}, {"id": "x"}, {"revision": 1},
+        {"when_to_use": "x" * 241}, {"when_to_use": "first\nsecond"}, {"when_to_use": "tab\there"},
+        {"discoverable": 1}, {"discoverable": "true"}, {"discoverable": None},
     ):
         assert client.post(ROOT + "/entries", json={**ENTRY, **changes}).status_code == 422
     assert client.put(ROOT + "/settings", json={"enabled": "true"}).status_code == 422

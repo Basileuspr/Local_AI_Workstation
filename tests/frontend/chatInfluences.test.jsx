@@ -60,6 +60,19 @@ describe('chat influence contract',()=>{
     expect(success).toContain('resource · 1 excerpt · 125 characters');
     expect(renderDesk(0,'no results').split('</summary>')[0]).toContain('Reference Desk · no results');
   });
+  it('separates suggestions from retrieved excerpts and hides the reference metadata and request',()=>{
+    const renderDesk = fields => renderToStaticMarkup(<ReplyInfluences message={{ influence_receipt: {
+      mode:'chat', model:'local',
+      messages:[{label:'Reference Desk', text:'REQUEST R1', role:'assistant', position:1, characters:10}],
+      reference_desk:{suggested:3, status:'available, no request', title:'Hidden title', request:'REQUEST R1', ...fields},
+    } }} />);
+    const unused = renderDesk({});
+    const used = renderDesk({status:'supplied', count:2, characters:306, kind:'mixed'});
+    expect(unused.split('</summary>')[0]).toContain('Reference Desk · 3 suggested · 0 retrieved');
+    expect(used.split('</summary>')[0]).toContain('Reference Desk · 3 suggested · 2 retrieved');
+    expect(used).toContain('306 characters');
+    expect(unused + used).not.toMatch(/Hidden title|REQUEST R1|undefined/);
+  });
   it('renders historical records and distinguishes unknown records from current settings',()=>{
     const html=renderToStaticMarkup(<ReplyInfluences message={{influence_settings:{roleplay:{name:'Earlier character'},generalPrompt:false},influence_receipt:{model:'earlier-model',prepared_at:'2026-01-01T00:00:00Z',mode:'chat',message_count:2,image_count:0,messages:[],durable_memory:{status:'off'},knowledge:{status:'included',mode:'selected',sources:[{filename:'Scene.md',chunk_index:0,characters:42}]}}}}/>);
     expect(html).toContain('Earlier character');expect(html).toContain('earlier-model');expect(html).toContain('Scene.md');

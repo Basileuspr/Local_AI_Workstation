@@ -5,7 +5,7 @@ import sqlite3
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from services import reference_desk as desk
+from services import reference_desk as desk, reference_hints
 
 router = APIRouter(prefix="/reference-desk", tags=["reference-desk"])
 _MAX_REVISION = 2**53 - 1
@@ -22,6 +22,8 @@ class Entry(_Request):
     body: str = Field(min_length=1, max_length=4000)
     tags: str = Field(default="", max_length=200)
     source: str = Field(default="", max_length=300)
+    when_to_use: str = Field(default="", max_length=240)
+    discoverable: bool = False
     approved: bool = False
 
     @field_validator("scope")
@@ -29,7 +31,7 @@ class Entry(_Request):
     def valid_scope(cls, value):
         return desk.validate_scope(value)
 
-    @field_validator("title", "tags", "source")
+    @field_validator("title", "tags", "source", "when_to_use")
     @classmethod
     def single_line(cls, value):
         if not value.isprintable():
@@ -54,6 +56,10 @@ class Access(_Request):
 
 class Preview(_Request):
     request: str = Field(min_length=1, max_length=desk.MAX_REQUEST)
+
+
+class Discover(_Request):
+    prompt: str = Field(min_length=1, max_length=2000, pattern=r"\S")
 
 
 def _call(action, *args):
@@ -98,3 +104,9 @@ def settings(access: Access):
 def preview(value: Preview):
     """Preview approved matches as the owner, including while model access is off."""
     return _call(desk.preview, value.request)
+
+
+@router.post("/discover")
+def discover(value: Discover):
+    """Owner preview only. Request codes have no meaning outside a Chat turn."""
+    return _call(reference_hints.preview, value.prompt)

@@ -12,8 +12,8 @@ const overview = {
     example: 'Add “Use metric units in recipes,” choose preference and priority 4, then save. Search for recipes later to edit it or pause it. Next candidate marks a memory on the current ordinary-chat shortlist, not proof that it was used in a reply.',
   },
   'reference-desk': {
-    purpose: 'Keep a local collection of short references that Chat can consult only when a model asks for a specific type, scope and set of keywords.',
-    example: 'Choose New entry. Save “File formats” as a resource in General with the text “Use PNG for diagrams and PDF for proofs.” Approve the entry. With Chat access off, preview the keywords “file formats” for that type and scope. Switch the type to preference and preview again. The resource drops out of the results.',
+    purpose: 'Give Chat short hints about relevant saved references. Models can request approved excerpts by code or by type, scope and keywords.',
+    example: 'Choose Try an example. Review When to use this and approve the entry with suggestions enabled. Keep Chat access off and preview “Which image format should I choose for a screenshot?” Then try an unrelated question and compare the suggestions.',
   },
   phone: {
     purpose: 'Find KDE Connect and scrcpy installations on Windows, follow official setup guides, and use existing Workstation Companion controls.',

@@ -294,7 +294,7 @@ TOOLS = (
          effects=('writes_app_data', 'writes_files'), requirements=('Interactive workspace', 'Explicit user action')),
     Tool('reference_desk_ui', 'Manage Reference Desk', 'Chat', 'reference-desk',
          'Write local references, approve entries for Chat, preview a filtered request and control model access.',
-         'A local reference collection. When enabled, Chat can request approved excerpts by type, scope and keywords.',
+         'When enabled, Chat can request approved excerpts by suggestion code or by type, scope and keywords.',
          effects=('writes_app_data',), requirements=('Interactive workspace', 'Explicit user action')),
     Tool("markdown_viewer_ui", "View Markdown", "Design & Programming", "markdown",
          "Preview Markdown documents in the interactive viewer.", "Rendered Markdown.", requirements=("Interactive workspace",)),

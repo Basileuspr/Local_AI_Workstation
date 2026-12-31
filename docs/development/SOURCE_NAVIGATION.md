@@ -41,8 +41,12 @@ identifiers and [chatPins.js](../../src/chatPins.js) for simultaneous panes.
 5. [chat_round.py](../../backend/services/chat_round.py) streams ordinary and
    tool-enabled Chat rounds. It can recognize a complete model request for
    [Reference Desk](../chat/CHAT_GUIDE.md#request-an-approved-reference).
-   [reference_desk.py](../../backend/services/reference_desk.py) checks the
-   switch, approval, scope and type before matching. The
+   [reference_discovery.py](../../backend/services/reference_discovery.py)
+   ranks eligible metadata against the question.
+   [reference_hints.py](../../backend/services/reference_hints.py) builds the
+   bounded suggestion list and resolves temporary codes.
+   [reference_desk.py](../../backend/services/reference_desk.py) checks access
+   and approval again before returning selected excerpts or direct matches. The
    [owner page](../../src/components/ReferenceDesk.jsx) uses separate
    [management routes](../../backend/routes/reference_desk.py).
    [chat_context.py](../../backend/services/chat_context.py) `fit_payload` budgets

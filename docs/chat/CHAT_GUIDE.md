@@ -7,47 +7,61 @@ session. Typing alone does not. Startup normally opens a blank workspace;
 
 ## Request an approved reference
 
-Open **Workspace → Reference Desk**. Use this page for details that belong in
-a reply only when the model asks for them. The page starts empty with **Chat
-access** off. It has its own storage and never imports saved memories or chats.
+Open **Workspace → Reference Desk** to keep information on hand for both
+desktop Chat panes, including roleplay. The collection starts empty with
+**Chat access** off. No saved memories or chats are imported.
 
-1. Choose **New entry** or open **Starter references** for an editable example.
-   Give the entry a type, scope, short title and reference text. Tags can supply
-   alternate search terms. A source is a label, path or link. Chat never opens it.
-2. Save a private draft or check **Approve for model requests** and confirm
-   the save. Only approve details that any of your desktop chats may receive.
-   Keep credentials and sensitive links out of the library.
-3. Choose **Use in preview**, then **Preview request**. Change the type or
-   scope and try again. The preview works with Chat access off and runs no model.
-4. Turn on **Chat access**. Choose **Copy chat prompt** or ask naturally.
-   For the image example, try “Request the General resource about file formats
-   from Reference Desk. Which format keeps transparency?”
-5. Expand **Response influences** on the reply to check whether the model
-   requested anything and how much fit.
+1. Choose **New entry** or a draft from **Starter references**. Give it a
+   short title, type and scope. Put the answer in **Reference text**. A
+   source can be a label, path or link. Chat never opens it.
+2. In **When to use this**, describe the situation in words you might use in
+   a question. For example, write “Choosing a file format for a transparent
+   screenshot” and keep the actual format in the reference text. Add other
+   terms to **Tags** to help matching.
+3. Check **Approve for model requests** and review **Include in suggestions
+   when approved** before saving. New drafts start with suggestions checked.
+   Entries saved before discovery stay out of suggestions until you opt in.
+   Private drafts never match. Only approve information suitable for any
+   desktop chat. Keep credentials and sensitive links out of the collection.
+4. Under **Discovery**, try “How do I keep a screenshot transparent?” and
+   choose **Preview suggestions**. This works with Chat access off and runs
+   no model. For a custom scope, include the full scope name in the question.
+5. Turn on **Chat access** and ask naturally or use **Copy question**.
+   Expand **Response influences** to see how many suggestions the model saw
+   and whether it requested any excerpts.
 
-Both desktop Chat panes, including roleplay, use the same switch. The model
-receives a short instruction explaining how to ask. It receives no titles,
-scope list, tags or entries up front. With a custom scope, name it in your
-question. A model can ask once by making its entire first response a line like
-`ASK resource | General | file formats`. There is no need to enable local
-model tools. Pasting this example into Chat does not run a search. Some models
-answer directly or miss the format. Try the copied prompt if that happens.
+Workstation matches the latest question locally against titles, tags and
+usage hints in General and explicitly named scopes. It looks for words and
+phrases, so add synonyms yourself. A model can see up to four short labels
+with a temporary code, type, scope, title and usage hint. Keep the hint safe
+to share before a request. Tags, sources and reference text stay out of this
+list. The entire instruction and list fit within 760 characters. A tight
+context window may fit fewer suggestions or none.
 
-Only one type (context, decision, preference, resource or procedure) and
-one exact scope can match, ignoring capitalization. Each significant keyword
-must occur in the same approved entry. The service ranks title and tag matches
-first and never widens a failed search. It returns up to three excerpts within
-1,200 characters total, including titles and sources. Small context windows
-can fit fewer. The same model then answers the original question automatically.
-If native tools are selected, the reference request must come before any
-tool call. Workstation disables actions for the answer using the excerpts.
+A model can ask by replying with just `REQUEST R1` or `REQUEST R1, R2`.
+Codes apply to the current reply only. Workstation checks that each selected
+entry still matches, is unchanged and is approved. No native tools are needed.
+Pasting a request into Chat does not run it. Some models answer directly or
+miss the format. Try explicitly asking the model to use the saved reference.
 
-The request and raw results stay out of the saved response record and the next
-turn's automatic context. A model may repeat details in a saved answer or
-thinking trace. Revoking approval prevents future retrieval. It cannot remove
-copies already shared. Scopes filter results and do not grant separate permissions.
-Specialized document, canvas, image processing, research and background tasks
-do not run this Chat protocol.
+**Manual ASK** lets you preview a direct request, including approved entries
+hidden from suggestions. **Copy chat prompt** gives you a way to guide the
+model. A direct request like `ASK resource | General | file formats` requires
+one exact type and scope, ignoring capitalization. Each significant keyword
+must occur in the same entry. A failed lookup never broadens the search.
+
+Both methods allow one model request per reply. Workstation automatically
+returns up to three excerpts within 1,200 characters total, including titles,
+selected usage hints and sources. The same model then answers the question.
+When native tools are enabled, the request must come before any tool call.
+Actions are unavailable while the model answers with excerpts.
+
+The suggestion list, request and raw results stay out of saved response
+records and the next turn’s automatic context. A model may repeat details in
+a saved answer or thinking trace. Revoking approval prevents future retrieval.
+It cannot remove copies already shared. Scopes filter results and do not
+grant separate permissions. Specialized document, canvas, image processing,
+research and background tasks do not run this Chat protocol.
 
 ## Research a question
 

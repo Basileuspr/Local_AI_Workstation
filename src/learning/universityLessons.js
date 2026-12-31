@@ -52,7 +52,7 @@ export const universityAppLessons = [
       'Start a new practice chat. Ask for three names for a fictional workshop, then compare two response-length settings with the same request.',
       'Inspect Response influences and the context estimate. Note which source or memory settings are enabled before interpreting the reply.',
       'Open Memory from Chat options. Review the saved library, then add a practice preference if desired. Give it a category, pause it, and observe that it is no longer a Next candidate. Resume or delete the practice entry when finished.',
-      'In Reference Desk, preview “ASK resource | General | file formats” and repeat with a different type. Check which approved entries match. You can try this with Chat access off.',
+      'In Reference Desk, try Discovery with a question about screenshots. Compare the suggestions with a Manual ASK for the resource “file formats” in General. Both previews work with Chat access off.',
       'Open Prompt Queue to distinguish waiting, running and completed requests. Rename the practice chat so you can find the comparison later.',
     ],
     checkpoint: 'Your notes name the selected model, the one setting you changed, and an observable difference in the two replies. A confident reply is still checked against its sources.',

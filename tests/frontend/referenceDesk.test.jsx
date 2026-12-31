@@ -9,6 +9,7 @@ import { confirmAction } from '../../src/confirmAction';
 vi.mock('../../src/api', () => ({
   getReferenceDesk: vi.fn(), createReferenceEntry: vi.fn(), updateReferenceEntry: vi.fn(),
   deleteReferenceEntry: vi.fn(), setReferenceDeskEnabled: vi.fn(), previewReferenceRequest: vi.fn(),
+  previewReferenceDiscovery: vi.fn(),
 }));
 vi.mock('../../src/confirmAction', () => ({ confirmAction: vi.fn() }));
 const entry = {
@@ -52,6 +53,8 @@ it('waits for a visit and a deliberate preview, even when Chat access is off', a
   expect(api.getReferenceDesk).toHaveBeenCalledOnce();
   expect(find('[role=switch]').getAttribute('aria-checked')).toBe('false');
   expect(api.previewReferenceRequest).not.toHaveBeenCalled();
+  expect(api.previewReferenceDiscovery).not.toHaveBeenCalled();
+  await click('Manual ASK');
   api.previewReferenceRequest.mockResolvedValue({ reply: '<b>Match</b>', count: 1 });
   await submit();
   expect(api.previewReferenceRequest).toHaveBeenCalledWith(line);
@@ -75,6 +78,8 @@ it('keeps examples unsaved and private, requiring a confirmed edit to approve on
   await click('Try an example');
   expect(api.createReferenceEntry).not.toHaveBeenCalled();
   expect(find('input[type=checkbox]').checked).toBe(false);
+  expect(find('[name=discoverable]').checked).toBe(true);
+  expect(find('[name=when_to_use]').getAttribute('maxLength')).toBe('240');
   await submit();
   expect(api.createReferenceEntry).toHaveBeenCalledWith(expect.objectContaining({ approved: false, kind: 'resource' }));
   expect(button('Use in preview')).toBeUndefined();
@@ -84,8 +89,10 @@ it('keeps examples unsaved and private, requiring a confirmed edit to approve on
   await submit();
   expect(api.updateReferenceEntry).not.toHaveBeenCalled();
   await submit();
-  expect(api.updateReferenceEntry).toHaveBeenCalledWith('new', expect.objectContaining({ approved: true, revision: 1 }));
+  expect(api.updateReferenceEntry).toHaveBeenCalledWith('new', expect.objectContaining({ approved: true, discoverable: true, revision: 1 }));
   expect(api.updateReferenceEntry.mock.calls[0][1]).not.toHaveProperty('id');
+  expect(find('.rd-discovery')).not.toBeNull();
+  await click('Manual ASK');
   expect(find('code').textContent).toBe(line);
   expect(api.previewReferenceRequest).not.toHaveBeenCalled();
   await click('Edit');
@@ -108,6 +115,7 @@ it('keeps the built-in Workstation guides separate from the saved collection', a
   await submit();
   expect(api.createReferenceEntry).toHaveBeenCalledWith(expect.objectContaining({
     approved: false, kind: 'procedure', body: expect.stringContaining('Send search queries'),
+    discoverable: true, when_to_use: expect.stringContaining('Restricting research'),
   }));
 });
 
@@ -126,7 +134,7 @@ it('preserves edits through navigation, revision conflicts and cancelled discard
   await click('New entry');
   expect(find('textarea').value).toBe('Revised text');
   await click('Cancel');
-  expect(find('textarea')).toBeNull();
+  expect(find('.rd-editor')).toBeNull();
   expect(find('article').textContent).toContain(entry.body);
 });
 
@@ -148,4 +156,72 @@ it('combines owner filters and builds a scoped request from a selected approved 
   expect(find('[role=alert]').textContent).toContain('Invalid keywords');
   await click('Clear filters');
   expect(document.querySelectorAll('article')).toHaveLength(5);
+});
+
+it('previews only suggestion labels and copies the natural question without commands or answers', async () => {
+  const question = 'Which export format preserves vectors in a map?';
+  const suggested = { ...entry, discoverable: true, when_to_use: 'Choosing vector export settings.' };
+  api.getReferenceDesk.mockResolvedValue({ enabled: false, entries: [suggested] });
+  api.previewReferenceDiscovery.mockResolvedValue({
+    suggestions: [
+      { ...suggested, code: 'R1' },
+      { code: 'R2', title: 'Printing maps', scope: 'Atlas', kind: 'procedure', when_to_use: '' },
+    ], characters: 192,
+  });
+  await render();
+  expect(find('.rd-discovery textarea').getAttribute('maxLength')).toBe('2000');
+  await change(find('.rd-discovery textarea'), question);
+  expect(api.previewReferenceDiscovery).not.toHaveBeenCalled();
+  await submit();
+  expect(api.previewReferenceDiscovery).toHaveBeenCalledWith(question);
+  const text = find('.rd-suggestions').textContent;
+  for (const visible of ['2 suggested', '192 characters', 'Map exports', 'Choosing vector export settings.', 'Resource · Atlas', 'REQUEST R1, R2']) expect(text).toContain(visible);
+  for (const hidden of [entry.body, entry.source, entry.tags]) expect(text).not.toContain(hidden);
+  await click('Copy question');
+  expect(navigator.clipboard.writeText).toHaveBeenCalledWith(question);
+  expect(api.setReferenceDeskEnabled).not.toHaveBeenCalled();
+  expect(api.previewReferenceRequest).not.toHaveBeenCalled();
+  await change(find('.rd-discovery textarea'), '   ');
+  expect(find('.rd-suggestions')).toBeNull();
+  expect(button('Preview suggestions').disabled).toBe(true);
+  await submit();
+  expect(api.previewReferenceDiscovery).toHaveBeenCalledOnce();
+});
+
+it('keeps old references direct-only and lets owners explicitly opt in or out', async () => {
+  api.getReferenceDesk.mockResolvedValue({ enabled: true, entries: [entry] });
+  await render();
+  await click('Edit');
+  expect(find('[name=discoverable]').checked).toBe(false);
+  expect(find('[name=when_to_use]').value).toBe('');
+  await change(find('[name=when_to_use]'), 'Selecting a vector export.');
+  await change(find('[name=discoverable]'), true);
+  await submit();
+  expect(api.updateReferenceEntry).toHaveBeenCalledWith(entry.id, expect.objectContaining({
+    when_to_use: 'Selecting a vector export.', discoverable: true, approved: true,
+  }));
+  api.previewReferenceDiscovery.mockResolvedValueOnce({ suggestions: [], characters: 0 });
+  await submit();
+  expect(api.previewReferenceDiscovery).toHaveBeenCalledWith(expect.stringMatching(/Atlas.*Map exports/));
+  await click('Edit');
+  await change(find('[name=discoverable]'), false);
+  await submit();
+  expect(api.updateReferenceEntry).toHaveBeenLastCalledWith(entry.id, expect.objectContaining({ discoverable: false, approved: true }));
+  expect(find('code').textContent).toBe('ASK resource | Atlas | vector export');
+  expect(find('article').textContent).toContain('Direct only');
+  await click('New entry');
+  expect(find('[name=discoverable]').checked).toBe(true);
+  expect(find('[name=approved]').checked).toBe(false);
+});
+
+it('clears stale suggestions when there are no matches or the check fails', async () => {
+  api.previewReferenceDiscovery.mockResolvedValueOnce({ suggestions: [], characters: 0 })
+    .mockRejectedValueOnce(new Error('Preview unavailable'));
+  await render();
+  await submit();
+  expect(find('.rd-suggestions').textContent).toContain('No suggestions');
+  expect(find('.rd-suggestions samp')).toBeNull();
+  await submit();
+  expect(find('[role=alert]').textContent).toContain('Preview unavailable');
+  expect(find('.rd-suggestions')).toBeNull();
 });
