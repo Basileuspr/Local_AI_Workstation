@@ -2004,9 +2004,9 @@ html, body {
 .image-batch table {width:100%;font-size:12px;border-collapse:collapse;text-align:left;}
 .image-batch th,.image-batch td {padding:8px;border-bottom:1px solid var(--border);}
 .image-batch caption {padding:8px;text-align:left;color:var(--accent);}
-.image-batch>button {width:100%;padding:10px 14px;min-height:38px;background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent);border-radius:6px;font:13px var(--font-body);cursor:pointer;}
-.image-batch>button:disabled,.review-destinations button:disabled {opacity:.45;cursor:default;}
-.image-batch>button:focus-visible,.review-destinations button:focus-visible {outline:2px solid var(--accent);outline-offset:3px;}
+.image-batch-settings>button {width:100%;padding:10px 14px;min-height:38px;background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent);border-radius:6px;font:13px var(--font-body);cursor:pointer;}
+.image-batch-settings>button:disabled,.review-destinations button:disabled {opacity:.45;cursor:default;}
+.image-batch-settings>button:focus-visible,.review-destinations button:focus-visible {outline:2px solid var(--accent);outline-offset:3px;}
 .workflow-source-summary {padding:10px;border-left:3px solid var(--accent);background:var(--bg-input);}
 .lora-help .lora-info-button {width:auto;height:auto;min-width:110px;padding:8px 12px;display:flex;align-items:center;gap:6px;border-radius:6px;font:13px var(--font-body);}
 .lora-help .lora-help-dialog p,.lora-help .lora-help-dialog dd {color:var(--text-dim);}

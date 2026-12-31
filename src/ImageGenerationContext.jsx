@@ -25,6 +25,8 @@ export function ImageGenerationProvider({ children, onSessionSaved }) {
   const [catalogError, setCatalogError] = useState("");
   const catalogLoaded = useRef(false);
   const [requests, setRequests] = useState([]);
+  const [stopping, setStopping] = useState(() => new Set());
+  const stopLocks = useRef(new Set());
   const [clientId] = useState(imageGenerationClientId);
   const [connectionError, setConnectionError] = useState('');
   const [referenceImage, setReferenceImage] = useState(null);
@@ -118,14 +120,33 @@ export function ImageGenerationProvider({ children, onSessionSaved }) {
   function stop(id) {
     const targets = typeof id === "string" ? [id] : activeRequests.current.map(request => request.id);
     for (const target of targets) {
+      if (activeRequests.current.some(item => item.id === target && item.status === 'cancelling')) continue;
       void stopRequest(target).catch((error) => toast(error.message));
     }
   }
-  function stopRequest(id) {
-    return id.startsWith('mobile-') ? api.stopMobileImageGeneration(id.slice(7)) : api.stopImageGeneration(id);
+  async function stopRequest(id) {
+    if (stopLocks.current.has(id)) return;
+    stopLocks.current.add(id);
+    setStopping(new Set(stopLocks.current));
+    try {
+      const result = await (id.startsWith('mobile-') ? api.stopMobileImageGeneration(id.slice(7)) : api.stopImageGeneration(id));
+      if (result?.stopped === false) throw new Error("Image request is no longer stoppable.");
+    } catch (error) {
+      stopLocks.current.delete(id);
+      setStopping(new Set(stopLocks.current));
+      throw error;
+    } finally {
+      invalidatePolling("image-tasks", "mobile-image-tasks", "queue");
+    }
   }
   const publishRequests = useCallback(() => {
     const pending = [...desktopRequests.current, ...phoneRequests.current];
+    // Keep accepted stops locked across stale running snapshots and pane changes.
+    const previousCount = stopLocks.current.size;
+    for (const id of stopLocks.current) {
+      if (!pending.some(item => item.id === id)) stopLocks.current.delete(id);
+    }
+    if (stopLocks.current.size !== previousCount) setStopping(new Set(stopLocks.current));
     activeRequests.current = pending;
     setRequests(pending);
     refs.imageGenerationRequestId = pending[0]?.id || null;
@@ -290,7 +311,7 @@ export function ImageGenerationProvider({ children, onSessionSaved }) {
     referenceUploads.current = new WeakMap();
     return true;
   }
-  return <ImageGenerationContext.Provider value={{ ...catalog, catalogError, connectionError, refreshModels, requests, requestId: requests[0]?.id, isGenerating: requests.length > 0, result, setResult, generatedImages, batch, refreshHistory, generate, generateBatch, stop, removeImages,
+  return <ImageGenerationContext.Provider value={{ ...catalog, catalogError, connectionError, refreshModels, stopping, requests, requestId: requests[0]?.id, isGenerating: requests.length > 0, result, setResult, generatedImages, batch, refreshHistory, generate, generateBatch, stop, removeImages,
     referenceImage, setReferenceImage, referenceStrength, setReferenceStrength, referenceFit, setReferenceFit, isSubmitting, clear }}>
     {children}
   </ImageGenerationContext.Provider>;

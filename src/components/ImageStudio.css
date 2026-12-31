@@ -147,8 +147,7 @@
 #image-studio .image-studio-result.has-batch { justify-content: flex-start; }
 
 @container workspace (max-width: 800px) {
-  #main #image-studio { overflow-y: auto; }
-  #image-studio .image-studio-layout { flex: none; grid-template-columns: minmax(0, 1fr); }
+  #image-studio .image-studio-layout { overflow-y: auto; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; }
   #image-studio .image-studio-controls { overflow: visible; border-right: 0; border-bottom: 1px solid var(--border); }
   #image-studio .image-studio-result { min-height: 360px; overflow: visible; }
   #image-studio .image-studio-output { overflow: visible; }
@@ -179,3 +178,79 @@
 .image-generation-timings { max-width: 38rem; margin: 8px auto; text-align: left; }
 .image-generation-timings dl > div { display: flex; justify-content: space-between; gap: 24px; }
 .image-generation-timings dd { font-variant-numeric: tabular-nums; }
+
+/* Keep the action row outside both the settings and the preview scrollers. */
+.generation-workspace-panel > #image-studio { container: image-studio / size; }
+#image-studio .image-studio-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  position: relative;
+  align-items: center;
+  gap: 8px 16px;
+}
+#image-studio .image-studio-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+}
+#image-studio .image-studio-tools > button,
+#image-studio .image-studio-tools summary {
+  align-self: center;
+  padding: 6px 10px;
+  font: 12px var(--font-body);
+  line-height: 18px;
+}
+#image-studio .image-studio-tools .image-batch {
+  margin: 0;
+  padding: 0;
+  background: var(--bg-card);
+  border-radius: 6px;
+}
+#image-studio .image-batch-settings {
+  position: absolute;
+  inset: 100% auto auto 0;
+  z-index: 6;
+  width: min(520px, 100%);
+  /* Subtract the actual header height from this pane, including in stacked views. */
+  max-height: min(460px, calc(100cqh - 100% - 4px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border);
+  border-radius: 0 0 8px 8px;
+  box-shadow: 0 8px 22px #0005;
+}
+#image-studio .image-batch-settings label:not(.image-ratio-lock) { display: grid; gap: 5px; color: var(--text-secondary); font-size: 12px; }
+#image-studio .image-batch-settings input[type=number] {
+  background: var(--bg-input);
+  color: var(--text);
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+#image-studio .image-output-folder { min-width: 0; max-width: 100%; }
+#image-studio .image-output-folder-row { flex-wrap: wrap; gap: 5px; }
+#image-studio .image-output-folder-row > span { max-width: 11em; flex: 0 1 auto; }
+#image-studio .image-studio-tools .image-stop-btn:disabled,
+#image-studio .image-studio-status button:disabled { opacity: .65; cursor: default; }
+@container workspace (max-width: 1560px) {
+  #image-studio .image-studio-header { grid-template-columns: 1fr auto; }
+  #image-studio .image-studio-tools { grid-area: 2 / 1 / auto / -1; justify-content: flex-start; }
+  #image-studio .image-studio-eyebrow { display: none; }
+  #image-studio .image-studio-header h1 { font-size: 17px; }
+  #image-studio .image-batch summary span { display: none; }
+}
+@container workspace (max-width: 640px) {
+  #app [data-capture-tab] #image-studio .image-studio-header { padding: 6px 8px; gap: 5px; }
+  #image-studio .image-studio-tools { gap: 4px; }
+  #image-studio .image-runtime { max-width: 24cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #image-studio .image-studio-header h1 { font-size: 15px; }
+  #image-studio .image-studio-tools > button,
+  #image-studio .image-studio-tools summary,
+  #image-studio .image-output-folder button { font-size: 11px; padding: 4px 6px; }
+  #image-studio .image-output-folder-row > span { max-width: 7em; }
+}

@@ -55,6 +55,35 @@ if (!process.versions.electron) {
     assert.equal(await js('galleryQA.sessionReads'), 0);
     await click('[data-sidebar-route="generate"]'); await until('!!document.querySelector("#image-studio textarea")');
     await field('#image-studio textarea', 'Preserve my generation draft');
+    for (const [width, height] of [[2100,950], [1040,720], [460,720], [540,520], [1440,1000]]) {
+      win.setSize(width, height);
+      await sleep(150);
+      const metrics = await js(`(() => {
+        const studio = document.querySelector('#image-studio'), form = studio.querySelector('form.image-studio-controls');
+        const layout = studio.querySelector('.image-studio-layout'), tools = studio.querySelector('.image-studio-tools');
+        const submit = tools.querySelector('button[type=submit]'), before = submit.getBoundingClientRect();
+        const scroller = getComputedStyle(layout).overflowY === 'auto' ? layout : form;
+        scroller.scrollTop = scroller.scrollHeight;
+        const pane = studio.getBoundingClientRect(), box = tools.getBoundingClientRect();
+        const inside = [...tools.querySelectorAll(':scope > button, .image-output-folder button, .image-batch > summary')].filter(node=>node.getClientRects().length).every(node=>{
+          const r=node.getBoundingClientRect();
+          return r.left>=pane.left-1 && r.right<=pane.right+1 && r.top>=pane.top && r.bottom<=pane.bottom;
+        });
+        const batch = tools.querySelector('details');
+        batch.open = true;
+        const panel = tools.querySelector('.image-batch-settings').getBoundingClientRect();
+        batch.open = false;
+        const result = {width:pane.width,box:box.height,available:layout.clientHeight,inside,
+          attached:submit.form===form, scrolled:scroller.scrollTop>0,
+          fixed:Math.abs(before.top-submit.getBoundingClientRect().top)<1,
+          fits:panel.width>100 && panel.height>90 && panel.right<=pane.right+1 && panel.bottom<=pane.bottom+1};
+        scroller.scrollTop = 0;
+        return result;
+      })()`);
+      fs.writeFileSync(path.join(work,'toolbar-'+width+'.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+      assert(metrics.inside && metrics.attached && metrics.fixed && metrics.scrolled && metrics.fits && metrics.available>95, JSON.stringify(metrics));
+    }
+    checks.push('Generate actions stay visible while scrolling and batch options fit wide and narrow panes');
     await field('[aria-label="Side pane workspace"]', 'images'); await count(1);
     assert(await pickerVisible());
     assert(await js(`document.querySelector('[data-capture-tab="images"]').firstElementChild.classList.contains('pinned-pane-heading')`));

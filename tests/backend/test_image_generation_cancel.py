@@ -216,6 +216,25 @@ def test_base_model_generation_never_requires_lora_discovery(monkeypatch, tmp_pa
     assert coordinator.current_owner() is None
 
 
+def test_stop_freezes_long_running_progress_and_never_restarts_timing(monkeypatch):
+    import threading
+    manager = image_generation.ImageGenerationManager()
+    event = threading.Event()
+    manager._cancel_events["slow"] = event
+    manager._progress["slow"] = dict(started=10, denoising_started=20, step_elapsed=12, step=2, total_steps=135)
+    clock = [2337.3]
+    monkeypatch.setattr(image_generation, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    assert manager.generation_progress("slow")["elapsed_seconds"] == 2327.3
+    for _ in range(38):
+        assert manager.cancel("slow")
+        clock[0] += 10
+        report = manager.generation_progress("slow")
+        assert report["phase"] == "Stopping image"
+        assert report["elapsed_seconds"] == 2327.3
+        assert "estimated_remaining_seconds" not in report
+    assert event.is_set()
+
+
 def test_cancel_reaches_the_diffusers_step_callback(monkeypatch, tmp_path):
     holder = {}
 

@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {parseHTML} from 'linkedom';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {ImageGenerationProvider,useImageGeneration} from '../../src/ImageGenerationContext';
+import ImageGenerationStatus from '../../src/components/ImageGenerationStatus';
 import * as api from '../../src/api';
 
 let state,refs,dispatch,subscriber,phoneSubscriber,context,root;
@@ -86,4 +87,43 @@ it('keeps completed output when an older POST acknowledgement arrives after a po
   expect(context.requests).toHaveLength(0);
   expect(context.generatedImages).toHaveLength(2);
   expect(context.batch.slots.map(slot=>slot.status)).toEqual(['complete','complete']);
+});
+
+it('sends one stop for repeated clicks and hides stale elapsed and ETA during cancellation',async()=>{
+  await act(async()=>root.render(<ImageGenerationProvider><Harness/><ImageGenerationStatus/></ImageGenerationProvider>));
+  const task={request_id:'slow',session_id:'chat',status:'running',progress:{
+    phase:'Generating image',step:2,total_steps:135,elapsed_seconds:2327,estimated_remaining_seconds:34395}};
+  const next={request_id:'next',session_id:'chat',status:'queued'};
+  const report=(n,status)=>act(async()=>subscriber.data({backend_id:'run',snapshot_sequence:n,tasks:[
+    {...task,status,progress:{...task.progress,elapsed_seconds:2327+n}},next]}));
+  await report(1,'running');
+  const button=document.querySelector('.image-studio-status-heading button');
+  expect(document.body.textContent).toContain('2328.0s elapsed');
+  await act(async()=>{for(let n=0;n<38;n++) button.click();});
+  expect(button.disabled).toBe(true);
+  await report(2,'running');
+  await act(async()=>context.stop('slow'));
+  await report(3,'cancelling');
+  expect(api.stopImageGeneration).toHaveBeenCalledTimes(1);
+  expect(document.body.textContent).toContain('Stop requested');
+  expect(document.body.textContent).not.toMatch(/elapsed|Estimated|Denoising/);
+  await report(4,'cancelled');
+  expect(context.stopping.size).toBe(0);
+  expect(button.disabled).toBe(false);
+  expect(button.textContent).toBe('Cancel image');
+});
+
+it('allows a retry after a failed stop and marks an offline snapshot as stale',async()=>{
+  await act(async()=>root.render(<ImageGenerationProvider><Harness/><ImageGenerationStatus/></ImageGenerationProvider>));
+  const task={request_id:'slow',session_id:'chat',status:'running',progress:{elapsed_seconds:99}};
+  await act(async()=>subscriber.data({backend_id:'run',snapshot_sequence:1,tasks:[task]}));
+  api.stopImageGeneration.mockRejectedValueOnce(new Error('offline'));
+  await act(async()=>context.stop('slow'));
+  expect(context.stopping.size).toBe(0);
+  await act(async()=>subscriber.error(new Error('offline')));
+  expect(document.body.textContent).toContain('Image status unavailable');
+  expect(document.body.textContent).not.toContain('elapsed');
+  await act(async()=>subscriber.recovered());
+  await act(async()=>context.stop('slow'));
+  expect(api.stopImageGeneration).toHaveBeenCalledTimes(2);
 });

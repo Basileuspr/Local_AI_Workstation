@@ -33,7 +33,7 @@ export function generationHistoryReducer(state, action) {
     }) } };
   if (action.type === "start-single") return { ...state, batch: null };
   if (action.type === "batch-failed") {
-    if (state.batch?.id !== action.batchId) return state;
+    if (!state.batch || state.batch.id !== action.batchId) return state;
     return { ...state, batch: { ...state.batch, slots: state.batch.slots.map(slot => slot.id === action.requestId
       ? { ...slot, status: action.cancelled ? "stopped" : "failed", error: action.error } : slot) } };
   }

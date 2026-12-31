@@ -7,7 +7,7 @@ export function activeImageRequests(requests, jobs, finishedIds = []) {
     const request = byId.get(job.request_id);
     byId.set(job.request_id, { id: job.request_id, prompt: job.label,
       status: job.stage === 'saving' ? 'saving' : job.status, position: job.position,
-      ...request });
+      ...request, ...(job.status === 'cancelling' ? {status:'cancelling'} : {}) });
   }
   const priority = status => ({running:3,cancelling:3,saving:2,queued:1}[status] || 0);
   return [...byId.values()].sort((a, b) => priority(b.status) - priority(a.status));

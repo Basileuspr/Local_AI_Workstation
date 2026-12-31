@@ -32,7 +32,7 @@ export default function ImageStudio({ active = true }) {
   const refs = useRefs();
   const destinations = useImageDestinations();
   const { models, loras, runtime, catalogError, connectionError, loraError, isGenerating,
-    result, setResult, generatedImages = [], batch, requests, generate, generateBatch, removeImages, stop: handleStop, clear: clearGeneration,
+    result, setResult, generatedImages = [], batch, requests, stopping, generate, generateBatch, removeImages, stop: handleStop, clear: clearGeneration,
     referenceImage, setReferenceImage, referenceStrength, setReferenceStrength, referenceFit, setReferenceFit, isSubmitting, refreshModels } = useImageGeneration();
   const [promptTokens, setPromptTokens] = useState(null);
   const [editingRequest, setEditingRequest] = useState(false);
@@ -120,6 +120,8 @@ export default function ImageStudio({ active = true }) {
     };
   }, [active, settings.modelId, settings.prompt, settings.negativePrompt]);
 
+  const allStopping = isGenerating && requests.every(request => request.status === "cancelling" || stopping?.has(request.id));
+
   function handleGenerate(event) {
     event.preventDefault();
     void generate(settings, referenceOptions);
@@ -156,13 +158,21 @@ export default function ImageStudio({ active = true }) {
           <p className="image-studio-eyebrow">Local Diffusers</p>
           <h1>Generate Image</h1>
         </div>
+        <div className="image-studio-tools" role="group" aria-label="Image generation actions">
+          <ImageBatchControls key={`batch-${clearVersion}`} settings={settings} onChange={setImageSettings} onSubmit={items => generateBatch(items, referenceOptions)} disabled={submittingReference || !settings.modelId || !settings.prompt.trim() || !runtime?.ready}/>
+          <ImageOutputFolder key={`folder-${clearVersion}`} value={settings.outputDir} onChange={outputDir => setImageSettings({ outputDir })} />
+          <button className="analyze-iterate-button" type="button" disabled={!settings.prompt.trim() || !iterate} onClick={() => iterate.prompts()} title="Analyze and refine the current prompts for your next image">Analyze &amp; Iterate</button>
+          <button className="image-generate-btn" type="submit" form="image-generation-form" disabled={submittingReference || !settings.modelId || !settings.prompt.trim() || !runtime?.ready}>{isSubmitting ? "Submitting…" : isGenerating ? "Queue image" : "Generate"}</button>
+          <button className="image-generate-btn" type="button" disabled={submittingReference || !settings.modelId || !runtime?.ready} onClick={() => setEditingRequest(true)}>Edit Image Request Before Send</button>
+          {isGenerating && <button className="image-stop-btn" type="button" disabled={allStopping} onClick={handleStop}>{allStopping ? "Stopping…" : "Stop all image requests"}</button>}
+        </div>
         <div className="image-studio-header-actions">
           <ActionMenu label="Tab options" actions={[
             {label:'Clear Generate tab', disabled:submittingReference || copying, title:'Clear prompts, selections, reference image, previews and batch settings', onClick:handleClear},
             {label:'Reset defaults', disabled:submittingReference, title:'Clear prompts and selections, and restore generation defaults', onClick:handleReset},
             {label:'Jump to Chat', onClick:() => dispatch({type:'SET_SIDEBAR_TAB',payload:'chats'})},
           ]}/>
-          <span className={`image-runtime ${runtime?.ready ? "ready" : "not-ready"}`}>
+          <span title={runtime?.ready ? runtime.device : "CUDA unavailable"} className={`image-runtime ${runtime?.ready ? "ready" : "not-ready"}`}>
             {runtime?.ready ? runtime.device : "CUDA unavailable"}
           </span>
 
@@ -172,7 +182,7 @@ export default function ImageStudio({ active = true }) {
       {catalogError && <button type="button" onClick={refreshModels}>Reload image models</button>}
       {connectionError && <p role="status">{connectionError}</p>}
       <div className="image-studio-layout">
-        <form className="image-studio-controls" aria-label="Image generation controls" onSubmit={handleGenerate}>
+        <form id="image-generation-form" className="image-studio-controls" aria-label="Image generation controls" onSubmit={handleGenerate}>
           <GenerateReference key={`reference-${clearVersion}`} active={active} reference={referenceImage} onChange={setReferenceImage} strength={referenceStrength}
             onStrength={setReferenceStrength} fit={referenceFit} onFit={setReferenceFit} steps={settings.steps} onBusyChange={setReadingReference}
             onSettings={setImageSettings} prompt={settings.prompt} onPrompt={prompt => setImageSettings({prompt})} />
@@ -234,12 +244,6 @@ export default function ImageStudio({ active = true }) {
             <button type="button" disabled={submittingReference || !settings.modelId || !settings.prompt.trim() || !runtime?.ready} onClick={compareReferences}>Compare change amounts</button>
 
           </div>}
-          <ImageBatchControls key={`batch-${clearVersion}`} settings={settings} onChange={setImageSettings} onSubmit={items => generateBatch(items, referenceOptions)} disabled={submittingReference || !settings.modelId || !settings.prompt.trim() || !runtime?.ready}/>
-          <ImageOutputFolder key={`folder-${clearVersion}`} value={settings.outputDir} onChange={outputDir => setImageSettings({ outputDir })} />
-          <button className="analyze-iterate-button" type="button" disabled={!settings.prompt.trim() || !iterate} onClick={() => iterate.prompts()} title="Analyze and refine the current prompts for your next image">Analyze &amp; Iterate</button>
-          <button className="image-generate-btn" type="submit" disabled={submittingReference || !settings.modelId || !settings.prompt.trim() || !runtime?.ready}>{isSubmitting ? "Submitting…" : isGenerating ? "Queue image" : "Generate"}</button>
-          <button className="image-generate-btn" type="button" disabled={submittingReference || !settings.modelId || !runtime?.ready} onClick={() => setEditingRequest(true)}>Edit Image Request Before Send</button>
-          {isGenerating && <button className="image-stop-btn" type="button" onClick={handleStop}>Stop all image requests</button>}
         </form>
         <div className="image-studio-output">
           <ImageGenerationStatus active={active} />

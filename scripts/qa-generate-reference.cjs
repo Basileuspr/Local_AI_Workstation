@@ -24,7 +24,7 @@ app.whenReady().then(async () => {
     document.querySelector('[type=file]').files=transfer.files;document.querySelector('[type=file]').dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await until("!!document.querySelector('.generate-reference img')",'local preview');
   assert.equal(await run('referenceQA.uploads.length'),0,'selection must not upload');
-  await run("document.querySelector('form.image-studio-controls').requestSubmit()");
+  await run("document.querySelector('.image-studio-tools button[type=submit]').click()");
   await until('referenceQA.submissions.length===1','submission');
   assert.equal(await run('referenceQA.uploads.length'),1);
   const submitted=await run('referenceQA.submissions[0].requests[0]');
@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   fs.writeFileSync(path.join(output,'reference-preview.png'),(await win.webContents.capturePage()).toPNG());
   await run("[...document.querySelectorAll('.generate-reference button')].find(b=>b.textContent==='Remove reference').click()");
   await until("!document.querySelector('.generate-reference img')",'remove reference');
-  await run("document.querySelector('form.image-studio-controls').requestSubmit()");
+  await run("document.querySelector('.image-studio-tools button[type=submit]').click()");
   await until('referenceQA.submissions.length===3','text only submission');
   assert.equal(await run("Object.hasOwn(referenceQA.submissions[2].requests[0],'source_image_ref')"),false);
   assert.equal(await run("referenceQA.submissions[0].requests[0].source_image_ref==='blob:'+'a'.repeat(64)"),true,'queued reference survives removal');

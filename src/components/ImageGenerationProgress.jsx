@@ -2,7 +2,7 @@ import useTaskProgress from "../useTaskProgress";
 import { formatImageEstimate, imageRemainingSeconds } from "../imageProgress";
 import { QueueJobTiming, usePromptQueue } from './PromptQueue';
 
-export default function ImageGenerationProgress({ requestId, reportedProgress, status }) {
+export default function ImageGenerationProgress({ requestId, reportedProgress, status, offline }) {
   const measured = useTaskProgress(
     `image:${requestId}`, `/image-generation/progress/${encodeURIComponent(requestId)}`,
     750, status === undefined && !reportedProgress,
@@ -12,6 +12,12 @@ export default function ImageGenerationProgress({ requestId, reportedProgress, s
   const unavailable = !reportedProgress && measured.unavailable;
   const queue = usePromptQueue();
   const job = queue.jobs.find(item => item.kind === 'image' && item.request_id === requestId);
+  if (offline) {
+    return <div role="status">Image status unavailable. Last update retained while reconnecting.</div>;
+  }
+  if (status === 'cancelling' || job?.status === 'cancelling' || /^Stopping\b/.test(progress?.phase || '')) {
+    return <div role="status">Stop requested. Waiting for the image worker to finish its current operation.</div>;
+  }
   const historicalRemaining = queue.error ? null : queue.timing?.jobs[job?.id]?.remaining;
   const step = progress?.step || 0;
   const total = progress?.total_steps || 1;

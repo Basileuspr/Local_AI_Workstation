@@ -59,6 +59,7 @@ export function QueueJobTiming({jobId, requestId}) {
   const job = jobs.find(item => jobId ? item.id === jobId : item.request_id === requestId && item.kind === 'image');
   const estimate = timing?.jobs[job?.id];
   if (!estimate) return null;
+  if (job.kind === 'image' && job.status === 'cancelling') return null;
   return <div className="queue-job-timing">
     {error ? <span>Timing unavailable · last report retained</span> : <>
       {job.status === 'queued' && <span>Estimated wait: {formatQueueTime(estimate.wait)} · run: {formatQueueTime(estimate.duration)} · finish in: {formatQueueTime(estimate.finish)}</span>}

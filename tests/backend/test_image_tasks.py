@@ -7,6 +7,32 @@ from services.image_tasks import ImageTasks
 from services import session_store
 
 
+def test_repeated_stop_requests_signal_once_and_leave_next_image_waiting(monkeypatch):
+    from routes import image_generation as routes
+    from services.request_queue import RequestQueue
+    from services.image_tasks import ImageTask
+
+    tasks, queue = ImageTasks(), RequestQueue()
+    monkeypatch.setattr(routes, "queue", queue)
+    monkeypatch.setattr(routes, "image_tasks", tasks)
+    calls = []
+    task = ImageTask("window", {"request_id": "slow"}, None, 0, 1, status="running")
+    tasks.tasks["slow"] = task
+    job = queue.enqueue("image", "First", "slow", cancel=lambda: calls.append("stop"))
+    job.status = "running"
+    queue.active = job
+    following = queue.enqueue("image", "Next", "next")
+
+    async def repeated():
+        return await asyncio.gather(*(routes.stop_image_generation("slow") for _ in range(38)))
+
+    assert all(result["stopped"] for result in asyncio.run(repeated()))
+    assert calls == ["stop"]
+    assert job.status == "cancelling" and queue.active is job
+    assert task.cancellation_event.is_set()
+    assert following.status == "queued" and not following.cancel_event.is_set()
+
+
 def test_task_snapshot_tracks_live_steps_saving_and_persisted_completion(monkeypatch):
     from routes import image_generation as routes
     from services.request_queue import RequestQueue

@@ -243,7 +243,8 @@ class ImageGenerationManager:
             from diffusers import DiffusionPipeline
         except (ImportError, OSError, RuntimeError) as exc:
             raise RuntimeError(
-                "Image generation dependencies are missing. Install the image-generation requirements first."
+                "Could not load the image generation runtime. Check the backend log for the import error. "
+                "If it persists, verify the image-generation requirements."
             ) from exc
 
         if not torch.cuda.is_available():
@@ -419,11 +420,15 @@ class ImageGenerationManager:
             if progress is None:
                 return None
             result = dict(progress)
-        now = time.monotonic()
+        stopped_at = result.pop("stopped_at", None)
+        now = time.monotonic() if stopped_at is None else stopped_at
         result["elapsed_seconds"] = round(now - result.pop("started"), 1)
         denoising_started = result.pop("denoising_started", None)
         step_elapsed = result.pop("step_elapsed", None)
         step, total = result.get("step", 0), result.get("total_steps", 0)
+        if stopped_at is not None:
+            result["phase"] = "Stopping image"
+            return result
         if denoising_started is not None and step_elapsed is not None and 0 < step < total:
             # Exclude loading/prompt setup. Subtract time since the last completed step.
             estimate = step_elapsed / step * (total - step) - (now - denoising_started - step_elapsed)
@@ -441,7 +446,11 @@ class ImageGenerationManager:
             event = self._cancel_events.get(request_id)
             if event is None:
                 return False
-            event.set()
+            progress = self._progress.get(request_id)
+            if progress is not None and "stopped_at" not in progress:
+                progress["stopped_at"] = time.monotonic()
+            if not event.is_set():
+                event.set()
             return True
 
     def cancel_all(self) -> int:
@@ -597,6 +606,8 @@ class ImageGenerationManager:
                     raise RuntimeError("Image generation is paused while local LoRA training owns the GPU.")
                 with timing.measure('model_loading'):
                     self._load(model)
+                if cancel_event.is_set():
+                    raise ImageGenerationCancelled("Image generation stopped")
                 with timing.measure('pipeline_setup'):
                     self._configure_wait_mode(allow_long_wait)
                     # Keep the active variant on identical reference repeats.

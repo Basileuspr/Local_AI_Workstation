@@ -131,6 +131,8 @@ class ImageTasks:
         task = self.tasks.get(request_id)
         if not task or task.status in {"completed", "failed", "cancelled", "saving"}:
             return False
+        if task.cancelled:
+            return True
         task.cancelled = True
         task.cancellation_event.set()
         return True

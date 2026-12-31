@@ -8,6 +8,10 @@ describe("Generate active progress", () => {
     expect(activeImageRequests(requests,jobs,['done']).map(row => [row.id,row.status])).toEqual([['next','running'],['saving','saving']]);
     expect(activeImageRequests([],jobs,['done','saving','next'])).toEqual([]);
   });
+  it("prioritizes queue cancellation over a stale running task", () => {
+    const [item] = activeImageRequests([{id:'x',status:'running'}], [{kind:'image',request_id:'x',status:'cancelling'}]);
+    expect(item.status).toBe('cancelling');
+  });
   it("selects the running image ahead of waiting requests and deduplicates the queue", () => {
     const requests = [{ id: "waiting" }, { id: "running" }];
     const jobs = [{ request_id: "waiting", kind: "image", status: "queued" }, { request_id: "running", kind: "image", status: "running" }];
