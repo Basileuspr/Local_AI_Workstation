@@ -46,6 +46,12 @@ function StageWorkflows({ active }) {
     void load(id).then(() => dispatch({ type: "IMAGE_WORKFLOW_OPENED", payload: id })).catch(error => setError(error.message));
   }, [active, navigationState?.workflowToOpen]);
   const [catalog, setCatalog] = useState(null);
+  useEffect(() => {
+    if (!active || !catalog) return;
+    let ignore = false;
+    api.catalog().then(value => { if (!ignore) setCatalog(value); }).catch(() => {});
+    return () => { ignore = true; };
+  }, [active, navigationState?.models]);
   const [library, setLibrary] = useState([]);
   const workflowSelection = useSelection(library);
   const [deleting, setDeleting] = useState(null);

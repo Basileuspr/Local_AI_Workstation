@@ -1,3 +1,4 @@
+import { useModelRevision } from '../modelRevision';
 import {useEffect, useRef, useState} from 'react';
 import * as api from '../imageWorkflowApi';
 import {reviewedActions} from '../scenePlanner';
@@ -17,7 +18,8 @@ export default function ScenePlanner({workflow, active, busy, onPropose, onApply
     mounted.current=false;
     if (pending.current) {pending.current.controller.abort(); void api.stopScenePlan(pending.current.workflowId,pending.current.id).catch(() => {});}
   };}, []);
-  useEffect(() => {if(active && !models.length) void refreshModels();}, [active]);
+  const inventoryRevision = useModelRevision();
+  useEffect(() => {if(active) void refreshModels();}, [active, inventoryRevision]);
   useEffect(() => {
     let cancelled = false; setPlan(null); setSelected([]); setIntention(''); setError('');
     api.scenePlans(workflow.id).then(result => {if (!cancelled && result.plans.length) show(result.plans[0]);})

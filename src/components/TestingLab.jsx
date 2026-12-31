@@ -1,7 +1,9 @@
+import { useModelRevision } from '../modelRevision';
 import { useEffect, useMemo, useState } from 'react';
 import { evaluationCategories, evaluationMetrics, evaluationRequest, formatMetric, parseSuite, responsePrompt, runCSV, suiteDraft, trendSeries } from '../evaluations';
 import { loadModels } from '../api';
 import { downloadBlob } from '../downloadBlob';
+import ModelLab from './ModelLab';
 import './TestingLab.css';
 
 const palette = ['#75bfff', '#e7a8ff', '#71d6b1', '#ffbf77'];
@@ -87,12 +89,13 @@ export default function TestingLab({ active = true }) {
   const [draft, setDraft] = useState(''), [metric, setMetric] = useState('automated_score'), [cohort, setCohort] = useState(''), [days, setDays] = useState(0);
   const suite = data.suites.find(s => s.id === suiteId) || data.suites[0];
   useEffect(() => { if (suite?.id) { setSuiteId(suite.id); setDraft(JSON.stringify(suiteDraft(suite), null, 2)); setCohort(''); } }, [suite?.id]);
+  const inventoryRevision = useModelRevision();
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
     loadModels().then(value => { if (!cancelled) { setModels(value.models); setModel(current => current === null ? value.models.find(m => !m.is_embedding)?.name || '' : current); if (value.error) setError(value.error); } });
     return () => { cancelled = true; };
-  }, [active]);
+  }, [active, inventoryRevision]);
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController(); let timer;
@@ -128,6 +131,7 @@ export default function TestingLab({ active = true }) {
   return <section className="testing-lab" aria-labelledby="testing-lab-heading">
     <header className="tl-heading"><div><span className="tl-eyebrow">LOCAL AI WORKSTATION · EVALUATIONS</span><h1 id="testing-lab-heading">Testing Lab</h1><p>Measure what matters to you. Keep the evidence. See what improves.</p></div><span className="tl-tag">Persistent local history</span></header>
     {error && <p className="tl-error" role="alert">{error}</p>}{notice && <p className="tl-notice" role="status">{notice}</p>}
+    <ModelLab active={active} models={models} onSelect={setModel} />
     <div className="tl-layout"><div className="tl-panel">
       <h2>Set up a comparison</h2>
       <fieldset disabled={busy} className="tl-form">

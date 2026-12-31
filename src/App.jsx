@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { actionPane } from './paneDialog';
 import { StoreProvider, useStore, useDispatch, useRefs } from "./useStore.jsx";
 import * as api from "./api";
+import { notifyModelChange } from "./modelRevision";
 import { statusObserver } from "./appPolling";
 import { mergeKnownModels, reconcileChatModel, modelInventoryKey } from "./modelCatalog";
 import { pickPreferences, savePreferences } from "./preferences";
@@ -216,6 +217,7 @@ function AppInner() {
         }
         const models = mergeKnownModels(rawModels);
         dispatch({ type: "SET_MODELS", payload: models });
+        notifyModelChange();
         dispatch({ type: "SET_MODELS_ERROR", payload: error });
 
         if (models.length > 0 && !latestState.current.isGenerating) {

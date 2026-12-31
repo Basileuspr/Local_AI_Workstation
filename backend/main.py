@@ -196,6 +196,8 @@ app.include_router(system_stats_router)
 from routes.tool_registry import router as tool_registry_router
 app.include_router(tool_registry_router)
 app.include_router(request_queue_router)
+from routes.model_lab import router as model_lab_router
+app.include_router(model_lab_router)
 app.include_router(evaluations_router)
 from services.evaluation_runner import manager as evaluation_manager
 async def start_evaluations():

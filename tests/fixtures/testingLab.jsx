@@ -1,6 +1,7 @@
 // Synthetic UI fixture only. These scores are not real model measurements.
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import { notifyModelChange } from '../../src/modelRevision';
 import TestingLab from '../../src/components/TestingLab';
 import '../../src/styles.css';
 
@@ -30,11 +31,18 @@ if (!state) {
 window.testingLabQA = { state, calls: [], errors: [] };
 window.addEventListener('error', event => window.testingLabQA.errors.push(event.message));
 window.addEventListener('unhandledrejection', event => window.testingLabQA.errors.push(String(event.reason)));
+let labResult;
 window.fetch = async (input, init = {}) => {
   const url = new URL(input, location.href), path = url.pathname, body = init.body ? JSON.parse(init.body) : null;
   window.testingLabQA.calls.push({ path, method: init.method || 'GET' });
   let result, status = 200;
-  if (path === '/models') result = { models: [{ name: 'fixture-local:1' }] };
+  if (path === '/models') result = { models: [{ name: 'fixture-local:1' }, ...(labResult ? [{ name: labResult.tag }] : [])] };
+  else if (path === '/model-lab') result = { engines: { heretic: ['10', '30'], obliteratus: ['basic'] }, runs: labResult ? [labResult] : [] };
+  else if (path === '/model-lab/runs') {
+    labResult = { ...body, id: 'fixture', tag: body.name + '-fixture:latest', state: 'Registered', ready: true, registered: true };
+    result = { id: labResult.id };
+    notifyModelChange();
+  }
   else if (path === '/evaluations') result = { suites: state.suites, runs: state.runs.map(summary), schedules: state.schedules, history_limit: 500 };
   else if (path === '/evaluations/runs' && body) { result = makeRun('d'.repeat(32), body); state.runs.unshift(result); }
   else if (path === '/evaluations/suites') { result = { ...body, id: 'e'.repeat(32), hash: 'b'.repeat(64), created_at: new Date().toISOString() }; state.suites.push(result); }

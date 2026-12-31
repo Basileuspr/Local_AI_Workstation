@@ -1,3 +1,4 @@
+import { useModelRevision } from '../modelRevision';
 import { useEffect, useRef, useState } from 'react';
 import { codingChecks, codingControl, codingRequest, codingTerminal, displayCommand } from '../codingCoordinator';
 import CodingVerification, { VerificationApproval, VerificationHistory } from './CodingVerification';
@@ -37,6 +38,7 @@ export default function CodingCoordinator({ active = true, requestedRun }) {
   useEffect(() => { if (requestedRun) { setSelected(requestedRun.id); setRun(null); } }, [requestedRun]);
   useEffect(() => { saveCoordinatorDraft('coding', { goal, model, context, rounds }); }, [goal, model, context, rounds]);
   useEffect(() => { if (active && run?.pending_approval) outputRef.current?.scrollIntoView({ block: 'start' }); }, [active, run?.pending_approval?.id]);
+  const inventoryRevision = useModelRevision();
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
@@ -44,7 +46,7 @@ export default function CodingCoordinator({ active = true, requestedRun }) {
       if (!controller.signal.aborted) setError(failure.message);
     });
     return () => controller.abort();
-  }, [active, refresh]);
+  }, [active, refresh, inventoryRevision]);
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController(); let timer;

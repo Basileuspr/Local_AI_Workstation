@@ -1,3 +1,4 @@
+import { useModelRevision } from '../modelRevision';
 import { useEffect, useRef, useState } from 'react';
 import { loadModels } from '../api';
 import { confirmAction } from '../confirmAction';
@@ -50,12 +51,13 @@ export default function CoordinatorHarness({ harness, active, requestedRun, onNa
     }
   }, [run?.id, run?.pending?.id, active, harness, requestedRun]);
   useEffect(() => { setChosen([]); setTransferIds([]); }, [run?.id]);
+  const inventoryRevision = useModelRevision();
   useEffect(() => {
     if (!active) return;
     let alive = true;
     loadModels().then(value => { if (alive) { setModels(value.models); if (value.error) setError(value.error); } });
     return () => { alive = false; };
-  }, [active, refresh]);
+  }, [active, refresh, inventoryRevision]);
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController(); let timer;

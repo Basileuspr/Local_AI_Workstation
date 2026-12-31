@@ -88,15 +88,20 @@ export default function LoraStudio({ active = true }) {
     }
   }
 
+  useEffect(() => {
+    if (!active) return;
+    let ignore = false;
+    api.listLoraVisionModels().then(items => { if (!ignore) setVisionModels(items); }).catch(() => {});
+    return () => { ignore = true; };
+  }, [active, state.models, state.connected]);
+
   async function refreshSupport() {
-    const [imageModels, nextHardware, nextVisionModels] = await Promise.all([
+    const [imageModels, nextHardware] = await Promise.all([
       api.loadImageGenerationModels(),
       api.loraHardware(),
-      api.listLoraVisionModels().catch(() => []),
     ]);
     setModels((imageModels.models || []).filter(model => model.supports_lora_training !== false));
     setHardware(nextHardware);
-    setVisionModels(nextVisionModels);
   }
 
   useEffect(() => {
