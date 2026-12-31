@@ -55,9 +55,11 @@ it('waits for a visit and a deliberate preview, even when Chat access is off', a
   expect(api.previewReferenceRequest).not.toHaveBeenCalled();
   expect(api.previewReferenceDiscovery).not.toHaveBeenCalled();
   await click('Manual ASK');
+  expect(find('.rd-preview').textContent).toContain('works without embeddings');
   api.previewReferenceRequest.mockResolvedValue({ reply: '<b>Match</b>', count: 1 });
   await submit();
   expect(api.previewReferenceRequest).toHaveBeenCalledWith(line);
+  expect(api.previewReferenceDiscovery).not.toHaveBeenCalled();
   expect(find('pre').textContent).toBe('<b>Match</b>');
   expect(find('pre b')).toBeNull();
   expect(find('[role=status]').textContent).toContain('12 / 1,200');
@@ -163,18 +165,23 @@ it('previews only suggestion labels and copies the natural question without comm
   const suggested = { ...entry, discoverable: true, when_to_use: 'Choosing vector export settings.' };
   api.getReferenceDesk.mockResolvedValue({ enabled: false, entries: [suggested] });
   api.previewReferenceDiscovery.mockResolvedValue({
+    matching: 'hybrid',
     suggestions: [
-      { ...suggested, code: 'R1' },
-      { code: 'R2', title: 'Printing maps', scope: 'Atlas', kind: 'procedure', when_to_use: '' },
+      { ...suggested, code: 'R1', match: 'both' },
+      { code: 'R2', title: 'Printing maps', scope: 'Atlas', kind: 'procedure', when_to_use: '', match: 'meaning' },
     ], characters: 192,
   });
   await render();
   expect(find('.rd-discovery textarea').getAttribute('maxLength')).toBe('2000');
+  expect(find('.rd-discovery').textContent).toContain('local embedding model');
+  expect(find('.rd-discovery').textContent).toContain('No chat model runs');
   await change(find('.rd-discovery textarea'), question);
   expect(api.previewReferenceDiscovery).not.toHaveBeenCalled();
   await submit();
   expect(api.previewReferenceDiscovery).toHaveBeenCalledWith(question);
   const text = find('.rd-suggestions').textContent;
+  expect(find('.rd-method').textContent).toContain('Checked keywords and meaning');
+  expect([...document.querySelectorAll('.rd-match')].map(node => node.textContent)).toEqual(['Keywords and meaning', 'Meaning match']);
   for (const visible of ['2 suggested', '192 characters', 'Map exports', 'Choosing vector export settings.', 'Resource · Atlas', 'REQUEST R1, R2']) expect(text).toContain(visible);
   for (const hidden of [entry.body, entry.source, entry.tags]) expect(text).not.toContain(hidden);
   await click('Copy question');
@@ -186,6 +193,38 @@ it('previews only suggestion labels and copies the natural question without comm
   expect(button('Preview suggestions').disabled).toBe(true);
   await submit();
   expect(api.previewReferenceDiscovery).toHaveBeenCalledOnce();
+});
+
+it('announces the pending preview and explains keyword fallback without changing Chat access', async () => {
+  let finish;
+  api.previewReferenceDiscovery.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  await render();
+  await submit();
+  expect(find('.rd-discovery form').getAttribute('aria-busy')).toBe('true');
+  expect(find('.rd-discovery [role=status]').textContent).toContain('Checking approved entries');
+  await submit();
+  expect(api.previewReferenceDiscovery).toHaveBeenCalledOnce();
+  await act(async () => finish({
+    matching: 'keywords', characters: 125, suggestions: [{ ...entry, code: 'R1', match: 'keywords' }],
+  }));
+  expect(find('.rd-discovery form').getAttribute('aria-busy')).toBe('false');
+  expect(find('.rd-method').textContent).toMatch(/Keywords only.*unavailable/);
+  expect(find('.rd-match').textContent).toBe('Keyword match');
+  expect(api.setReferenceDeskEnabled).not.toHaveBeenCalled();
+  expect(api.previewReferenceRequest).not.toHaveBeenCalled();
+});
+
+it('distinguishes skipped matching from fallback and supports older responses without match reasons', async () => {
+  api.previewReferenceDiscovery.mockResolvedValueOnce({ matching: 'skipped', suggestions: [], characters: 0 })
+    .mockResolvedValueOnce({ suggestions: [{ ...entry, code: 'R1' }], characters: 150 });
+  await render();
+  await submit();
+  expect(find('.rd-method').textContent).toContain('Skipped meaning search');
+  expect(find('.rd-suggestions').textContent).not.toMatch(/unavailable|Keywords only/);
+  await submit();
+  expect(find('.rd-suggestions').textContent).toContain(entry.title);
+  expect(find('.rd-method')).toBeNull();
+  expect(find('.rd-match')).toBeNull();
 });
 
 it('keeps old references direct-only and lets owners explicitly opt in or out', async () => {

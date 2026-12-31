@@ -1,7 +1,19 @@
-"""Small, local relevance filter for opt-in Reference Desk metadata."""
+"""Rank opt-in Reference Desk labels. Never use entry text or sources."""
 
+from dataclasses import dataclass, field
 import heapq
 import re
+
+
+@dataclass(frozen=True)
+class Evidence:
+    """Server-only scores for one question and exact entry revisions."""
+    prompt: str = field(default="", repr=False)
+    matching: str = "skipped"
+    scores: dict = field(default_factory=dict, repr=False)
+
+    def for_prompt(self, prompt):
+        return self.scores if self.matching == "hybrid" and self.prompt == prompt else {}
 
 
 _WORD = re.compile(r"[^\W_]+(?:\+\+|#)?")
@@ -59,6 +71,15 @@ def contains_command(text):
     return bool(_COMMAND.search(text))
 
 
+def specific_topic(topic):
+    terms = set(topic)
+    return bool(terms - _WEAK) or len(terms) >= 2
+
+
+def safe_label(row):
+    return not any(contains_command(row[k]) for k in ("title", "scope", "when_to_use"))
+
+
 def topic_and_scopes(prompt, scope_keys):
     """An exact mentioned project admits that scope, but isn't a topic by itself."""
     text = prompt.casefold()
@@ -89,12 +110,13 @@ def usage_hint(text, terms, limit=84):
     return "…" + sample.lstrip()
 
 
-def ranked(rows, topic, limit):
+def ranked(rows, topic, limit, scores=None):
     """Keep only the best few cards. Input rows are newest first for stable ties."""
     terms = set(topic)
     pairs = set(zip(topic, topic[1:]))
 
     def hits():
+        best_semantic = None
         for row in rows:
             matched = set()
             phrase = False
@@ -113,14 +135,28 @@ def ranked(rows, topic, limit):
                 shared_pairs = pairs & adjacent
                 phrase |= any(a != b for a, b in shared_pairs)
                 score += weight * len(overlap) + 8 * len(shared_pairs)
-            if not matched or (matched <= _WEAK and not phrase):
+            lexical = bool(matched - _WEAK) or phrase
+            similarity = (scores or {}).get((row["id"], row["revision"]))
+            if not lexical and similarity is None:
                 continue
-            if any(contains_command(row[k]) for k in ("title", "scope", "when_to_use")):
-                continue
+            # Give clear phrases priority over mere similarity, but let a strong
+            # paraphrase outrank an incidental one-word match.
+            reason = "keywords"
+            if similarity is not None:
+                reason = "both" if lexical else "meaning"
+                score = (score if lexical else 0) + 10 * similarity
             priority = (row["scope"].casefold() != "general", score)
-            yield priority, row
+            if lexical:
+                yield priority, row, reason
+            elif best_semantic is None or priority > best_semantic[0]:
+                best_semantic = priority, row, reason
+        # At most one purely semantic suggestion. Don't fill the menu with
+        # increasingly distant neighbors when a question has no literal hits.
+        if best_semantic is not None:
+            yield best_semantic
 
     top = heapq.nlargest(limit, hits(), key=lambda pair: pair[0])
     fields = ("id", "revision", "kind", "scope", "title")
     return [{**{key: row[key] for key in fields},
-             "when_to_use": usage_hint(row["when_to_use"], terms)} for _, row in top]
+             **({"match": reason} if scores else {}),
+             "when_to_use": usage_hint(row["when_to_use"], terms)} for _, row, reason in top]

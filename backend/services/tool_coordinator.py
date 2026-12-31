@@ -18,7 +18,8 @@ def event(value):
     return f'data: {json.dumps(value)}\n\n'
 
 
-async def stream_tools(client, base_url, payload, request, client_request, trace=None, *, context=None):
+async def stream_tools(client, base_url, payload, request, client_request, trace=None, *, context=None,
+                       desk_evidence=None):
     """Run selected model tools, handing validated actions to tool_execution.
 
     The loop owns per-turn budgets and queue suspension/reacquisition. Review
@@ -46,7 +47,8 @@ async def stream_tools(client, base_url, payload, request, client_request, trace
         provider_done = False
         allow_desk = (round_index == 0 and getattr(request, "use_reference_desk", False) and request.use_memory)
         async with aclosing(stream_round(client, base_url, current, client_request.is_disconnected,
-                                         trace, tools=True, allow_desk=allow_desk, context=context)) as stream:
+                                         trace, tools=True, allow_desk=allow_desk, context=context,
+                                         desk_evidence=desk_evidence if allow_desk else None)) as stream:
             async for item in stream:
                 if isinstance(item, str):
                     yield item

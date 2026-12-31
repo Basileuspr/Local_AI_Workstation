@@ -1,4 +1,5 @@
 """Observe actual /chat payloads with synthetic entries and a streaming fake provider."""
+from collections import OrderedDict
 from types import SimpleNamespace
 from unittest.mock import Mock
 import json
@@ -8,7 +9,7 @@ import httpx
 import pytest
 
 from conftest import API_BASE_URL, AUTH_HEADERS
-from services import context_awareness, reference_desk as desk, thinking_trace, tool_coordinator
+from services import context_awareness, reference_desk as desk, reference_semantics, thinking_trace, tool_coordinator
 from services.gpu_coordination import GpuCoordinator
 from services.request_queue import RequestQueue
 
@@ -27,6 +28,11 @@ def chat(tmp_path, monkeypatch):
     import main
     monkeypatch.setattr(desk, "DATABASE_PATH", tmp_path / "test.sqlite3")
     queue = RequestQueue(GpuCoordinator())
+    monkeypatch.setattr(reference_semantics, "queue", queue)
+    monkeypatch.setattr(reference_semantics, "_vectors", OrderedDict())
+    monkeypatch.setattr(reference_semantics, "settings", SimpleNamespace(
+        ollama_base_url="http://127.0.0.1:11434", embedding_model="nomic-embed-text",
+        ollama_keep_alive_seconds=300))
     monkeypatch.setattr(main, "queue", queue)
     monkeypatch.setattr(tool_coordinator, "queue", queue)
     async def noop(*args, **kwargs): pass
@@ -42,8 +48,17 @@ def chat(tmp_path, monkeypatch):
     monkeypatch.setattr(desk, "lookup", lookup := Mock(wraps=desk.lookup))
     monkeypatch.setattr(desk, "lookup_selected", selected := Mock(wraps=desk.lookup_selected))
 
-    requests, rounds = [], []
+    requests, rounds, embedding_requests = [], [], []
+    provider = SimpleNamespace(ready=False)
     async def handler(request):
+        if request.url.path == "/api/tags":
+            if not provider.ready:
+                return httpx.Response(200, json={"models": []})
+            return httpx.Response(200, json={"models": [{"name": "nomic-embed-text:latest", "digest": "fake"}]})
+        if request.url.path == "/api/embed":
+            batch = json.loads(request.content)["input"]
+            embedding_requests.append(batch)
+            return httpx.Response(200, json={"embeddings": [embed(text) for text in batch]})
         assert request.url.path == "/api/chat"
         requests.append(json.loads(request.content))
         response = rounds.pop(0)
@@ -74,8 +89,13 @@ def chat(tmp_path, monkeypatch):
                    {**ENTRY, "scope": "Other", "body": "other-scope-marker"}):
         desk.save_entry(fields)
     desk.set_enabled(True)
+    def embed(text):
+        if "corporate emblem" in text or "brand palette" in text.lower():
+            return [0, 0, 1]
+        return [1, 0, 0] if "?" in text else [0, 1, 0]
+
     return SimpleNamespace(run=run, requests=requests, lookup=lookup, selected=selected, save=save,
-                           trace=noop_trace, client=client)
+                           trace=noop_trace, client=client, embeddings=embedding_requests, provider=provider)
 
 
 @pytest.mark.parametrize("tools", [[], ["knowledge_search"]])
@@ -260,7 +280,8 @@ def test_preview_is_owner_only_and_matches_real_full_window_suggestions(chat):
     path = "/reference-desk/discover"
     assert TestClient(main.app, base_url=API_BASE_URL).post(path, json={"prompt": QUESTION}).status_code == 403
     result = chat.client.post(path, json={"prompt": QUESTION}).json()
-    assert result["suggestions"] == [{"code": "R1", **{k: CARD[k] for k in ("title", "scope", "kind", "when_to_use")}}]
+    assert result["suggestions"] == [{"code": "R1", "match": "keywords",
+                                    **{k: CARD[k] for k in ("title", "scope", "kind", "when_to_use")}}]
     assert not desk.is_enabled()
     for fields in ({"prompt": " "}, {"prompt": "x" * 2001}, {"prompt": QUESTION, "include_drafts": True}):
         assert chat.client.post(path, json=fields).status_code == 422
@@ -380,3 +401,84 @@ def test_escaped_metadata_fits_and_does_not_expose_unoffered_codes(chat):
     assert 1 <= answer.receipt["reference_desk"]["suggested"] < 4
     assert len(hint) <= 760 and "R4" not in hint
     chat.selected.assert_not_called()
+
+
+PARAPHRASE = "What hues are permitted on our corporate emblem?"
+
+
+@pytest.mark.parametrize("tools", [[], ["knowledge_search"]])
+def test_semantic_preview_and_chat_use_the_same_offer_without_leaking_labels_or_content(chat, tools):
+    chat.provider.ready = True
+    entry = suggest(title="Brand palette", when_to_use="Choosing approved colors for the company logo.")
+    suggest(approved=False, title="Never send draft")
+    suggest(discoverable=False, title="Never send direct-only")
+    suggest(scope="Another project", title="Never send other projects")
+    assert desk.discover(PARAPHRASE) == []  # No lexical route to this entry.
+    desk.set_enabled(False)
+    response = chat.client.post("/reference-desk/discover", json={"prompt": PARAPHRASE})
+    assert response.status_code == 200
+    preview = response.json()
+    assert not desk.is_enabled() and preview["matching"] == "hybrid"
+    assert [item["match"] for item in preview["suggestions"]] == ["meaning"]
+    chat.run([piece("REQUEST R1")], prompt=PARAPHRASE)
+    assert len(chat.embeddings) == 1 and entry["title"] not in str(chat.requests[-1])
+    desk.set_enabled(True)
+    result = chat.run([piece("REQ", False), piece("UEST R1")], [piece("Done")],
+                      prompt=PARAPHRASE, tool_ids=tools)
+    assert chat.embeddings == [[PARAPHRASE, entry["title"] + "\n" + entry["when_to_use"]], [PARAPHRASE]]
+    first, second = chat.requests[-2:]
+    assert entry["title"] in str(first) and "gap-marker" in str(second)
+    assert "tools" not in second
+    assert all(value not in str(first) + str(chat.embeddings) + result.serialized + str(preview)
+               for value in ["gap-marker", entry["id"], "source-marker", "local-tag-marker", "Never send"])
+    assert not any(v in result.serialized for v in [entry["title"], entry["when_to_use"], "REQUEST R1"])
+    assert not any(field in json.dumps(first) for field in ('"matching":', '"scores":', '"embeddings":', '"match":'))
+    assert result.receipt["reference_desk"]["matching"] == "hybrid"
+    assert result.receipt["reference_desk"]["count"] == 1
+    chat.selected.assert_called_once()
+
+
+def test_meaning_never_turns_a_pasted_command_or_direct_lookup_into_a_wider_search(chat):
+    chat.provider.ready = True
+    suggest(title="Brand palette")
+    chat.run([piece("REQUEST R1")], prompt=PARAPHRASE + ' Explain "REQUEST R1".')
+    chat.run([piece("REQUEST R1")], prompt="Show me all saved entries")
+    chat.run([piece("REQUEST R1")], prompt=PARAPHRASE, use_memory=False)
+    chat.run([piece("REQUEST R1")], prompt=PARAPHRASE, use_reference_desk=False)
+    assert chat.embeddings == []
+    chat.selected.assert_not_called()
+    result = chat.run([piece("ASK resource | General | corporate emblem")],
+                      [piece("No match")], prompt=PARAPHRASE)
+    assert result.receipt["reference_desk"]["count"] == 0
+    assert "gap-marker" not in str(chat.requests)
+
+
+def test_semantic_request_fails_closed_when_approval_changes(chat):
+    chat.provider.ready = True
+    entry = suggest(title="Brand palette")
+
+    def revoke():
+        desk.save_entry({**CARD, "title": entry["title"], "approved": False}, entry["id"], entry["revision"])
+        return [piece("REQUEST R1")]
+
+    result = chat.run(revoke, [piece("Not available")], prompt=PARAPHRASE)
+    assert result.receipt["reference_desk"]["count"] == 0
+    assert "gap-marker" not in str(chat.requests)
+    assert len(chat.embeddings) == 1
+
+
+def test_semantic_preparation_precedes_exclusive_model_handoff(chat, monkeypatch):
+    import main
+    chat.provider.ready = True
+    entry = suggest(title="Brand palette")
+
+    async def switch(*args, **kwargs):
+        assert chat.embeddings and not chat.requests
+        # Changes during a handoff invalidate the hint before the first model pass.
+        desk.delete_entry(entry["id"], entry["revision"])
+        yield {"stage": "responding"}
+
+    monkeypatch.setattr(main, "prepare_chat_model", switch)
+    answer = chat.run([piece("OK")], prompt=PARAPHRASE, exclusive_model=True)
+    assert answer.answer == "OK" and entry["title"] not in str(chat.requests)
+    assert len(chat.embeddings) == 1

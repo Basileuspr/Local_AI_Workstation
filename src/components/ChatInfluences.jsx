@@ -25,7 +25,7 @@ export default function ChatInfluences({onOpenSettings}){
       <dt>Knowledge retrieval</dt><dd>{plan.summary.knowledge==='selected'?`${state.knowledgeDocIds?.length||0} selected documents`:plan.summary.knowledge}. Retrieved excerpts are confirmed per reply.</dd>
       <dt>Conversation</dt><dd>Recent messages{state.memorySummary?' and rolling summary':''}</dd>
       <dt>Durable memory library</dt><dd><button type="button" onClick={() => { onOpenSettings?.(); dispatch({ type: 'SET_SIDEBAR_TAB', payload: 'memory' }); }}>Browse saved memories</button></dd>
-      <dt>On-demand references</dt><dd><button type="button" onClick={() => { onOpenSettings?.(); dispatch({type:'SET_SIDEBAR_TAB',payload:'reference-desk'}); }}>Open Reference Desk</button> When enabled, both panes can show matching hints, including in roleplay. Excerpts require a model request.</dd>
+      <dt>On-demand references</dt><dd><button type="button" onClick={() => { onOpenSettings?.(); dispatch({type:'SET_SIDEBAR_TAB',payload:'reference-desk'}); }}>Open Reference Desk</button> When enabled, both panes can suggest hints by keyword and meaning, including in roleplay. Excerpts require a model request.</dd>
     </dl>
     {workspace?.selected&&<div className="influence-controls"><span>Character Creator: <strong>{workspace.selected.name}</strong></span><button type="button" disabled={busy} onClick={loadSelected}>Load {workspace.selected.name} into roleplay</button></div>}
 
@@ -52,6 +52,9 @@ export function ReplyInfluences({message}){
   const desk = actual.reference_desk;
   const excerpts = desk?.count === 1 ? '1 excerpt' : `${desk?.count || 0} excerpts`;
   const discovery = Number.isInteger(desk?.suggested) ? `${desk.suggested} suggested · ${desk.count || 0} retrieved` : '';
+  const matching = desk?.matching === 'hybrid' ? 'Checked keywords and meaning' :
+    desk?.matching === 'keywords' ? 'Keywords only (meaning search unavailable)' :
+    desk?.matching === 'skipped' ? 'Meaning search skipped' : '';
   const deskSummary = discovery || (desk?.kind && (desk.count ? excerpts : desk.status));
   return <details className="reply-influences"><summary>Response influences · {local?'local conversion':`${transcription?'image transcription · ':configured?.roleplay?.name?configured.roleplay.name+' · ':''}${actual.model||'model request'}`}
     {deskSummary && ` · Reference Desk · ${deskSummary}`}</summary>
@@ -61,7 +64,7 @@ export function ReplyInfluences({message}){
       {configured&&!transcription&&<p>At Send: {configured.roleplay?`Roleplay ${configured.roleplay.name}`:'Roleplay off'}; general prompt {configured.generalPrompt?'included':'off'}; style {configured.responseStyle||'off'}.</p>}
       <p>Saved user memories: <strong>{actual.durable_memory?.status||'not recorded'}</strong>. Knowledge: <strong>{actual.knowledge?.status||'not recorded'}</strong> ({actual.knowledge?.mode||'unknown'} scope).</p>
       {actual.knowledge?.sources?.length>0&&<ul>{actual.knowledge.sources.map((source,index)=><li key={index}>{source.filename} · excerpt {source.chunk_index+1} · {source.characters} characters</li>)}</ul>}
-      {desk && <p>Reference Desk · {desk.status}{discovery && ` · ${discovery}`}
+      {desk && <p>Reference Desk · {desk.status}{discovery && ` · ${discovery}`}{matching && ` · ${matching}`}
         {desk.kind && ` · ${desk.kind} · ${excerpts} · ${desk.characters} characters`}</p>}
       {(actual.notices||[]).map((notice,index)=><p key={index}>{notice.message}</p>)}
       <p>{actual.message_count} messages and {actual.image_count} image inputs in the model request. {actual.structured_output?'Structured output was required. ':''}Message order is shown below; it is not a guarantee of which conflicting instruction wins.</p>

@@ -73,6 +73,19 @@ describe('chat influence contract',()=>{
     expect(used).toContain('306 characters');
     expect(unused + used).not.toMatch(/Hidden title|REQUEST R1|undefined/);
   });
+  it.each([
+    ['hybrid', 'Checked keywords and meaning'],
+    ['keywords', 'Keywords only (meaning search unavailable)'],
+    ['skipped', 'Meaning search skipped'],
+  ])('shows the %s discovery method without exposing individual matches', (matching, description) => {
+    const html = renderToStaticMarkup(<ReplyInfluences message={{ influence_receipt: {
+      mode:'chat', model:'local', messages:[], reference_desk:{
+        matching, status:'available, no request', suggestions:[{title:'Hidden title', match:'meaning'}],
+      },
+    } }} />);
+    expect(html).toContain(description);
+    expect(html).not.toMatch(/Hidden title|Meaning match|undefined/);
+  });
   it('renders historical records and distinguishes unknown records from current settings',()=>{
     const html=renderToStaticMarkup(<ReplyInfluences message={{influence_settings:{roleplay:{name:'Earlier character'},generalPrompt:false},influence_receipt:{model:'earlier-model',prepared_at:'2026-01-01T00:00:00Z',mode:'chat',message_count:2,image_count:0,messages:[],durable_memory:{status:'off'},knowledge:{status:'included',mode:'selected',sources:[{filename:'Scene.md',chunk_index:0,characters:42}]}}}}/>);
     expect(html).toContain('Earlier character');expect(html).toContain('earlier-model');expect(html).toContain('Scene.md');

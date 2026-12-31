@@ -51,11 +51,14 @@ def menu(entries, *, compact=False, codes=_CODES):
     return "\n".join(lines), cards
 
 
-def preview(prompt):
+def preview(prompt, evidence=None):
     """Preview a full-window suggestion list as the owner, even while Chat is off."""
-    hint, cards = menu(reference_desk.discover(prompt, preview=True),
-                       codes=available_codes([{"content": prompt}]))
-    return {"suggestions": cards, "characters": len(hint)}
+    entries = reference_desk.discover(prompt, preview=True, evidence=evidence)
+    hint, cards = menu(entries, codes=available_codes([{"content": prompt}]))
+    for card, entry in zip(cards, entries):
+        card["match"] = entry.get("match", "keywords")
+    return {"suggestions": cards, "characters": len(hint),
+            "matching": evidence.matching if evidence else "skipped"}
 
 
 def selection(line, offered):

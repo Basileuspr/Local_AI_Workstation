@@ -24,15 +24,31 @@ desktop Chat panes, including roleplay. The collection starts empty with
    Private drafts never match. Only approve information suitable for any
    desktop chat. Keep credentials and sensitive links out of the collection.
 4. Under **Discovery**, try “How do I keep a screenshot transparent?” and
-   choose **Preview suggestions**. This works with Chat access off and runs
-   no model. For a custom scope, include the full scope name in the question.
+   choose **Preview suggestions**. This works with Chat access off. It can run
+   a local embedding model without asking a chat model to answer. For a custom
+   scope, include the full scope name in the question.
 5. Turn on **Chat access** and ask naturally or use **Copy question**.
    Expand **Response influences** to see how many suggestions the model saw
    and whether it requested any excerpts.
 
-Workstation matches the latest question locally against titles, tags and
-usage hints in General and explicitly named scopes. It looks for words and
-phrases, so add synonyms yourself. A model can see up to four short labels
+Workstation checks the latest question against approved suggestions in
+General and explicitly named scopes. **Keyword match** uses words and phrases
+in titles, tags and usage hints. **Meaning match** can recognize different
+wording. For example, “What hues are permitted on our corporate emblem?”
+can find “Brand palette” with the hint “Choosing the approved colors for
+our company logo.” **Keywords and meaning** means both checks agreed.
+
+Meaning search uses the configured embedding model (normally
+`nomic-embed-text`) on local Ollama. It compares the question to titles and
+usage hints. Tags, reference text and sources stay out of the embedding
+request. Workstation caches label vectors in memory for reuse. It never
+downloads a model to perform a lookup. Missing models, remote Ollama hosts,
+timeouts and a busy preview queue fall back to keyword matching. Preview and
+**Response influences** show which method ran. A vague question may give no
+suggestions, and even a close paraphrase can miss. Try a more specific usage
+hint or add a tag to get a reliable keyword match.
+
+At most one suggestion can rely on meaning alone. Chat sees up to four short labels
 with a temporary code, type, scope, title and usage hint. Keep the hint safe
 to share before a request. Tags, sources and reference text stay out of this
 list. The entire instruction and list fit within 760 characters. A tight

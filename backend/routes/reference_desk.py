@@ -2,10 +2,12 @@
 
 import sqlite3
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from starlette.concurrency import run_in_threadpool
 
-from services import reference_desk as desk, reference_hints
+from services import reference_desk as desk, reference_hints, reference_semantics
+from services.request_queue import QueueCancelled
 
 router = APIRouter(prefix="/reference-desk", tags=["reference-desk"])
 _MAX_REVISION = 2**53 - 1
@@ -107,6 +109,11 @@ def preview(value: Preview):
 
 
 @router.post("/discover")
-def discover(value: Discover):
+async def discover(value: Discover, request: Request):
     """Owner preview only. Request codes have no meaning outside a Chat turn."""
-    return _call(reference_hints.preview, value.prompt)
+    try:
+        evidence = await reference_semantics.prepare(
+            value.prompt, preview=True, disconnected=request.is_disconnected)
+    except QueueCancelled as exc:
+        raise HTTPException(499, "Reference preview cancelled.") from exc
+    return await run_in_threadpool(_call, reference_hints.preview, value.prompt, evidence)

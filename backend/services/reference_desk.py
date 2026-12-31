@@ -1,4 +1,4 @@
-"""Private Reference Desk. Only exact, approved matches cross the chat boundary."""
+"""Private Reference Desk. Only approved matches cross the chat boundary."""
 
 from contextlib import closing, contextmanager
 import json
@@ -221,41 +221,71 @@ def lookup(line: str) -> dict:
         return {"reply": "Reference Desk is unavailable.", "count": 0}
 
 
-def _cards(db, prompt):
+def _candidates(db, prompt):
     if (db is None or not isinstance(prompt, str) or not 0 < len(prompt) <= MAX_DISCOVERY_PROMPT
             or discovery.contains_command(prompt)
             # Keep the owner's copied Manual ASK prompt on the exact type/scope path.
             or prompt.lstrip().casefold().startswith("use reference desk. request type ")
             or not {"discoverable", "when_to_use"} <= _columns(db)):
-        return []
+        return [], ()
     # Narrow the scopes using only the partial index. Neither this query nor
     # the ranking query selects any source links or entry bodies.
     keys = db.execute("""SELECT DISTINCT scope_key FROM entries
         WHERE approved=1 AND discoverable=1 AND scope_key!='general'
         AND instr(?, scope_key)>0""", (prompt.casefold(),))
     topic, scopes = discovery.topic_and_scopes(prompt, (row[0] for row in keys))
-    if not topic:
-        return []
+    if not discovery.specific_topic(topic):
+        return [], ()
     rows = (row for scope in scopes for row in db.execute("""
         SELECT id, revision, kind, scope, title, tags, when_to_use FROM entries
         WHERE approved=1 AND discoverable=1 AND scope_key=? ORDER BY rowid DESC""", (scope,)))
-    return discovery.ranked(rows, topic, MAX_CARDS)
+    return topic, (row for row in rows if discovery.safe_label(row))
 
 
-def discover(prompt: str, *, preview=False) -> list[dict]:
+def semantic_labels(prompt, *, preview=False):
+    """Close the read transaction before making any local inference request."""
+    try:
+        with _database() as db:
+            if preview is not True and not _enabled(db):
+                return []
+            _, rows = _candidates(db, prompt)
+            return [(row["id"], row["revision"], row["title"], row["when_to_use"]) for row in rows]
+    except (OSError, sqlite3.Error):
+        return []
+
+
+def may_embed(keys, *, preview=False):
+    """A provider check or an earlier batch may have outlived an approval."""
+    try:
+        with _database() as db:
+            if db is None or (preview is not True and not _enabled(db)):
+                return False
+            return all(db.execute(
+                "SELECT 1 FROM entries WHERE id=? AND revision=? AND approved=1 AND discoverable=1",
+                key).fetchone() for key in keys)
+    except (OSError, sqlite3.Error):
+        return False
+
+
+def _cards(db, prompt, evidence):
+    topic, rows = _candidates(db, prompt)
+    return discovery.ranked(rows, topic, MAX_CARDS, evidence.for_prompt(prompt) if evidence else None)
+
+
+def discover(prompt: str, *, preview=False, evidence=None) -> list[dict]:
     """Only the authenticated owner may preview cards with Chat access off."""
     try:
         with _database() as db:
             if preview is not True and not _enabled(db):
                 return []
-            return _cards(db, prompt)
+            return _cards(db, prompt, evidence)
     except (OSError, sqlite3.Error):
         if preview is True:
             raise
         return []
 
 
-def lookup_selected(entries: list[dict], prompt: str) -> dict:
+def lookup_selected(entries: list[dict], prompt: str, *, evidence=None) -> dict:
     """Read only explicitly requested cards. A stale selection invalidates the set."""
     empty = {"reply": _EMPTY, "count": 0}
     if not isinstance(entries, list) or not 1 <= len(entries) <= MAX_MATCHES:
@@ -274,7 +304,7 @@ def lookup_selected(entries: list[dict], prompt: str) -> dict:
                 return {"reply": "Reference Desk is off.", "count": 0}
             # Recheck the complete offer before loading even one body. Keep the
             # access check, re-ranking and selected reads in a single snapshot.
-            offered = {(card["id"], card["revision"]): card for card in _cards(db, prompt)}
+            offered = {(card["id"], card["revision"]): card for card in _cards(db, prompt, evidence)}
             if not set(selected).issubset(offered):
                 return empty
             rows = []

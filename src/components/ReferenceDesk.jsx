@@ -63,6 +63,12 @@ function KindSelect({ value, change, filter = false }) {
   </select></label>;
 }
 
+function MatchBadge({ match }) {
+  const reason = match === 'both' ? 'Keywords and meaning' :
+    match === 'meaning' ? 'Meaning match' : match === 'keywords' ? 'Keyword match' : '';
+  return reason && <span className="rd-match">{reason}</span>;
+}
+
 function DiscoveryPreview({ question, setQuestion, enabled, blocked }) {
   const [result, setResult] = useState(null);
   const [pending, setPending] = useState(false);
@@ -84,8 +90,8 @@ function DiscoveryPreview({ question, setQuestion, enabled, blocked }) {
   }
   return <section className="rd-panel rd-discovery" aria-label="Discovery preview">
     <div className="rd-row"><h2>Discovery preview</h2><span className="rd-caption">Owner only</span></div>
-    <p>Try a regular Chat question against approved entries. This preview works with Chat access off and runs no model.</p>
-    <form onSubmit={preview}>
+    <p>Preview works with Chat access off. It checks keywords and can use a local embedding model to compare meaning. No chat model runs.</p>
+    <form onSubmit={preview} aria-busy={pending}>
       <fieldset disabled={pending || blocked}>
         <label>Chat question<textarea required rows={3} maxLength={2000} value={question}
           placeholder={exampleQuestion} onChange={event => {
@@ -93,7 +99,7 @@ function DiscoveryPreview({ question, setQuestion, enabled, blocked }) {
           }} /></label>
         <div className="rd-row">
           <div className="rd-buttons">
-            <button type="submit" className="rd-primary" disabled={invalid}>{pending ? 'Checking…' : 'Preview suggestions'}</button>
+            <button type="submit" className="rd-primary" disabled={invalid}>{pending ? 'Finding matches…' : 'Preview suggestions'}</button>
             <button type="button" disabled={invalid} onClick={copy}>{copied ? 'Question copied' : 'Copy question'}</button>
           </div>
           <span>{question.length} / 2,000</span>
@@ -102,20 +108,24 @@ function DiscoveryPreview({ question, setQuestion, enabled, blocked }) {
     </form>
     {error && <p className="rd-error" role="alert">{error}</p>}
     <div className="rd-guide">
-      <h3>What the model sees first</h3>
-      <p>Up to four matches show a short title, type, scope and usage hint. Reference text, sources and tags stay out of this list. Small context windows may show fewer suggestions.</p>
+      <h3>What the chat model sees first</h3>
+      <p>Up to four approved suggestions show a short title, type, scope and usage hint. Reference text, sources and tags stay out of this list. Small context windows may show fewer suggestions.</p>
     </div>
+    {pending && <p role="status">Checking approved entries for matches…</p>}
     {result && <div className="rd-suggestions" role="status">
       <div className="rd-row">
         <strong>{result.suggestions.length} suggested</strong>
         {result.characters > 0 && <span>{result.characters.toLocaleString()} characters including instructions</span>}
       </div>
+      {result.matching === 'hybrid' && <p className="rd-method">Checked keywords and meaning. Only you see why each entry matched.</p>}
+      {result.matching === 'keywords' && <p className="rd-method">Keywords only. Local meaning search was unavailable for this preview.</p>}
+      {result.matching === 'skipped' && <p className="rd-method">Skipped meaning search for this question.</p>}
       {result.suggestions.length ? <>
         <ol>{result.suggestions.map(item => <li key={item.code}>
           <span className="rd-code">{item.code}</span>
           <div>
             <strong>{item.title}</strong>
-            <small>{label(item.kind)} · {item.scope}</small>
+            <div className="rd-row"><small>{label(item.kind)} · {item.scope}</small><MatchBadge match={item.match} /></div>
             {item.when_to_use && <p>{item.when_to_use}</p>}
           </div>
         </li>)}</ol>
@@ -156,7 +166,7 @@ function RequestPreview({ request, setRequest, enabled, scopes, blocked }) {
   }
   return <section className="rd-panel rd-preview" aria-label="Request preview">
     <div className="rd-row"><h2>Request preview</h2><span className="rd-caption">Owner only</span></div>
-    <p>Test a direct lookup, including approved entries hidden from suggestions. No model runs here.</p>
+    <p>Test a direct keyword lookup, including approved entries hidden from suggestions. This lookup works without embeddings.</p>
     <form onSubmit={preview}>
       <fieldset disabled={pending || blocked}>
         <div className="rd-pair">
@@ -197,7 +207,7 @@ function EntryEditor({ original, draft, setDraft, dirty, blocked, close, save, r
       </div>
       <p>General can match any question. For a project entry, include its scope name in the question. Either Chat pane can ask.</p>
       <label>When to use this (optional)<input name="when_to_use" maxLength={240} {...field('when_to_use')} placeholder="Choosing a file format for a screenshot" /></label>
-      <p>Describe a question this helps answer. Models may see this hint before they ask for the text.</p>
+      <p>Describe a question this helps answer. This helps match similar wording. Chat models may see the hint before requesting the text.</p>
       <label>Reference text<textarea required rows={5} maxLength={4000} {...field('body')} placeholder="Keep one fact, decision or resource per entry." /></label>
       <div className="rd-row"><span>Leave out passwords and private keys.</span><span>{draft.body.length} / 4,000</span></div>
       <label>Tags (optional)<input maxLength={200} {...field('tags')} placeholder="Comma-separated search terms" /></label>

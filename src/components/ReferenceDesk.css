@@ -73,6 +73,9 @@
 .rd-suggestions li + li { margin-top: 6px; }
 .rd-suggestions small { display: block; color: var(--text-dim); font-size: 11px; margin: 2px 0 4px; }
 .rd-suggestions li p { color: var(--text); }
+.rd-suggestions .rd-method { margin: 6px 0; color: var(--text); }
+.rd-suggestions li .rd-row { margin-block: 3px 5px; gap: 3px 8px; }
+.rd-suggestions .rd-match { color: var(--accent); font-size: 11px; padding: 2px 7px; border: 1px solid var(--border-active); border-radius: 6px; }
 .rd-code, .rd-suggestions samp { font: 12px/1.5 var(--font-mono); background: var(--accent-dim); color: var(--accent); padding: 2px 6px; border-radius: 4px; }
 .rd-panel, .rd-panel fieldset, .rd-guide, .rd-result { display: grid; gap: 13px; grid-template-columns: minmax(0, 1fr); }
 .rd-panel fieldset { min-width: 0; border: none; }

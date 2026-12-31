@@ -128,7 +128,7 @@ def _supply(payload, result, request, kind):
 
 
 async def stream_round(client, base_url, payload, disconnected, trace, *, allow_desk=False,
-                       tools=False, context=None, progress=None):
+                       tools=False, context=None, progress=None, desk_evidence=None):
     """Yield SSE metadata and answer deltas. A lookup gets one answer pass at most."""
     trace = trace or TraceCapture()
     context = dict(context or {})
@@ -137,12 +137,14 @@ async def stream_round(client, base_url, payload, disconnected, trace, *, allow_
     if enabled:
         latest = payload["messages"][-1] if payload["messages"] else {}
         prompt = (latest.get("content") or "") if latest.get("role") == "user" else ""
-        entries = await asyncio.to_thread(reference_desk.discover, prompt) if prompt else []
+        entries = await asyncio.to_thread(reference_desk.discover, prompt, evidence=desk_evidence) if prompt else []
         hint_text, offered = _offer(payload, entries)
         hint = {"role": "system", "content": hint_text}
         payload["messages"].insert(0, hint)
         payload["_context_reference_hint"] = hint_text
         context["reference_desk"] = {"status": "available, no request"}
+        if desk_evidence and desk_evidence.matching != "skipped":
+            context["reference_desk"]["matching"] = desk_evidence.matching
         if offered:
             context["reference_desk"]["suggested"] = len(offered)
     elif allow_desk:
@@ -207,9 +209,12 @@ async def stream_round(client, base_url, payload, disconnected, trace, *, allow_
         payload["messages"].remove(hint)
         payload.pop("_context_reference_hint", None)
         if selected:
-            result = await asyncio.to_thread(reference_desk.lookup_selected, selected, prompt)
+            result = await asyncio.to_thread(reference_desk.lookup_selected, selected, prompt,
+                                             evidence=desk_evidence)
         else:
             result = await asyncio.to_thread(reference_desk.lookup, request)
         context["reference_desk"] = _supply(payload, result, request, kind)
+        if desk_evidence and desk_evidence.matching != "skipped":
+            context["reference_desk"]["matching"] = desk_evidence.matching
         if offered:
             context["reference_desk"]["suggested"] = len(offered)

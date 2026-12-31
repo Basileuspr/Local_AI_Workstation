@@ -1209,6 +1209,15 @@ async def _chat(request: ChatRequest, client_request: Request):
         )
         try:
             job = queue.find(kind="chat", request_id=request_id)
+            desk_evidence = None
+            if (job and request.use_memory and request.use_reference_desk and not edit_canvas
+                    and not create_word and messages_to_send and messages_to_send[-1]["role"] == "user"):
+                # Use the active Chat lease before exclusive mode clears auxiliary
+                # models. No embedding scores or labels enter the provider payload.
+                from services import reference_semantics
+                desk_evidence = await reference_semantics.prepare(
+                    messages_to_send[-1].get("content") or "", disconnected=client_request.is_disconnected,
+                    cancel_event=job.cancel_event)
             if request.exclusive_model and job:
                 # Knowledge/memory preparation has finished. Unload auxiliary
                 # models here so they do not contend with the selected chat model.
@@ -1237,7 +1246,7 @@ async def _chat(request: ChatRequest, client_request: Request):
                 if request.tool_ids:
                     from services.tool_coordinator import stream_tools
                     tool_stream = stream_tools(client, OLLAMA_BASE_URL, ollama_payload, request, client_request, trace,
-                                               context=influence_context)
+                                               context=influence_context, desk_evidence=desk_evidence)
                     try:
                         async for data in tool_stream:
                             if data.startswith('data: '):
@@ -1255,6 +1264,7 @@ async def _chat(request: ChatRequest, client_request: Request):
                 from services.chat_round import stream_round
                 stream = stream_round(client, OLLAMA_BASE_URL, ollama_payload, client_request.is_disconnected, trace,
                     allow_desk=request.use_memory and request.use_reference_desk, context=influence_context,
+                    desk_evidence=desk_evidence,
                     progress=lambda detail: queue.set_stage(job, 'preparing_model', detail) if job else None)
                 async with aclosing(stream):
                     async for item in stream:
@@ -1302,7 +1312,7 @@ async def _chat(request: ChatRequest, client_request: Request):
                                     logger.exception("Could not record assistant message in durable memory")
                             break
 
-        except asyncio.CancelledError:
+        except (asyncio.CancelledError, QueueCancelled):
             trace_status = "Response stopped by user"
             raise
         except httpx.ConnectError:

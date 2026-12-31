@@ -41,8 +41,11 @@ identifiers and [chatPins.js](../../src/chatPins.js) for simultaneous panes.
 5. [chat_round.py](../../backend/services/chat_round.py) streams ordinary and
    tool-enabled Chat rounds. It can recognize a complete model request for
    [Reference Desk](../chat/CHAT_GUIDE.md#request-an-approved-reference).
+   [reference_semantics.py](../../backend/services/reference_semantics.py)
+   embeds eligible labels and the question on local Ollama under Chat’s existing
+   lease before exclusive model handoff. A preview tries its own queue slot.
    [reference_discovery.py](../../backend/services/reference_discovery.py)
-   ranks eligible metadata against the question.
+   combines revision-bound similarity scores with keyword ranking.
    [reference_hints.py](../../backend/services/reference_hints.py) builds the
    bounded suggestion list and resolves temporary codes.
    [reference_desk.py](../../backend/services/reference_desk.py) checks access
