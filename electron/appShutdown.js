@@ -78,6 +78,7 @@ function applicationMenu(request, openDesignMirror = () => {}) {
             { label: 'Exit', accelerator: 'Alt+F4', click: () => { void request(); } },
         ] },
         { role: 'editMenu' }, { role: 'viewMenu' },
+        { label: 'Developer', submenu: [{ role: 'toggleDevTools', accelerator: 'F12' }] },
         { label: 'Design', submenu: [
             { label: 'UI Design Mirror…', accelerator: 'CmdOrCtrl+Alt+D', click: () => { void openDesignMirror(); } },
         ] },
