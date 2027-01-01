@@ -49,7 +49,7 @@ const overview = {
     example: 'Reset network, select Input 1 → Hidden 1, and change Weight from 0.8 to 0. Hidden 1’s weighted sum falls from 0.750 to 0.350 because Input 1’s contribution is removed. Reset again, then compare tanh, ReLU, and sigmoid with the same numbers.',
   },
   'break-room': {
-    purpose: 'Play Mini Piano, practice ready-made music lessons, save your own piano templates, convert local audio to estimated notes and MIDI, attach Spotify track references, take a break with Memory Match, or help identify faces in analyzed REVIEW / Image Manager images.',
+    purpose: 'Shape a voice in CHIMERA, play Mini Piano, practice music lessons, save piano templates, convert local audio to estimated notes and MIDI, attach Spotify track references, play Memory Match, or help identify faces in analyzed REVIEW / Image Manager images.',
     example: 'Choose C major scale and Practice: watch the falling-note guide and press the letters it shows. Practice waits for you. Try Play along for a four-beat count-in and timed hits at the line. Use New template to save your own notes, chords and rests; the same live guide works with them. For a recording, open Audio → notes, select a short local audio clip, convert and Review as piano template. Correct the estimate before saving. Add an optional Spotify track reference and open it in Linked Applications to listen separately. Explore enharmonic equivalents, play Memory Match or help identify faces.',
   },
   'document-editor': {

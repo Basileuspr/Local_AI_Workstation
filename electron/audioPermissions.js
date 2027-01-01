@@ -8,6 +8,8 @@ function allowAudioPermission(contents, permission, details, mainContents, devUr
     if (!contents || contents !== mainContents || !trustedUrl(contents.getURL(), devUrl)) return false;
     const origin = details.requestingUrl || details.securityOrigin;
     if (!origin || !trustedUrl(origin, devUrl) || details.isMainFrame === false) return false;
+    // Break Room expands the Workstation panel, never the embedded instrument itself.
+    if (permission === 'fullscreen') return details.isMainFrame === true;
     if (permission === 'speaker-selection') return true;
     if (permission === 'display-capture') return playbackGranted(contents);
     if (permission === 'media') {

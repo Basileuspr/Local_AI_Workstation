@@ -83,6 +83,9 @@ it('creates exactly eight card pairs and handles an unavailable best-score store
   expect(readMatchBest({ getItem: () => '2' })).toBeNull();
   expect(readMatchBest({ getItem: () => '8' })).toBe(8);
   vi.stubGlobal('localStorage', { getItem: () => null });
-  expect(renderToStaticMarkup(<BreakRoom active={false} />)).toContain('Memory cards');
+  const room = renderToStaticMarkup(<BreakRoom active={false} />);
+  expect(room).toContain('Memory cards');
+  expect(room).toContain('CHIMERA voice synthesizer');
+  expect(room).not.toContain('app://chimera');
   expect(renderToStaticMarkup(<AppUpdateCheck />)).toContain('Check for Updates');
 });

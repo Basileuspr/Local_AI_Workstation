@@ -50,6 +50,12 @@ and offscreen rendering. `machine.js` adapts the pinned MIT core under
 and owns per-cartridge IndexedDB slots. `audio.js` uses the shared app mixer.
 No game download, backend route or recurring paused-worker timer is involved.
 
+Break Room also loads the existing CHIMERA instrument on first expansion.
+`electron/chimera.js` serves its local build on `app://chimera`, a separate
+origin without renderer privileges. `electron/chimeraFrame.js` attaches to
+the instrument's audio engine and exchanges status, volume and pause state
+with `src/components/Chimera.jsx`. No CHIMERA server or backend route is needed.
+
 - Normal desktop API access is loopback-bound and uses a session credential.
   [PC bridge](docs/setup/PC_BRIDGE.md) is a separate, explicitly enabled service.
   [Mobile companion](mobile-companion/docs/SETUP.md) has its own HTTPS/browser

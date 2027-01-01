@@ -1,6 +1,14 @@
 .break-room { display: flex; flex-direction: column; align-items: center; }
-.break-room-arcade { width:min(100%,900px); padding:20px; border:1px solid var(--border-active); border-radius:12px; background:var(--bg-card); margin-bottom:28px; }
-.break-room-arcade>summary { cursor:pointer; font-weight:600; color:var(--accent); }.break-room-arcade[open]>summary { margin-bottom:20px; }
+.break-room-arcade, .break-room-chimera { width:min(100%,900px); flex:none; padding:20px; border:1px solid var(--border-active); border-radius:12px; background:var(--bg-card); margin-bottom:28px; }
+.break-room > details > summary { cursor:pointer; font-weight:600; color:var(--accent); }
+.break-room-arcade[open]>summary { margin-bottom:20px; }
+.break-room-chimera[open] { width:min(100%,1540px); padding:12px; }
+.break-room-chimera[open] > summary { padding:8px; }
+.chimera-tools { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:6px 8px 12px; }
+.chimera-tools p { flex:1 1 230px; font-size:13px; color:var(--text-dim); line-height:1.5; margin:0; }
+.chimera-panel iframe { width:100%; height:clamp(560px, 78dvh, 1080px); border:0; border-radius:8px; vertical-align:top; }
+.chimera-panel:fullscreen { display:flex; flex-direction:column; background:var(--bg-card); padding:8px; }
+.chimera-panel:fullscreen iframe { flex:1; min-height:0; }
 .break-room .learning-heading { width: min(100%, 650px); }
 .match-status { margin: 4px 0 20px; line-height: 1.6; color: var(--text-dim); }
 .match-board { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; width: min(100%, 440px); }

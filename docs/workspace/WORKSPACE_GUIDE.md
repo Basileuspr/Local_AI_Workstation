@@ -259,6 +259,25 @@ catalogs/data owners. Review the owning tool before deleting a file or record.
 [Mobile companion](../../mobile-companion/docs/SETUP.md) each have separate connection
 and persistence boundaries.
 
+## CHIMERA in Break Room
+
+Expand **CHIMERA voice synthesizer** in the desktop app. In **Play**, press
+**Breathe** and drag the tongue or lips to hear the vowel change. Select
+**Speak** to read text aloud, **Sing** to set words to notes, **Bestiary**
+for animal calls or **Beatbox** for percussion. Use **Full screen** for
+more space and Escape to return.
+
+Collapsing CHIMERA or leaving Break Room pauses the sound and keeps the
+instrument open with your edits. Select **Resume sound** to continue.
+CHIMERA uses the system default audio device. It follows Workstation's
+master and Audio channel levels, including mute and solo. Mixer effects
+and recording do not apply. Use the standalone app for external MIDI.
+
+Workstation reads the existing CHIMERA web build in
+`Documents/Chimera/app/dist` on demand. Keep that folder in place.
+No separate server or browser is needed. The embedded instrument has
+its own local storage, separate from the standalone browser session.
+
 ## Break Room: Atari 2600 arcade
 
 Expand **Atari 2600 arcade**, choose a local `.a26`, `.bin` or `.rom` cartridge,

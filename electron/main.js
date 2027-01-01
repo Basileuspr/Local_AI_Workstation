@@ -29,6 +29,7 @@ const { createFaceImports, saveFaceFolder } = require("./faceFiles");
 const { createMaintenance } = require("./maintenance");
 const { clearDesktopStorage, resetDesktopStorage } = require("./maintenanceStorage");
 const { trustedUrl, externalUrl, appAsset, APP_HEADERS } = require("./security");
+const { chimeraResponse, CHIMERA_ENTRY } = require("./chimera");
 const { registerLibraryDownloadIpc } = require('./libraryDownloads');
 const { migratePreferences } = require("./preferenceMigration");
 const { createMediaManager } = require("./mediaManager");
@@ -950,7 +951,7 @@ function rendererQuery() {
 }
 
 /**
- * Serve the built renderer over app://, from the build directory only.
+ * Serve the built renderer on app://local. CHIMERA has its own untrusted origin.
  *
  * Path traversal is refused by resolving the request and confirming it stays
  * inside dist/; anything else 404s rather than reading an arbitrary file.
@@ -960,6 +961,9 @@ function registerAppProtocol() {
     protocol.handle(APP_SCHEME, async (request) => {
         try {
             if (!["GET", "HEAD"].includes(request.method)) return new Response(null, { status: 405 });
+            if (new URL(request.url).hostname === "chimera") {
+                return await chimeraResponse(request.url, app.getPath("documents"), useViteDev ? CONFIG.viteDevUrl : null);
+            }
             const target = new URL(request.url).pathname === "/recovery.html" && trustedUrl(request.url)
                 ? path.join(__dirname, "recovery.html") : appAsset(root, request.url);
             const response = await net.fetch(pathToFileURL(target).toString());
@@ -995,6 +999,7 @@ function guardNavigation(contents) {
         if (externalUrl(url)) void shell.openExternal(url).catch(() => {});
     });
     contents.on("will-frame-navigate", (event) => {
+        if (event.isMainFrame === false && event.url === CHIMERA_ENTRY) return;
         if (!allowed(event.url)) event.preventDefault();
     });
     contents.on("will-attach-webview", (event) => event.preventDefault());

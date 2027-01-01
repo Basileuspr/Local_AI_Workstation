@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { shuffledCards, readMatchBest } from '../memoryMatch';
 import FaceHelp from './FaceHelp';
+import Chimera from './Chimera';
 import MiniPiano from './MiniPiano';
 import './Learning.css';
 import './BreakRoom.css';
@@ -35,6 +36,7 @@ export default function BreakRoom({ active = true }) {
   }
   function restart() { pairLock.current = false; setCards(shuffledCards()); setFlipped([]); setMatched([]); setMoves(0); setPaused(false); setError(''); }
   return <section className="learning-workspace break-room" aria-label="Break Room">
+    <Chimera active={active} />
     <details className="break-room-arcade" onToggle={event=>{const open=event.currentTarget.open;setArcadeOpen(open);if(open)setArcadeVisited(true);}}><summary>Atari 2600 arcade</summary>{arcadeVisited&&<Suspense fallback={<p>Loading arcade…</p>}><AtariArcade active={active&&arcadeOpen}/></Suspense>}</details>
     <MiniPiano active={active} />
     <FaceHelp active={active} />

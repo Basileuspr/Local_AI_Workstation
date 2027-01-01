@@ -111,7 +111,10 @@ export const workspaceControls = {
     ['Copy practice prompt / Export notes & progress', 'Copy a lesson prompt for manual use in chat or download a JSON copy of this course’s notes and progress.'],
   ]]],
   'neural-network': neuralNetworkHelp,
-  'break-room': [['Mini Piano', [
+  'break-room': [['CHIMERA voice synthesizer', [
+    ['Play / Speak / Sing', 'Expand CHIMERA to load the local instrument. In Play, choose Breathe and drag the tongue or lips to shape a sound. Speak reads text aloud. Sing fits words to notes. Bestiary and Beatbox offer animal calls and percussion.'],
+    ['Pause sound / Resume sound', 'Collapsing the panel or leaving Break Room pauses the synth and keeps your edits. Choose Resume sound to continue. The system default output follows Workstation volume and mute and the Audio channel level.'],
+  ]], ['Mini Piano', [
     ['Piano keys', 'Hold a key with your mouse or touch to play; hold several for a chord. Focus a piano key and use Space or Enter, or click the piano and use the letter shortcuts shown on its keys. Shortcuts work while focus stays inside the piano.'],
     ['Audio → notes', 'Select a local audio file, choose a 1–30 second excerpt, tempo, timing grid and detection threshold, then Convert audio to notes. The local Basic Pitch model estimates pitches and chords. Review as piano template opens an editable draft; Save template adds it to the live practice guide. Download MIDI preserves detected timing. Update timing re-snaps existing notes at the chosen BPM and grid. Cancel or leaving Break Room ends conversion.'],
     ['Spotify track reference', 'Attach an official Spotify track link or URI to a template. Listen on Spotify opens the track; Open in Linked Applications selects its Spotify tab and fills the track link. Open Spotify player and press Play there to listen. Return to piano comes back to Break Room. Spotify streams are not downloaded, synchronized with the guide, or analyzed.'],
