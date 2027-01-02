@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { mediaUrl, prepareImageShare, sharePreparedImage } from "./api";
 import "./ImageViewer.css";
 
@@ -7,6 +7,7 @@ const clamp = (value, limit) => Math.max(-limit, Math.min(limit, value));
 
 export function ZoomableImage({ src, alt }) {
   const viewport = useRef(null), image = useRef(null), pointers = useRef(new Map());
+  const hint = useId();
   const current = useRef(fitted());
   const [view, setView] = useState(fitted);
 
@@ -64,8 +65,27 @@ export function ZoomableImage({ src, alt }) {
   function up(event) { pointers.current.delete(event.pointerId); }
   function zoom(factor) { update({ ...current.current, scale: current.current.scale * factor }); }
 
+  function keyboard(event) {
+    if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return;
+    const previous = current.current;
+    const step = 48;
+    switch (event.key) {
+      case "+":
+      case "=": zoom(2); break;
+      case "-": zoom(0.5); break;
+      case "0": reset(); break;
+      case "ArrowLeft": update({ ...previous, x: previous.x + step }); break;
+      case "ArrowRight": update({ ...previous, x: previous.x - step }); break;
+      case "ArrowUp": update({ ...previous, y: previous.y + step }); break;
+      case "ArrowDown": update({ ...previous, y: previous.y - step }); break;
+      default: return;
+    }
+    event.preventDefault();
+  }
+
   return <div className="image-zoom">
-    <div ref={viewport} className="image-zoom-viewport" aria-label="Zoomable image"
+    <div ref={viewport} className="image-zoom-viewport" role="group" tabIndex={0} aria-label="Zoomable image"
+      aria-describedby={hint} onKeyDown={keyboard}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}>
       <img ref={image} src={src} alt={alt} draggable={false} onLoad={reset}
         style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }} />
@@ -76,7 +96,7 @@ export function ZoomableImage({ src, alt }) {
       <button type="button" aria-label="Zoom in" disabled={view.scale >= 8} onClick={() => zoom(2)}>＋</button>
       <button type="button" onClick={reset}>Fit</button>
     </div>
-    <p className="muted">Pinch to zoom · Drag to move</p>
+    <p id={hint} className="muted">Pinch to zoom · Drag to move<br />+ / − to zoom · Arrow keys to pan · 0 to fit</p>
   </div>;
 }
 
@@ -89,7 +109,11 @@ export function VideoPreview({src}) {
 export default function FullImage({ item, onClose }) {
   const dialog = useRef(null);
   const [file, setFile] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState("");
-  useEffect(() => { dialog.current.showModal(); }, []);
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    node.showModal();
+    return () => { if (node.open) node.close(); };
+  }, []);
   async function share() {
     setBusy(true); setError("");
     try { if (file) await sharePreparedImage(file); else setFile(await prepareImageShare(item)); }

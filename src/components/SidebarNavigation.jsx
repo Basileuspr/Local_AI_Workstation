@@ -21,8 +21,12 @@ export default function SidebarNavigation({ activeTab, onSelect }) {
   const [query, setQuery] = useState("");
   const [paneSize, setPaneSize] = useState(loadSidebarNavigationSize);
   const [resizing, setResizing] = useState(false);
+  const [scrollUtilities, setScrollUtilities] = useState(false);
   const [navigationBounds, setNavigationBounds] = useState({ max: 640, default: 400, height: 400 });
   const navigation = useRef(null);
+  const body = useRef(null);
+  const sectionsList = useRef(null);
+  const utilities = useRef(null);
   const searchInput = useRef(null);
   const arrangeButton = useRef(null);
   const sections = orderedSections(order);
@@ -50,11 +54,16 @@ export default function SidebarNavigation({ activeTab, onSelect }) {
       const max = Math.max(120, Math.floor(parent.id === "sidebar" ? parent.clientHeight - otherHeight - reserve - 10 : window.innerHeight * .85));
       const defaultHeight = Math.min(max, Math.floor(window.innerHeight * .6));
       const height = Math.round(nav.getBoundingClientRect().height);
+      // In a short pane the fixed utility grid can take the entire viewport.
+      // Keep search pinned, and share one scrollbar until three tool rows fit.
+      setScrollUtilities(!!utilities.current && body.current.clientHeight - utilities.current.offsetHeight < 112);
       setNavigationBounds(current => current.max === max && current.default === defaultHeight && current.height === height
         ? current : { max, default: defaultHeight, height });
     };
     const observer = new ResizeObserver(measure);
     observer.observe(nav); observer.observe(parent);
+    observer.observe(body.current);
+    if (utilities.current) observer.observe(utilities.current);
     [...parent.children].filter(node => node !== nav && node.id !== "sidebar-content").forEach(node => observer.observe(node));
     measure();
     window.addEventListener("resize", measure);
@@ -72,14 +81,42 @@ export default function SidebarNavigation({ activeTab, onSelect }) {
   // reveal the selected tool just like a click in this menu does.
   useEffect(() => { setOpenGroup(selectedGroup); setQuery(""); }, [activeTab, selectedGroup]);
   useEffect(() => {
-    const current = navigation.current?.querySelector(`#sidebar-group-${openGroup} [aria-current="page"]`);
+    const list = scrollUtilities ? body.current : sectionsList.current;
+    if (searching) { list.scrollTop = 0; return; }
+    // Opening a different group must not pull the user back to a utility.
+    const group = list.querySelector(`#sidebar-group-${openGroup}`);
+    const current = group ? group.querySelector('[aria-current="page"]') || group.querySelector('.sidebar-nav-item')
+      : list.querySelector('.sidebar-utilities [aria-current="page"]');
     if (!current) return;
-    // Reveal the selected button inside the tab pane without moving the chat.
-    const body = navigation.current.querySelector('.sidebar-nav-sections');
-    const visibleItem = current.getBoundingClientRect(), visibleBody = body.getBoundingClientRect();
-    if (visibleItem.top < visibleBody.top) body.scrollTop -= visibleBody.top - visibleItem.top;
-    else if (visibleItem.bottom > visibleBody.bottom) body.scrollTop += visibleItem.bottom - visibleBody.bottom;
-  }, [activeTab, openGroup, searching, navigationBounds.height]);
+    // Only scroll this menu. Preserve the draft and position of the workspace.
+    const visibleItem = current.getBoundingClientRect(), visibleBody = list.getBoundingClientRect();
+    if (visibleItem.top < visibleBody.top || visibleItem.bottom > visibleBody.bottom) {
+      list.scrollTop += visibleItem.top - visibleBody.top - (visibleBody.height - visibleItem.height) / 2;
+    }
+  }, [activeTab, openGroup, query, searching, navigationBounds.height, scrollUtilities]);
+
+  function handleSearchKey(event) {
+    if (arranging || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const input = event.target === searchInput.current;
+    if (event.key === "Escape" && query) {
+      event.preventDefault(); event.stopPropagation(); setQuery(""); searchInput.current.focus();
+      return;
+    }
+    if (!searching || !resultCount) return;
+    if (input && event.key === "Enter") {
+      event.preventDefault(); selectItem(visibleSections[0].items[0].id);
+      return;
+    }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    if (input && (event.key === "Home" || event.key === "End")) return;
+    const buttons = [...sectionsList.current.querySelectorAll('.sidebar-nav-item')];
+    const index = buttons.indexOf(event.target);
+    if (!input && index < 0) return;
+    event.preventDefault();
+    const next = event.key === "Home" ? buttons[0] : event.key === "End" ? buttons.at(-1)
+      : event.key === "ArrowDown" ? buttons[index + 1] : input ? buttons.at(-1) : buttons[index - 1];
+    (next || searchInput.current).focus();
+  }
 
   function selectItem(id) {
     const focusResult = searching && navigation.current?.querySelector('.sidebar-nav-sections')?.contains(document.activeElement);
@@ -104,17 +141,11 @@ export default function SidebarNavigation({ activeTab, onSelect }) {
 
   return <><nav id="sidebar-tool-navigation" ref={navigation} className={`sidebar-navigation${resizing ? " sidebar-menu-resizing" : ""}`} aria-label="Workstation tools"
     style={{ maxHeight: `${navigationLimit}px`, height: paneSize.expanded || paneSize.height !== null ? `${navigationLimit}px` : undefined }}
-    onKeyDown={event => {
-      if (event.key === "Escape" && query && !arranging) { event.preventDefault(); event.stopPropagation(); setQuery(""); searchInput.current?.focus(); }
-    }}>
+    onKeyDown={handleSearchKey}>
     <div className="sidebar-nav-header"><div className="sidebar-nav-toolbar"><div className="sidebar-tab-search">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10" cy="10" r="6" /><path d="m15 15 6 6" /></svg>
-      <input ref={searchInput} type="text" aria-label="Find a tab" placeholder="Find a tab…" value={query} autoComplete="off" spellCheck={false}
-        aria-controls="sidebar-tab-sections" onChange={event => setQuery(event.target.value)}
-        onKeyDown={event => {
-          if (searching && event.key === "Enter" && resultCount) { event.preventDefault(); selectItem(visibleSections[0].items[0].id); }
-          else if (searching && event.key === "ArrowDown" && resultCount) { event.preventDefault(); navigation.current.querySelector('.sidebar-nav-sections .sidebar-nav-item')?.focus(); }
-        }} />
+      <input ref={searchInput} type="text" data-no-emoji="true" aria-label="Find a tab" placeholder="Find a tab…" value={query} autoComplete="off" spellCheck={false}
+        aria-controls="sidebar-tab-sections" onChange={event => setQuery(event.target.value)} />
       {query && <button type="button" aria-label="Clear tab search" onClick={() => { setQuery(""); searchInput.current?.focus(); }}>×</button>}
     </div><button className="sidebar-expand-tabs" type="button" aria-label={paneSize.expanded ? "Collapse tab pane" : "Expand tab pane"}
       aria-pressed={paneSize.expanded} aria-controls="sidebar-tab-sections" title={paneSize.expanded ? "Restore tab pane height" : "Expand tabs to the available sidebar height"}
@@ -122,12 +153,19 @@ export default function SidebarNavigation({ activeTab, onSelect }) {
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
         {paneSize.expanded ? <path d="m4 2 4 4 4-4M4 14l4-4 4 4" /> : <path d="m4 6 4-4 4 4M4 10l4 4 4-4" />}
       </svg>
-    </button><button ref={arrangeButton} className="sidebar-arrange-tabs" type="button" aria-label="Arrange tabs" title="Arrange tabs" onClick={() => setArranging(true)}>Arrange</button></div>
-    <span className="sidebar-search-status" role="status">{searching ? `${resultCount} ${resultCount === 1 ? "tab" : "tabs"} found` : ""}</span>
-    {!searching && <div className="sidebar-utilities">{sections.find(section => section.id === 'utilities').items.map(itemButton)}</div>}
+    </button><button ref={arrangeButton} className="sidebar-arrange-tabs" type="button" aria-label="Arrange tabs" title="Arrange tabs" onClick={() => setArranging(true)}>
+      <span>Arrange</span>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M2 3h6M2 8h6M2 13h6M12 2v12M10 4l2-2 2 2M10 12l2 2 2-2" />
+      </svg>
+    </button></div>
+    <span className="sidebar-search-status" role="status">{searching && resultCount > 0 ? `${resultCount} ${resultCount === 1 ? "tab" : "tabs"} · ↑↓ · Enter to open` : ""}</span>
     </div>
-    {searching && !resultCount && <p className="sidebar-no-tabs">No tabs found. Try another name.</p>}
-    <div id="sidebar-tab-sections" className={`sidebar-nav-sections${searching ? " is-searching" : ""}`}>{visibleSections.map(group => {
+    <div ref={body} className={`sidebar-nav-body${scrollUtilities ? " scroll-utilities" : ""}`}>
+    {!searching && <div ref={utilities} className="sidebar-utilities">{sections.find(section => section.id === 'utilities').items.map(itemButton)}</div>}
+    <div id="sidebar-tab-sections" ref={sectionsList} className={`sidebar-nav-sections${searching ? " is-searching" : ""}`}>
+    {searching && !resultCount && <p className="sidebar-no-tabs" role="status">No tabs found. Try another name.</p>}
+    {visibleSections.map(group => {
       if (searching) return <div className="sidebar-search-group" key={group.id}>
         <div className="sidebar-search-heading">{group.label}</div>{group.items.map(itemButton)}
       </div>;
@@ -145,7 +183,7 @@ export default function SidebarNavigation({ activeTab, onSelect }) {
           <div id={`sidebar-group-list-${group.id}`} className="sidebar-group-list">{group.items.map(itemButton)}</div>
         </div>
       </div>;
-    })}</div>
+    })}</div></div>
     {arranging && <TabOrderEditor value={order} onClose={closeArrangement} onSave={value => { setOrder(value); closeArrangement(); }} />}
 
   </nav><ResizableDivider label="Resize tab pane and collections" orientation="horizontal" className="sidebar-navigation-divider"

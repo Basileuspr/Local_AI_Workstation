@@ -25,7 +25,26 @@
 .image-batch table { border-collapse: collapse; width: 100%; font-size: .8rem; }
 .image-batch th, .image-batch td { padding: 8px; text-align: left; border-bottom: 1px solid var(--line); }
 .batch-members { display: grid; gap: 12px; margin: 0; padding-left: 22px; font-size: .85rem; }
+.companion-more { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; }
 .companion-more summary { color: var(--muted); font-size: .85rem; }
+.companion-more > summary { color: var(--text); font-weight: 550; }
+.companion-more summary span { margin-inline-start: 10px; font-size: .78rem; font-weight: 400; color: var(--muted); }
+.companion-more[open] > summary span { display: none; }
+.companion-more[open] { padding-bottom: 8px; }
+.companion-more > button { width: 100%; color: var(--accent); }
+.conversation-controls .session-picker button { flex: 1; }
+.companion .section-heading h2 { overflow-wrap: anywhere; }
+.companion .messages:has(> .empty:only-child) { min-height: 0; margin: 12px 0; }
+.companion .messages > .empty { padding: 4px 0; text-align: left; }
+@media (max-height: 760px) {
+  .companion > header { padding-top: 12px; padding-bottom: 4px; }
+  .companion > .connection-status { padding-bottom: 4px; min-height: 20px; }
+  .companion > main { gap: 12px; }
+  .companion .composer { padding: 12px; }
+}
+@media (min-width: 560px) {
+  .conversation-controls .session-picker button { flex: none; }
+}
 .character-intake, .character-picker, .character-form, .character-references { display: grid; gap: 16px; min-width: 0; }
 .character-intake .section-heading { margin-bottom: 0; }
 .character-intake .row > label { flex: 1; min-width: 140px; }

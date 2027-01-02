@@ -9,17 +9,20 @@
   scrollbar-width: thin;
   scrollbar-color: var(--border-active) transparent;
 }
-.sidebar-nav-header { flex: 0 0 auto; }
+.sidebar-nav-header { flex: 0 0 auto; container-type: inline-size; }
+.sidebar-nav-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: clip; }
+.sidebar-nav-body.scroll-utilities { overflow-y: auto; overscroll-behavior-y: contain; }
+.sidebar-nav-body.scroll-utilities, .sidebar-nav-sections { scrollbar-width: thin; scrollbar-color: var(--border-active) transparent; }
+.scroll-utilities .sidebar-nav-sections { flex: none; overflow: visible; }
 .sidebar-nav-sections { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
 .sidebar-nav-sections > * { flex: 0 0 auto; }
 .sidebar-nav-group.is-open { display: flex; flex-direction: column; flex: 0 0 auto; min-height: 0; }
 .sidebar-nav-group > .sidebar-group-toggle { flex: none; }
-.sidebar-utilities { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding-bottom: 4px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
+.sidebar-utilities { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding-bottom: 4px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
 .sidebar-navigation button { font-family: var(--font-body); cursor: pointer; }
 .sidebar-nav-item { display: block; width: 100%; min-width: 0; min-height: 30px; padding: 5px 8px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--text-dim); text-align: left; font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sidebar-utilities .sidebar-nav-item { padding: 5px 4px; text-align: center; font-size: 12px; }
+.sidebar-utilities .sidebar-nav-item { padding: 5px 4px; text-align: center; font-size: 12px; white-space: normal; overflow-wrap: anywhere; line-height: 16px; }
 .sidebar-utilities .sidebar-nav-item:last-child:nth-child(odd) { grid-column: 1 / -1; }
-.sidebar-utilities .sidebar-nav-item[data-sidebar-route="design-programming"] { grid-column: 1 / -1; white-space: normal; }
 .sidebar-group-list .sidebar-nav-item { height: 100%; padding: 6px 8px; border-color: var(--border); background: var(--bg-input); font-size: 12px; line-height: 16px; white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
 .sidebar-nav-item:hover { background: var(--bg-card); color: var(--text); }
 .sidebar-nav-item[aria-current="page"] { background: var(--accent-dim); color: var(--accent); border-color: var(--border-active); font-weight: 600; box-shadow: inset 3px 0 var(--accent); }
@@ -51,6 +54,12 @@
 .sidebar-expand-tabs:hover, .sidebar-expand-tabs[aria-pressed="true"] { background: var(--accent-dim); color: var(--accent); }
 .sidebar-arrange-tabs { flex: none; min-height: 30px; padding: 4px 5px; border: none; border-radius: 4px; background: transparent; color: var(--text-dim); font-size: 11px; }
 .sidebar-arrange-tabs:hover { background: var(--bg-card); color: var(--text); }
+.sidebar-arrange-tabs > svg { display: none; }
+@container (max-width: 210px) {
+  .sidebar-nav-toolbar { gap: 2px; }
+  .sidebar-arrange-tabs > span, .sidebar-tab-search > svg { display: none; }
+  .sidebar-arrange-tabs > svg { display: block; }
+}
 .sidebar-tab-search { display: flex; flex: 1; min-width: 0; align-items: center; gap: 6px; min-height: 30px; padding: 0 7px; border: 1px solid var(--border); border-radius: 6px; color: var(--text-dim); background: var(--bg-input); }
 .sidebar-tab-search:focus-within { border-color: var(--accent); }
 .sidebar-tab-search > svg { flex: none; }
@@ -58,7 +67,8 @@
 .sidebar-tab-search input::placeholder { color: var(--text-muted); }
 .sidebar-tab-search button { flex: none; width: 24px; height: 26px; padding: 0; border: none; border-radius: 4px; background: transparent; color: var(--text-dim); font-size: 18px; }
 .sidebar-tab-search button:hover { background: var(--bg-card); color: var(--text); }
-.sidebar-search-status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sidebar-search-status:not(:empty) { display: block; margin: 0 0 5px; font-size: 11px; line-height: 15px; color: var(--text-dim); }
+.sidebar-search-group .sidebar-nav-item { white-space: normal; overflow-wrap: anywhere; }
 .sidebar-search-group + .sidebar-search-group { margin-top: 6px; }
 .sidebar-search-heading { padding: 4px 8px; color: var(--text-dim); font-size: 11px; font-weight: 600; }
 .sidebar-no-tabs { margin: 8px; color: var(--text-dim); font-size: 12px; line-height: 1.5; }

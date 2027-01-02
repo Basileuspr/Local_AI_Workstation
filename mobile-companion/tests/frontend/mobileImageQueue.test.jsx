@@ -106,3 +106,18 @@ it("allows image submissions behind chat work and displays the server's queue-ca
   expect(document.querySelector('[role="alert"]').textContent).toContain("eight outstanding jobs");
   expect(submissions).toHaveLength(1);
 });
+
+it("returns to the conversation controls on tab changes without losing the Create draft or jumping on refresh", async () => {
+  await mount();
+  const scroll = vi.fn();
+  vi.stubGlobal("scrollTo", scroll);
+  await click("◌Chat");
+  expect(document.querySelector(".messages .empty").textContent).toContain("Send a message");
+  expect(scroll).toHaveBeenCalledWith(0, 0);
+  await act(async () => vi.advanceTimersByTimeAsync(2100));
+  expect(scroll).toHaveBeenCalledTimes(1);
+  await click("✧Create");
+  expect(scroll).toHaveBeenCalledTimes(2);
+  await submit();
+  expect(submissions[0].payload.prompt).toBe("A scene");
+});

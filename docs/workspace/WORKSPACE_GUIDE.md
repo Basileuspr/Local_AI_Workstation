@@ -4,6 +4,17 @@ Use navigation to open a tool, the side pane to keep a second workspace visible,
 and each tool’s **Info** control for its local instructions. Detailed workflows
 have one owner in the [documentation index](../README.md).
 
+## Find a tool
+
+Type in **Find a tab** to search all groups. Press Enter to open the first
+result or use the arrow keys to choose one. Within the results, Home and End
+jump to the first and last options. Escape clears the search.
+
+Use **Arrange** to move frequently used tabs higher. On narrow sidebars, look
+for the list with up and down arrows next to the expand button. In short tab
+panes, scroll above the groups to reach Dashboard and the other utilities.
+Double-click the divider below the groups to restore the default height.
+
 ## Application lifecycle
 
 Close (X), Alt+F4 and File → Exit quit the desktop and stop its owned backend.

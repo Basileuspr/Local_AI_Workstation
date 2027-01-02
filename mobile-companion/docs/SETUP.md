@@ -94,6 +94,9 @@ Reviewed models also show a **Model settings guide**. Selecting a recipe preview
 its values; **Apply preset** explicitly updates only the listed controls. Image
 and video forms use the same guide. See [recipe evidence and limits](../../docs/chat/CHAT_GUIDE.md#model-setting-guides).
 
+Switching between Chat, Create, Gallery and Jobs takes you to the top of that
+screen. Your unsent message and image prompt stay in their fields.
+
 **New** asks for a conversation name. **Rename** updates the selected conversation's
 name on both phone and desktop, preserving its messages and images. A stale rename
 asks you to reload/retry rather than overwriting newer work.
@@ -121,6 +124,8 @@ when another image fails or is cancelled. Disconnects do not cancel accepted wor
 after an interruption, inspect the conversation and Gallery before submitting anew.
 
 Gallery supports original-image viewing, gestures, download and supported sharing.
+With a keyboard, focus the open image and use **+** or **−** to zoom, the arrow
+keys to pan and **0** to fit the original in the viewer.
 The native Android viewer and a browser have different platform capabilities.
 Private API responses/media are excluded from the shell’s offline cache; pairing
 does not mean private work is available offline.

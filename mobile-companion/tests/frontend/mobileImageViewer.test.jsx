@@ -36,6 +36,26 @@ async function click(label) {
 const transform = () => document.querySelector(".image-zoom-viewport img").style.transform;
 const zoom = () => document.querySelector('[aria-label="Image zoom"]').textContent;
 
+it("supports keyboard zoom, bounded panning and fit without intercepting browser zoom", async () => {
+  const viewport = await mount();
+  expect(viewport.getAttribute("tabindex")).toBe("0");
+  async function key(key, ctrlKey = false) {
+    const event = new window.Event("keydown", { bubbles: true, cancelable: true });
+    Object.assign(event, { key, ctrlKey });
+    await act(async () => viewport.dispatchEvent(event));
+    return event.defaultPrevented;
+  }
+  expect(await key("+", true)).toBe(false);
+  expect(zoom()).toBe("100%");
+  expect(await key("+")).toBe(true);
+  expect(zoom()).toBe("200%");
+  for (let i = 0; i < 5; i++) await key("ArrowRight");
+  expect(transform()).toBe("translate(-150px, 0px) scale(2)");
+  await key("0");
+  expect(transform()).toBe("translate(0px, 0px) scale(1)");
+  expect(await key("Tab")).toBe(false);
+});
+
 it("pinches around the fingers, then pans with the remaining finger within the visible image bounds", async () => {
   await mount();
   await pointer("pointerdown", 1, 100); await pointer("pointerdown", 2, 200);

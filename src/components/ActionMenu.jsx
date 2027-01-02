@@ -10,9 +10,23 @@ export default function ActionMenu({label = 'More actions', title, actions}) {
   const available = actions.filter(Boolean);
   function position() { placePopover(trigger.current, panel.current); }
   function close() { panel.current?.hidePopover(); trigger.current?.focus({preventScroll:true}); }
-  function toggle() {
+  function focusAction(button) {
+    if (!button) return;
+    button.focus({preventScroll:true});
+    // Only scroll this bounded menu, not the surrounding workspace.
+    const menu = panel.current;
+    const item = button.getBoundingClientRect(), bounds = menu.getBoundingClientRect();
+    if (item.top < bounds.top + 4) menu.scrollTop += item.top - bounds.top - 4;
+    else if (item.bottom > bounds.bottom - 4) menu.scrollTop += item.bottom - bounds.bottom + 4;
+  }
+  function show(edge) {
+    panel.current.showPopover();
+    position();
+    if (edge) focusAction([...panel.current.querySelectorAll('button:not(:disabled)')].at(edge === 'last' ? -1 : 0));
+  }
+  function toggle(event) {
     if (panel.current?.matches(':popover-open')) close();
-    else { panel.current?.showPopover(); position(); }
+    else show(event.detail === 0 ? 'first' : null);
   }
   useEffect(() => {
     if (!open) return;
@@ -27,12 +41,16 @@ export default function ActionMenu({label = 'More actions', title, actions}) {
     if (event.key === 'ArrowUp') next = (index - 1 + buttons.length) % buttons.length;
     if (event.key === 'Home') next = 0;
     if (event.key === 'End') next = buttons.length - 1;
-    if (next !== undefined) { event.preventDefault(); buttons[next].focus({preventScroll:true}); }
+    if (next !== undefined) { event.preventDefault(); focusAction(buttons[next]); }
   }
   return <span className="action-menu">
     <button ref={trigger} type="button" className="action-menu-trigger" title={title || label}
       aria-expanded={open} aria-controls={id} disabled={!available.length} onClick={toggle}
-      onKeyDown={event => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); panel.current.showPopover(); position(); const buttons = panel.current.querySelectorAll('button:not(:disabled)'); (event.key === 'ArrowUp' ? buttons[buttons.length - 1] : buttons[0])?.focus({preventScroll:true}); } }}>
+      onKeyDown={event => {
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+        event.preventDefault();
+        show(event.key === 'ArrowUp' ? 'last' : 'first');
+      }}>
       {label} <span aria-hidden="true">⌄</span>
     </button>
     <div id={id} ref={panel} popover="auto" className="action-menu-panel" role="group" aria-label={label}
