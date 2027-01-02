@@ -17,7 +17,7 @@ import ProtectedImage from "../ImagePrivacy";
 import ImageItemActions from "./ImageItemActions";
 import BulkActions, { SelectionCheckbox } from "./BulkActions";
 import { useSelection, useBatchAction } from "../useSelection";
-import CollectionPager from "./CollectionPager";
+import { PagedResults } from "./CollectionPager";
 import ImageTagButtons from "./ImageTagButtons";
 import ImageReviewMetadata from "./ImageReviewMetadata";
 import FileImagesDialog from "./ImageFolderTools";
@@ -110,6 +110,8 @@ export default function ImageReview({ active }) {
   });}
   return <section className="image-review" aria-label="Image Review">
     <header className="review-page-heading"><div><h1>Image Review</h1><p>Review images, add notes, and keep your favorites.</p></div></header>
+    <PagedResults label="review images" page={currentPage} pages={pages} onChange={setPage}>
+      {(above, below) => <>
     <ScrollToolbar label="Image Review controls">
     <nav className="review-view-switcher" aria-label="Review tools">
       {[['images','Images'],['classify','People & scenes'],['organize','Organize files']].map(([key,label])=><button type="button" key={key} aria-pressed={view===key} onClick={()=>setView(key)}>{label}</button>)}
@@ -146,7 +148,7 @@ export default function ImageReview({ active }) {
       ...(folder !== "pending" ? [{ label: "Return selected to review", onClick: items => batch.run({ items, selection, action: image => api.edit(image.id, { rating: null }), verb: "Returned to review:", after: api.changed }) }] : []),
       { label: "Delete selected copies", danger: true, onClick: items => batch.run({ items, selection, action: image => api.remove(image.id), confirm: "Delete " + items.length + " library copies? Original files and source chats/workflows are unchanged.", verb: "Deleted copies:", after: api.changed }) },
     ]} />
-    {pages > 1 && <CollectionPager label="review images" page={currentPage} pages={pages} onChange={setPage} />}
+        {above}
     </div>
     </ScrollToolbar>
     <div hidden={view !== 'images'}>
@@ -157,7 +159,10 @@ export default function ImageReview({ active }) {
       <div className="review-destinations"><button type="button" disabled={busy||batch.busy} onClick={()=>fileReviewed([image])}>Add to folder</button><details className="review-card-more"><summary>More</summary><button type="button" disabled={busy||batch.busy||!destinations||!canReadReviewImage(image)} onClick={()=>take(image,'editor')}>Edit Image</button><button type="button" disabled={busy||batch.busy||!destinations||!canReadReviewImage(image)} onClick={()=>take(image,'workflow')}>Start Workflow</button></details></div>
       {selection.has(image) && canReadReviewImage(image) && <ImageItemActions image={image} />}
     </div>)}</div>
+      {below}
     </div>
+      </>}
+    </PagedResults>
     <div hidden={view !== 'classify'}><VisualReview embedded source="library" active={active&&view==='classify'} ids={(selection.enabled ? selection.items : filtered.slice(currentPage*size,(currentPage+1)*size)).map(image=>image.id)} onChanged={()=>{api.changed();library.refresh();}} /></div>
     <div hidden={view !== 'organize'}><ReviewWorkflow embedded source="library" active={active&&view==='organize'} ids={selection.items.map(image=>image.id)} onChanged={()=>{api.changed();library.refresh();}} /></div>
     {filing && <FileImagesDialog images={filing} folders={library.folders} onClose={() => setFiling(null)} />}

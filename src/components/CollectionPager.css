@@ -6,6 +6,8 @@ nav.collection-pager {
   justify-content: center;
   min-width: 0;
   max-width: 100%;
+  margin-block: 8px;
+  flex-shrink: 0;
   gap: 6px;
 }
 .collection-pager .pager-pair {
@@ -28,3 +30,4 @@ nav.collection-pager {
 @media (max-width: 460px) {
   .collection-pager .pager-pair:nth-last-child(2) { order: -1; flex-basis: 100%; justify-content: center; }
 }
+.scroll-toolbar .collection-pager { margin-block: 0; }

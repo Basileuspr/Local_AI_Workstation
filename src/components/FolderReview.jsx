@@ -1,4 +1,4 @@
-import CollectionPager from "./CollectionPager";
+import { PagedResults } from "./CollectionPager";
 import ScrollToolbar from './ScrollToolbar';
 import { useEffect, useRef, useState } from 'react';
 import { sharedPollingObserver } from '../polling';
@@ -117,8 +117,10 @@ export default function FolderReview({ active = true, models = [], defaultModel 
       {review.status === 'interrupted' && <p>App stopped before completion. Start a new review to read the remaining files.</p>}
     </div>}
     {report && <details open className="folder-review-report"><summary>Full report</summary><button type="button" onClick={() => act(() => navigator.clipboard.writeText(report))}>Copy report</button><pre>{report}</pre></details>}
-    {files && <><h2>Per-file findings</h2><FolderReviewFiles items={files.items}/>
-      {files.total > 50 && <div className="folder-review-actions"><CollectionPager label="folder entries" page={Math.floor(offset / 50)} pages={Math.ceil(files.total / 50)} onChange={value => setOffset(value * 50)}>{offset + 1}–{Math.min(offset + 50, files.total)} of {files.total} entries</CollectionPager></div>}
+    {files && <><h2>Per-file findings</h2>
+    <PagedResults label="folder entries" page={Math.floor(offset / 50)} pages={Math.ceil(files.total / 50)} onChange={value => setOffset(value * 50)} summary={<>{offset + 1}–{Math.min(offset + 50, files.total)} of {files.total} entries</>}>
+      <FolderReviewFiles items={files.items}/>
+    </PagedResults>
     </>}
 
   </section>;

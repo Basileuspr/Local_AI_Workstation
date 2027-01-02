@@ -1,4 +1,4 @@
-import CollectionPager from "./CollectionPager";
+import { PagedResults } from "./CollectionPager";
 import PaneDialog from './PaneDialog';
 import ScrollToolbar from './ScrollToolbar';
 import {useRangeSelection} from '../useRangeSelection';
@@ -41,14 +41,16 @@ export function LibraryPicker({ images, onImport, onClose, busy }) {
     <header><div><h2>Choose source images</h2></div><button disabled={busy} onClick={onClose}>Close</button></header>
     <label>Search images<input value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} /></label>
     <ThumbnailRetryButton />
-    <div className="character-source-grid">{visible.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((item, index) => {
-      const key = item.key;
-      return <button key={key} type="button" aria-pressed={chosen.has(key)} aria-label={`Select ${item.name}`} disabled={busy || (!chosen.has(key) && chosen.size >= 100)} onMouseDown={preventSelectionText} onClick={event => sourceRange.toggle(key,event)}>
-        <ImageThumbnail src={item.url} alt="" loading="lazy" /><span>{item.name || `Image ${index + 1}`}</span>
-      </button>;
-    })}</div>
-    {!visible.length && <p>No matching library images. You can also import files or a folder.</p>}
-    <footer><CollectionPager label="character images" page={page} pages={Math.ceil(visible.length / PAGE_SIZE)} onChange={setPage} /><span>{chosen.size} selected</span>
+    <PagedResults label="character images" page={page} pages={Math.ceil(visible.length / PAGE_SIZE)} onChange={setPage}>
+      <div className="character-source-grid">{visible.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((item, index) => {
+        const key = item.key;
+        return <button key={key} type="button" aria-pressed={chosen.has(key)} aria-label={`Select ${item.name}`} disabled={busy || (!chosen.has(key) && chosen.size >= 100)} onMouseDown={preventSelectionText} onClick={event => sourceRange.toggle(key,event)}>
+          <ImageThumbnail src={item.url} alt="" loading="lazy" /><span>{item.name || `Image ${index + 1}`}</span>
+        </button>;
+      })}</div>
+      {!visible.length && <p>No matching library images. You can also import files or a folder.</p>}
+    </PagedResults>
+    <footer><span>{chosen.size} selected</span>
       <button className="character-primary" disabled={busy || !chosen.size} onClick={() => onImport(images.filter(item => chosen.has(item.key)).map(item => item.source))}>{busy ? "Importing…" : "Import selected"}</button></footer>
   </PaneDialog>;
 }
@@ -203,9 +205,10 @@ export default function CharacterStudio({ active, openDataset }) {
         <main className="character-content">
           {catalog && <CharacterFocus dataset={dataset} reference={focus} catalog={catalog} description={focusNotes} onDescription={setFocusNotes} onEdit={() => setEditor(focus)} onClear={clearFocus} onDraw={drawFocus} disabled={disabled || !source || running} />}
           <section className="character-source-section"><h2>Source images</h2>{sourceRemoval.toolbar}{!!(removedSources.length || removedSelections.length) && <button onClick={()=>{setRemovedSources([]);setRemovedSelections([]);}}>Restore removed images</button>}
-            <div className="character-source-strip">{workingSources.slice(sourcePage * PAGE_SIZE, (sourcePage + 1) * PAGE_SIZE).map(item => <div key={item.id}><button type="button" aria-pressed={sourceId === item.id} aria-label={`Use source ${item.name}`} onClick={() => setSourceId(item.id)}><ImageThumbnail src={api.sourceUrl(datasetId, item.id, true)} alt="" loading="lazy" /><span>{item.name}</span><small>{item.analysis ? "Analyzed" : "Not analyzed"}</small></button>{sourceRemoval.controls(item,item.name)}</div>)}</div>
-            {!dataset.sources.length && <p className="character-help">Import images to begin. Originals are kept for later adjustments.</p>}
-            {workingSources.length > PAGE_SIZE && <div className="character-actions"><CollectionPager label="sources" page={sourcePage} pages={Math.ceil(workingSources.length / PAGE_SIZE)} onChange={setSourcePage} /></div>}
+            <PagedResults label="sources" page={sourcePage} pages={Math.ceil(workingSources.length / PAGE_SIZE)} onChange={setSourcePage}>
+              <div className="character-source-strip">{workingSources.slice(sourcePage * PAGE_SIZE, (sourcePage + 1) * PAGE_SIZE).map(item => <div key={item.id}><button type="button" aria-pressed={sourceId === item.id} aria-label={`Use source ${item.name}`} onClick={() => setSourceId(item.id)}><ImageThumbnail src={api.sourceUrl(datasetId, item.id, true)} alt="" loading="lazy" /><span>{item.name}</span><small>{item.analysis ? "Analyzed" : "Not analyzed"}</small></button>{sourceRemoval.controls(item,item.name)}</div>)}</div>
+              {!dataset.sources.length && <p className="character-help">Import images to begin. Originals are kept for later adjustments.</p>}
+            </PagedResults>
             {source && <><div className="character-actions"><strong>{source.name}</strong><button disabled={disabled || !catalog} onClick={drawFocus}>Draw a selection</button><button disabled={disabled || !catalog} onClick={() => setEditor(newSelection(source.id, "custom"))}>Select any area</button></div><CaptionEditor key={source.id} source={source} busy={disabled} onSave={caption => guard(async () => accept(await api.saveCaption(current.current, source.id, caption)))} />{source.analysis?.warnings?.length > 0 && <p className="character-flags">{source.analysis.warnings.join(" · ")}</p>}</>}
           </section>
           <details className="character-analysis" open><summary>Suggest regions and viewing angles</summary>
@@ -225,14 +228,16 @@ export default function CharacterStudio({ active, openDataset }) {
             <label>Review state<select value={filters.state} onChange={event => setFilters(value => ({ ...value, state: event.target.value }))}><option value="">All selections</option><option value="pending">Not yet reviewed</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option></select></label>
           </div><label className="character-inline-check"><input type="checkbox" checked={onlySource} onChange={event => setOnlySource(event.target.checked)} />Current source image only</label>
             <div className="character-actions"><button disabled={!visible.length} onClick={() => setSelected(new Set(visible.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(item => item.id)))}>Select this page</button><button disabled={!selected.size} onClick={() => setSelected(new Set())}>Clear selection</button><button disabled={disabled || running || !selected.size} onClick={()=>removeSelections([...selected])}>Remove selected from view</button><span>{selected.size} selected · {visible.length} matching</span>{["accepted", "rejected", "pending"].map(state => <button key={state} disabled={disabled || !selected.size} onClick={() => decide(state)}>{state === "accepted" ? "Accept" : state === "rejected" ? "Reject" : "Review later"}</button>)}</div>
-            </ScrollToolbar><div className="character-selection-grid">{visible.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(item => <article key={item.id} className={`character-tile ${item.state} ${item.id === focusId ? "focus-reference" : ""}`}>
-              <label className="character-tile-select"><input type="checkbox" aria-label={`Select ${catalog.parts[item.part]} ${item.detail}`} checked={selected.has(item.id)} onMouseDown={preventSelectionText} onClick={event => regionRange.toggle(item.id,event)} onChange={() => {}} /><span>{item.state === "pending" ? "Unreviewed" : item.state}</span></label>
-              <button className="character-tile-image" type="button" onMouseDown={preventSelectionText} onClick={event => hasSelectionModifier(event) ? regionRange.toggle(item.id,event) : setEditor(item)} aria-label={`Review ${catalog.parts[item.part]} ${item.detail}`}><ImageThumbnail src={api.cropUrl(datasetId, item.id, dataset.revision)} alt={`${catalog.parts[item.part]} crop`} loading="lazy" /></button>
-              {selected.has(item.id) && <MediaCardActions image={{ id: item.id, name: `${catalog.parts[item.part]} ${item.detail} crop`, url: api.cropUrl(datasetId, item.id, dataset.revision) }} />}
-              <button disabled={disabled || running} onClick={()=>removeSelections([item.id])}>Remove from view</button><div className="character-tile-info"><strong>{catalog.parts[item.part]}{item.detail ? ` · ${item.detail}` : ""}</strong><span>{catalog.sides[item.side]} · {catalog.views[item.view]}</span><small>{dataset.sources.find(source => source.id === item.source_id)?.name}</small><small>{item.export_mode === "both" ? "Full image + crop" : item.export_mode === "full" ? "Full image only" : "Crop only"}</small>{item.flags.length > 0 && <small className="character-flags">{item.flags.join(" · ")}</small>}{item.notes && <details><summary>{item.focus ? "Reference comparison" : "Review notes"}</summary>{earlierFocus(item, focus) && <small>Analysis used an earlier reference.</small>}<p>{item.notes}</p></details>}<button type="button" disabled={disabled || running || item.id === focusId} onClick={() => useFocus(item)}>{item.id === focusId ? "Current focus" : "Use as focus"}</button></div>
-            </article>)}</div>
-            {!visible.length && <p className="character-help">No selections match. Analyze an image, draw a region, or change the filters.</p>}
-            {visible.length > PAGE_SIZE && <div className="character-actions"><CollectionPager label="selections" page={page} pages={Math.ceil(visible.length / PAGE_SIZE)} onChange={setPage} /></div>}
+            </ScrollToolbar>
+            <PagedResults label="selections" page={page} pages={Math.ceil(visible.length / PAGE_SIZE)} onChange={setPage}>
+              <div className="character-selection-grid">{visible.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(item => <article key={item.id} className={`character-tile ${item.state} ${item.id === focusId ? "focus-reference" : ""}`}>
+                <label className="character-tile-select"><input type="checkbox" aria-label={`Select ${catalog.parts[item.part]} ${item.detail}`} checked={selected.has(item.id)} onMouseDown={preventSelectionText} onClick={event => regionRange.toggle(item.id,event)} onChange={() => {}} /><span>{item.state === "pending" ? "Unreviewed" : item.state}</span></label>
+                <button className="character-tile-image" type="button" onMouseDown={preventSelectionText} onClick={event => hasSelectionModifier(event) ? regionRange.toggle(item.id,event) : setEditor(item)} aria-label={`Review ${catalog.parts[item.part]} ${item.detail}`}><ImageThumbnail src={api.cropUrl(datasetId, item.id, dataset.revision)} alt={`${catalog.parts[item.part]} crop`} loading="lazy" /></button>
+                {selected.has(item.id) && <MediaCardActions image={{ id: item.id, name: `${catalog.parts[item.part]} ${item.detail} crop`, url: api.cropUrl(datasetId, item.id, dataset.revision) }} />}
+                <button disabled={disabled || running} onClick={()=>removeSelections([item.id])}>Remove from view</button><div className="character-tile-info"><strong>{catalog.parts[item.part]}{item.detail ? ` · ${item.detail}` : ""}</strong><span>{catalog.sides[item.side]} · {catalog.views[item.view]}</span><small>{dataset.sources.find(source => source.id === item.source_id)?.name}</small><small>{item.export_mode === "both" ? "Full image + crop" : item.export_mode === "full" ? "Full image only" : "Crop only"}</small>{item.flags.length > 0 && <small className="character-flags">{item.flags.join(" · ")}</small>}{item.notes && <details><summary>{item.focus ? "Reference comparison" : "Review notes"}</summary>{earlierFocus(item, focus) && <small>Analysis used an earlier reference.</small>}<p>{item.notes}</p></details>}<button type="button" disabled={disabled || running || item.id === focusId} onClick={() => useFocus(item)}>{item.id === focusId ? "Current focus" : "Use as focus"}</button></div>
+              </article>)}</div>
+              {!visible.length && <p className="character-help">No selections match. Analyze an image, draw a region, or change the filters.</p>}
+            </PagedResults>
           </section>}
           {catalog && <details className="character-coverage"><summary>Training coverage · accepted source images by region and view</summary><div className="character-table-scroll"><table><thead><tr><th>Region</th>{Object.entries(catalog.views).map(([id, name]) => <th key={id}>{name}</th>)}</tr></thead><tbody>{Object.entries(catalog.parts).map(([id, name]) => <tr key={id}><th>{name}</th>{Object.keys(catalog.views).map(view => <td key={view}>{counts[`${id}:${view}`] || "—"}</td>)}</tr>)}</tbody></table></div></details>}
         </main>

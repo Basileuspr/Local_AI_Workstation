@@ -1,4 +1,4 @@
-import CollectionPager from "./CollectionPager";
+import { PagedResults } from "./CollectionPager";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import useEmojiPosition from './useEmojiPosition';
@@ -83,17 +83,18 @@ export default function EmojiPicker() {
       <input type="search" autoFocus aria-label="Search emoji" placeholder="Search faces, animals, hearts…" value={query} onChange={event => { setQuery(event.target.value); setPage(0); setLimit(120); }} />
       <select aria-label="Emoji category" value={category} onChange={event => { setCategory(event.target.value); setPage(0); setLimit(120); }}><option value="">All categories</option>{[...new Set(data.map(item => item.group))].map(group => <option key={group}>{group}</option>)}</select>
       {error && <p role="alert">{error}</p>}
-      <div className="emoji-grid">{matches.slice(page * 120, page * 120 + limit).map(item => <button type="button" key={item.emoji} title={item.name} aria-label={item.name} onClick={() => {
-        if (!target?.isConnected || target.disabled || target.readOnly || target.value!==selection.current.value || (target.maxLength >= 0 && target.value.length - (selection.current.end - selection.current.start) + item.emoji.length > target.maxLength)) {
-          setError("This field changed, is unavailable, or has reached its length limit. Reopen the picker from the intended field."); return;
-        }
-        dialog.current.close();
-        insertEmoji(target, item.emoji, selection.current.start, selection.current.end);
-        setOpen(false);
-      }}>{item.emoji}</button>)}</div>
-      {!matches.length && <p>No matching emoji.</p>}
-      <CollectionPager label="emoji" page={page} pages={Math.ceil(matches.length / 120)}
-        onChange={value => { setPage(value); setLimit(120); }} />
+      <PagedResults label="emoji" page={page} pages={Math.ceil(matches.length / 120)}
+        onChange={value => { setPage(value); setLimit(120); }}>
+        <div className="emoji-grid">{matches.slice(page * 120, page * 120 + limit).map(item => <button type="button" key={item.emoji} title={item.name} aria-label={item.name} onClick={() => {
+          if (!target?.isConnected || target.disabled || target.readOnly || target.value!==selection.current.value || (target.maxLength >= 0 && target.value.length - (selection.current.end - selection.current.start) + item.emoji.length > target.maxLength)) {
+            setError("This field changed, is unavailable, or has reached its length limit. Reopen the picker from the intended field."); return;
+          }
+          dialog.current.close();
+          insertEmoji(target, item.emoji, selection.current.start, selection.current.end);
+          setOpen(false);
+        }}>{item.emoji}</button>)}</div>
+        {!matches.length && <p>No matching emoji.</p>}
+      </PagedResults>
       {matches.length > page * 120 + limit && <button type="button" onClick={() => setLimit(value => value + 120)}>Show more emoji</button>}
 
     </PaneDialog>

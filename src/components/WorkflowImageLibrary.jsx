@@ -6,7 +6,7 @@ import ProtectedImage from "../ImagePrivacy";
 import { useEffect, useState } from "react";
 import { imageSourceUrl as apiUrl } from "../imageSources";
 import * as api from "../imageWorkflowApi";
-import CollectionPager from "./CollectionPager";
+import { PagedResults } from "./CollectionPager";
 import WorkflowExportControls from "./WorkflowExportControls";
 import ImageViewer from "./ImageViewer";
 import ImageItemActions from "./ImageItemActions";
@@ -90,12 +90,14 @@ export default function WorkflowImageLibrary({ active, onFile, onLock, searchQue
   const currentPage = Math.min(page, pages - 1);
   const selection = useSelection(allImages, image => image.id, "", workflowViewerImages(filtered.slice(currentPage * 4, currentPage * 4 + 4)));
   return <section className="workflow-image-library" aria-label="Workflow Images folder">
+    <PagedResults label="workflow runs" page={currentPage} pages={pages} onChange={setPage}>
+      {(above, below) => <>
     <ScrollToolbar as="div" label="Collection controls" className={`collection-toolbar ${workspace ? "image-library-results" : ""}`}>
       <div className="collection-heading"><span>Workflow Images ({runs.reduce((count, run) => count + run.outputs.length + run.composites.length, 0)})</span>
         <button type="button" onClick={() => setRefresh(value => value + 1)}>Refresh</button></div>
       {!workspace && <input type="search" aria-label="Search workflow images" placeholder="Search workflows or runs…" value={query}
         onChange={event => { setQuery(event.target.value); setPage(0); }} />}
-      <CollectionPager label="workflow runs" page={currentPage} pages={pages} onChange={setPage} />
+      {above}
     </ScrollToolbar>
 
     {<BulkActions selection={selection} items={workflowViewerImages(filtered)} label="workflow images" actions={[
@@ -116,6 +118,9 @@ export default function WorkflowImageLibrary({ active, onFile, onLock, searchQue
         selection.activate(allImages.find(image => image.id === id),event,()=>setSelectedImageId(id));
       } else setSelected(picked);
     }} />
+      {below}
+      </>}
+    </PagedResults>
     <ImageViewer images={workflowViewerImages(filtered)} selectedId={selectedImageId} active={active && !selection.enabled}
       onAnalyze={iterate?.image}
       stitcher={stitcher}

@@ -1,4 +1,4 @@
-import CollectionPager from "./CollectionPager";
+import { PagedResults } from "./CollectionPager";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   createReferenceEntry, deleteReferenceEntry, getReferenceDesk,
@@ -392,20 +392,21 @@ export default function ReferenceDesk({ active = true }) {
             {Object.values(filters).some(Boolean) && <button type="button" onClick={() => filter(all)}>Clear filters</button>}
           </div>}
           {!!entries.length && !visible.length && <p>No entries match these filters.</p>}
-          {visible.slice(current * pageSize, (current + 1) * pageSize).map(entry =>
-            <article key={entry.id} className={`rd-entry${entry.id === original?.id ? ' rd-current' : ''}`}>
-              <div className="rd-row"><span>{label(entry.kind)} · {entry.scope}</span>
-                <span className={entry.approved ? 'rd-approved' : ''}>{!entry.approved ? 'Private draft' : entry.discoverable ? 'Approved · Suggestions on' : 'Approved · Direct only'}</span>
-              </div>
-              <h3>{entry.title}</h3>
-              {entry.when_to_use && <p className="rd-hint">{entry.when_to_use}</p>}
-              <p>{entry.body}</p>
-              <div className="rd-buttons">
-                <button type="button" disabled={blocked} aria-label={`Edit ${entry.title}`} onClick={() => open(entry)}>Edit</button>
-                {entry.approved && <button type="button" disabled={blocked} onClick={() => open(entry, 'preview')}>Use in preview</button>}
-              </div>
-            </article>)}
-          {pages > 1 && <CollectionPager label="Entry" page={current} pages={pages} onChange={setPage} />}
+          <PagedResults label="Entry" page={current} pages={pages} onChange={setPage}>
+            {visible.slice(current * pageSize, (current + 1) * pageSize).map(entry =>
+              <article key={entry.id} className={`rd-entry${entry.id === original?.id ? ' rd-current' : ''}`}>
+                <div className="rd-row"><span>{label(entry.kind)} · {entry.scope}</span>
+                  <span className={entry.approved ? 'rd-approved' : ''}>{!entry.approved ? 'Private draft' : entry.discoverable ? 'Approved · Suggestions on' : 'Approved · Direct only'}</span>
+                </div>
+                <h3>{entry.title}</h3>
+                {entry.when_to_use && <p className="rd-hint">{entry.when_to_use}</p>}
+                <p>{entry.body}</p>
+                <div className="rd-buttons">
+                  <button type="button" disabled={blocked} aria-label={`Edit ${entry.title}`} onClick={() => open(entry)}>Edit</button>
+                  {entry.approved && <button type="button" disabled={blocked} onClick={() => open(entry, 'preview')}>Use in preview</button>}
+                </div>
+              </article>)}
+          </PagedResults>
           {desk && <details className="rd-starters">
             <summary>Starter references</summary>
             <p>Choose a topic to open a private draft. Review the text before saving.</p>

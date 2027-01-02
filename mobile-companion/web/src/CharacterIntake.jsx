@@ -1,4 +1,4 @@
-import CollectionPager from "../../../src/components/CollectionPager";
+import { PagedResults } from "../../../src/components/CollectionPager";
 import React, { useEffect, useState } from 'react';
 import useFreshResource from './useFreshResource';
 import { mediaUrl, request } from './api';
@@ -70,12 +70,13 @@ export default function CharacterIntake({ active, online, onDraftChange }) {
     <p className="muted">Save biographies, notes, tags and image references to the same profiles used on your desktop. Saving a profile does not generate or train anything.</p>
     <div className="panel character-picker">
       <label>Find characters<input aria-label="Find characters" type="search" maxLength={200} value={search} disabled={busy || dirty} onChange={event => { setSearch(event.target.value); setPage(0); }} /></label>
-      <label>Saved character<select aria-label="Saved character" value={selected} disabled={!online || busy || dirty} onChange={event => select(event.target.value)}>
-        <option value="">Choose a character</option>{profiles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-        {selected && !profiles.some(item => item.id === selected) && profile.value && <option value={selected}>{profile.value.name}</option>}
-      </select></label>
-      <div className="row"><button type="button" disabled={!online || busy || dirty} onClick={start}>New character</button>
-        <CollectionPager label="characters" page={page} pages={Math.ceil((list.value?.total || 0) / 24)} onChange={setPage} disabled={!online || busy || dirty || !list.value} /></div>
+      <PagedResults label="characters" page={page} pages={Math.ceil((list.value?.total || 0) / 24)} onChange={setPage} disabled={!online || busy || dirty || !list.value}>
+        <label>Saved character<select aria-label="Saved character" value={selected} disabled={!online || busy || dirty} onChange={event => select(event.target.value)}>
+          <option value="">Choose a character</option>{profiles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          {selected && !profiles.some(item => item.id === selected) && profile.value && <option value={selected}>{profile.value.name}</option>}
+        </select></label>
+      </PagedResults>
+      <div className="row"><button type="button" disabled={!online || busy || dirty} onClick={start}>New character</button></div>
       {dirty && <p className="muted">Save or discard edits before choosing another profile or changing references.</p>}
     </div>
     {!online && <p role="status" className="muted">Reconnect to load and save profiles. Unsaved edits stay in this page until it closes.</p>}
@@ -103,10 +104,11 @@ export default function CharacterIntake({ active, online, onDraftChange }) {
       <details><summary>Link an existing image</summary>
         <p className="muted">Choose from visible Saved Images in the desktop library. Linking and unlinking preserve the original file.</p>
         <label>Find reference images<input aria-label="Find reference images" type="search" maxLength={200} value={imageSearch} disabled={busy || dirty} onChange={event => { setImageSearch(event.target.value); setImagePage(0); }} /></label>
-        <div className="character-image-choices">{(catalog.value?.images || []).map(image => <div key={image.id}><button type="button" disabled={busy || dirty || images.some(link => link.image_id === image.id)} onClick={() => reference(image)} aria-label={`Link ${image.name}`}>
-          <img src={mediaUrl(image.url) + '?thumbnail=true'} alt="" loading="lazy" /><span>{image.name}</span></button></div>)}</div>
-        {catalog.value && !catalog.value.images.length && <p className="muted">No matching visible Saved Images. Add a reference to the desktop image library first.</p>}
-        <CollectionPager label="reference images" page={imagePage} pages={Math.ceil((catalog.value?.total || 0) / 24)} onChange={setImagePage} disabled={!online || busy || dirty || !catalog.value} />
+        <PagedResults label="reference images" page={imagePage} pages={Math.ceil((catalog.value?.total || 0) / 24)} onChange={setImagePage} disabled={!online || busy || dirty || !catalog.value}>
+          <div className="character-image-choices">{(catalog.value?.images || []).map(image => <div key={image.id}><button type="button" disabled={busy || dirty || images.some(link => link.image_id === image.id)} onClick={() => reference(image)} aria-label={`Link ${image.name}`}>
+            <img src={mediaUrl(image.url) + '?thumbnail=true'} alt="" loading="lazy" /><span>{image.name}</span></button></div>)}</div>
+          {catalog.value && !catalog.value.images.length && <p className="muted">No matching visible Saved Images. Add a reference to the desktop image library first.</p>}
+        </PagedResults>
       </details>
     </div>}
     {view && <FullImage item={view} onClose={() => setView(null)} />}

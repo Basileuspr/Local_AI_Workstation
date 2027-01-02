@@ -1,4 +1,4 @@
-import CollectionPager from "./CollectionPager";
+import { PagedResults } from "./CollectionPager";
 import {useEffect,useRef,useState} from 'react';
 import * as images from '../imageManagerApi';
 import ImageThumbnail from './ImageThumbnail';
@@ -58,9 +58,10 @@ export default function ImageManagerTools({Dialog,folders,selected,folderId,outp
       <p role="status">{loading?'Reading catalog images…':`${rows.length} images · ${new Set(rows.map(row=>`${row.width}x${row.height}`)).size} source sizes`}</p>
       <details><summary>Source images & processing order ({rows.length})</summary>
         {options.order==='shuffle'&&<p className="im-note">Shuffled source order. Full fill also groups images by orientation.</p>}
-        <ol className="im-tools-sources" start={page*100+1}>{ordered.slice(page*100,page*100+shown).map(image=><li key={image.id}><ImageThumbnail src={images.imageUrl(image)} alt={image.relative}/><span>{image.relative}<small>{image.width} × {image.height} · {image.format}</small></span></li>)}</ol>
-        <CollectionPager label="source images" page={page} pages={Math.ceil(rows.length/100)}
-          onChange={value=>{setPage(value);setShown(100);}} />
+        <PagedResults label="source images" page={page} pages={Math.ceil(rows.length/100)}
+          onChange={value=>{setPage(value);setShown(100);}}>
+          <ol className="im-tools-sources" start={page*100+1}>{ordered.slice(page*100,page*100+shown).map(image=><li key={image.id}><ImageThumbnail src={images.imageUrl(image)} alt={image.relative}/><span>{image.relative}<small>{image.width} × {image.height} · {image.format}</small></span></li>)}</ol>
+        </PagedResults>
         {page*100+shown<rows.length&&<button onClick={()=>setShown(value=>value+100)}>Show next 100 sources</button>}
       </details>
       <fieldset disabled={running}><legend>Conversion and preparation</legend>

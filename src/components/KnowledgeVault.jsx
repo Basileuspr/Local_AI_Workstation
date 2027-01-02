@@ -1,4 +1,4 @@
-import CollectionPager from "./CollectionPager";
+import { PagedResults } from "./CollectionPager";
 import {preventSelectionText} from '../fileSelection';
 import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
@@ -189,8 +189,9 @@ export default function KnowledgeVault({ active }) {
           {!!selected.unresolved_links?.length && <p className="vault-unresolved">Unresolved or ambiguous links: {selected.unresolved_links.join(", ")}</p>}
           <h3>Indexed text</h3>
           {detailError ? <p role="alert">{detailError}</p> : !detail ? <p role="status">Loading document…</p> : <>
-            {detail.chunks.map(chunk => <article className="vault-chunk" key={chunk.index}><small>Chunk {chunk.index + 1}</small><p>{chunk.text}</p></article>)}
-            <div className="vault-pages"><CollectionPager label="document chunks" page={page} pages={Math.ceil(detail.total / 30)} onChange={setPage} /></div>
+            <PagedResults label="document chunks" page={page} pages={Math.ceil(detail.total / 30)} onChange={setPage}>
+              {detail.chunks.map(chunk => <article className="vault-chunk" key={chunk.index}><small>Chunk {chunk.index + 1}</small><p>{chunk.text}</p></article>)}
+            </PagedResults>
           </>}
         </>}
       </aside>

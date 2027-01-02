@@ -409,12 +409,13 @@ export class MediaOrganizer extends HTMLElement {
     const start = duplicate ? this.duplicateStart : this.libraryStart;
     const page = 1 + start / size;
     const button = (n, text) => `<button type="button" data-jump="${n}" ${n === page || n < 1 || n > pages ? 'disabled' : ''}>${text}</button>`;
-    result.insertAdjacentHTML('afterbegin', `<nav class="mo-more mo-pager" aria-label="${duplicate ? 'Duplicate' : 'Library'} pages">
+    const markup = `<nav class="mo-more mo-pager" aria-label="${duplicate ? 'Duplicate' : 'Library'} pages">
       ${button(1,'First')}${button(page-1,'Previous')}
       <label>Page <input type="number" aria-label="Page number" min="1" max="${pages}" required inputmode="numeric" value="${page}"> of ${pages}</label>
-      ${button('go','Go')}${button(page+1,'Next')}${button(pages,'Last')}</nav>`);
-    const bar = result.firstElementChild, field = bar.querySelector('input');
-    const jump = target => {
+      ${button('go','Go')}${button(page+1,'Next')}${button(pages,'Last')}</nav>`;
+    result.insertAdjacentHTML('afterbegin', markup);
+    result.insertAdjacentHTML('beforeend', markup);
+    const jump = (target, field) => {
       if (target === 'go' && !field.reportValidity()) return;
       const index = (target === 'go' ? field.valueAsNumber : Number(target)) - 1;
       if (duplicate) {
@@ -427,11 +428,14 @@ export class MediaOrganizer extends HTMLElement {
         this.renderLibrary();
       }
       result.querySelector('.mo-pager input')?.focus({preventScroll:true});
-      result.querySelector(duplicate ? '[data-enlarge]' : '[data-detail]')?.scrollIntoView({block:'nearest'});
+      result.querySelector('.mo-pager')?.scrollIntoView({block:'center'});
     };
-    bar.onclick = event => { if (event.target.dataset.jump) jump(event.target.dataset.jump); };
-    field.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); jump('go'); } };
-    field.onfocus = () => field.select();
+    for (const bar of [result.firstElementChild, result.lastElementChild]) {
+      const field = bar.querySelector('input');
+      bar.onclick = event => { if (event.target.dataset.jump) jump(event.target.dataset.jump, field); };
+      field.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); jump('go', field); } };
+      field.onfocus = () => field.select();
+    }
   }
   renderLibrary() {
     this.renderDuplicates();

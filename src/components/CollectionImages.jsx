@@ -6,7 +6,7 @@ import ProtectedImage from "../ImagePrivacy";
 import ImageViewer from "./ImageViewer";
 import ImageItemActions from "./ImageItemActions";
 import { useAnalyzeIterate } from "../AnalyzeIterateContext";
-import CollectionPager from "./CollectionPager";
+import { PagedResults } from "./CollectionPager";
 import BulkActions, { SelectionCheckbox } from "./BulkActions";
 import { useSelection, useBatchAction } from "../useSelection";
 import * as api from "../imageLibraryApi";
@@ -32,6 +32,8 @@ export default function CollectionImages({ images, folders = [], tags = [], titl
   const selection = useSelection(images, item => item.id, title, filtered.slice(current * size, (current + 1) * size));
   const apply = (items, action, verb, confirm) => batch.run({ items, action, verb, confirm, selection, after: api.changed });
   return <section aria-label={title}>
+    <PagedResults label="images" page={current} pages={pages} onChange={setPage}>
+      {(above, below) => <>
     <ScrollToolbar as="div" label="Collection controls" className={`collection-toolbar ${workspace ? "image-library-results" : ""}`}>
       {workspace ? <span className="image-library-result-count">{filtered.length} {query ? "matching " : ""}image{filtered.length === 1 ? "" : "s"}</span> : <><h3>{title} ({images.length})</h3><button type="button" onClick={() => setCompact(value => !value)}>{compact ? "Larger thumbnails" : "Compact view"}</button>
       <input type="search" aria-label={`Search ${title}`} value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} placeholder="Search names…" /></>}
@@ -44,7 +46,7 @@ export default function CollectionImages({ images, folders = [], tags = [], titl
         ...(onLock ? [{ label: "Lock selected images", onClick: onLock }] : []),
         { label: "Delete selected copies", danger: true, onClick: items => apply(items, item => api.remove(item.id), "Deleted copies:", `Delete ${items.length} library image copy/copies and their ratings? Source chats, workflows and original uploaded files are unchanged.`) },
       ]} />
-      <CollectionPager label="images" page={current} pages={pages} onChange={setPage} />
+      {above}
     </ScrollToolbar>
     {!filtered.length && <p className="gallery-empty">{query ? "No matching images. Try another name." : "No images here yet."}</p>}
     <div className={`image-gallery ${compact ? "image-gallery-compact" : ""}`}>{filtered.slice(current * size, (current + 1) * size).map(image => <div className="gallery-item-row" key={image.id}>
@@ -55,6 +57,9 @@ export default function CollectionImages({ images, folders = [], tags = [], titl
       <StitchFrameButton stitcher={stitcher} image={image} />
       {selection.has(image) && <ImageItemActions image={image} />}
     </div>)}</div>
+      {below}
+      </>}
+    </PagedResults>
     <ImageViewer active={active && !selection.enabled} selectedId={view} images={filtered.map(image => ({ ...image, session_id: image.origin?.session_id, message_id: image.origin?.message_id, caption: image.rating ? `Preference: ${image.rating}` : "Not rated" }))} onClose={() => setView(null)} onSelect={setView} onOpenSource={onOpenSource} onAnalyze={iterate?.image}
       stitcher={stitcher}
       actions={image => <><div className="collection-annotations"><p>{image.annotations?.caption || "No caption yet."}</p><p>{tags.filter(tag => image.tag_ids?.includes(tag.id)).map(tag => tag.name).join(" · ") || "No image tags yet."}</p></div><button type="button" onClick={() => { setView(null); setFiling([image]); }}>Add to folder</button>{onLock && <button type="button" onClick={() => { setView(null); onLock([image], () => setView(image.id)); }}>Lock image</button>}</>} />

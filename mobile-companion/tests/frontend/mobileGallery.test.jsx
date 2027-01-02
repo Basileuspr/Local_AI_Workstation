@@ -82,10 +82,15 @@ it("jumps to a partial last page and directly back to the first", async () => {
   const fetch = vi.fn(async () => response("Sample.png", 481));
   await mount(fetch);
   const offset = () => new URL(fetch.mock.calls.at(-1)[0], "https://fixture.test").searchParams.get("offset");
-  await click("Last"); await settle();
+  const bars = () => [...document.querySelectorAll(".pagination")];
+  expect(bars()).toHaveLength(2);
+  expect(bars()[0].nextElementSibling.classList.contains("gallery")).toBe(true);
+  expect(bars()[1].previousElementSibling.classList.contains("gallery")).toBe(true);
+  await act(async () => bars()[1].querySelector('[aria-label="Last Gallery page"]').click());
+  await settle();
   expect(offset()).toBe("480");
-  expect(document.querySelector('[aria-label="Last Gallery page"]').disabled).toBe(true);
+  expect(bars().every(bar => bar.querySelector('[aria-label="Last Gallery page"]').disabled)).toBe(true);
   await click("First"); await settle();
   expect(offset()).toBe("0");
-  expect(document.querySelector('[aria-label="First Gallery page"]').disabled).toBe(true);
+  expect(bars().every(bar => bar.querySelector('[aria-label="First Gallery page"]').disabled)).toBe(true);
 });

@@ -1,4 +1,4 @@
-import CollectionPager from "./CollectionPager";
+import { PagedResults } from "./CollectionPager";
 import {canRestorePaneFocus} from '../paneDialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { memoryCategories, memoryDate, memoryDraft, memoryRequest, filterMemories } from '../durableMemory';
@@ -129,16 +129,17 @@ export default function DurableMemory({ active = true }) {
     <div className="memory-layout">
       <div className="memory-library" role="region" aria-label="Saved memories" aria-busy={loading}>
         {!rows.length && loaded && <div className="memory-empty"><h2>{data.memories.length ? 'No matching memories' : 'A clear place for lasting context'}</h2><p>{data.memories.length ? 'Change the filters or clear your search.' : 'Add a preference, project fact or constraint you want the assistant to keep using.'}</p></div>}
-        {rows.map(memory => <article key={memory.id} className={`memory-card${editor?.id === memory.id ? ' selected' : ''}${!memory.is_active ? ' paused' : ''}`}>
-          <div className="memory-card-meta"><span>{memory.memory_type}</span><span>Priority {memory.importance}/5</span><span>{memory.is_active ? 'Active' : 'Paused'}</span>{data.candidate_ids?.includes(memory.id) && <span className="memory-candidate">Next candidate</span>}</div>
-          <p className="memory-text" tabIndex={0}>{memory.memory_text}</p>
-          {memory.project_name && <p className="memory-muted">Project: {memory.project_name}</p>}
-          <div className="memory-card-footer"><small>Edited {memoryDate(memory.updated_at)}</small><div className="memory-actions">
-            <button type="button" disabled={busy} aria-label={`Edit memory: ${memory.memory_text.slice(0, 60)}`} onClick={() => openEditor(memory)}>Edit</button>
-            <button type="button" disabled={busy || (dirty && editor?.id === memory.id)} aria-label={`${memory.is_active ? 'Pause' : 'Resume'} memory: ${memory.memory_text.slice(0, 60)}`} onClick={() => toggle(memory)}>{memory.is_active ? 'Pause' : 'Resume'}</button>
-          </div></div>
-        </article>)}
-        {visible.length > pageSize && <CollectionPager label="Memory" page={currentPage} pages={Math.ceil(visible.length / pageSize)} onChange={setPage} className="memory-pagination" />}
+        <PagedResults label="Memory" page={currentPage} pages={Math.ceil(visible.length / pageSize)} onChange={setPage} className="memory-pagination">
+          {rows.map(memory => <article key={memory.id} className={`memory-card${editor?.id === memory.id ? ' selected' : ''}${!memory.is_active ? ' paused' : ''}`}>
+            <div className="memory-card-meta"><span>{memory.memory_type}</span><span>Priority {memory.importance}/5</span><span>{memory.is_active ? 'Active' : 'Paused'}</span>{data.candidate_ids?.includes(memory.id) && <span className="memory-candidate">Next candidate</span>}</div>
+            <p className="memory-text" tabIndex={0}>{memory.memory_text}</p>
+            {memory.project_name && <p className="memory-muted">Project: {memory.project_name}</p>}
+            <div className="memory-card-footer"><small>Edited {memoryDate(memory.updated_at)}</small><div className="memory-actions">
+              <button type="button" disabled={busy} aria-label={`Edit memory: ${memory.memory_text.slice(0, 60)}`} onClick={() => openEditor(memory)}>Edit</button>
+              <button type="button" disabled={busy || (dirty && editor?.id === memory.id)} aria-label={`${memory.is_active ? 'Pause' : 'Resume'} memory: ${memory.memory_text.slice(0, 60)}`} onClick={() => toggle(memory)}>{memory.is_active ? 'Pause' : 'Resume'}</button>
+            </div></div>
+          </article>)}
+        </PagedResults>
         <button type="button" disabled={!visible.length || busy || loading} onClick={exportVisible}>Export filtered memories · JSON</button>
       </div>
       <aside className="memory-editor" aria-label="Memory editor">

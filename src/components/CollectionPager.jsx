@@ -4,7 +4,7 @@ import "./CollectionPager.css";
 // Callers use zero-based indexes. The page field and spoken labels start at one.
 // A read-only query can defer its expensive count until Last is requested.
 export default function CollectionPager({ page, pages, onChange, label, disabled = false,
-  className = "", children, onLast, maxPage, hasNext }) {
+  className = "", children, onLast, maxPage, hasNext, position, navRef }) {
   const input = useRef(null);
   if (pages != null && pages <= 1 && !page) return null;
   const last = pages == null ? !hasNext : page + 1 >= pages;
@@ -17,7 +17,8 @@ export default function CollectionPager({ page, pages, onChange, label, disabled
     return <button type="button" aria-label={`${text} ${label} page`}
       disabled={disabled || unavailable} onClick={action ?? (() => onChange(target))}>{text}</button>;
   }
-  return <nav className={`collection-pager ${className}`} aria-label={`${label} pages`}>
+  return <nav ref={navRef} className={`collection-pager ${className}`}
+    aria-label={`${label} pages${position ? ' · ' + position : ''}`}>
     {children && <span aria-live="polite">{children}</span>}
     <span className="pager-pair">
       {step("First", 0, !page)}
@@ -39,4 +40,28 @@ export default function CollectionPager({ page, pages, onChange, label, disabled
       {step("Last", pages - 1, last, onLast)}
     </span>
   </nav>;
+}
+// Both bars share the parent's page state. A render function lets existing
+// sticky toolbars keep the upper controls alongside selection actions.
+export function PagedResults({ children, summary, onChange, onLast, ...props }) {
+  const top = useRef(null);
+  function navigate(change) {
+    const bar = top.current;
+    if (bar) {
+      const sticky = bar.closest?.('.scroll-toolbar');
+      const results = (sticky || bar).nextElementSibling;
+      if (results) results.scrollTop = 0;
+      const anchor = sticky ? results : bar;
+      anchor?.scrollIntoView?.({ block: 'start' });
+    }
+    change();
+  }
+  const shared = {
+    ...props,
+    onChange: value => navigate(() => onChange(value)),
+    onLast: onLast && (() => navigate(onLast)),
+  };
+  const above = <CollectionPager {...shared} position="above" navRef={top}>{summary}</CollectionPager>;
+  const below = <CollectionPager {...shared} position="below">{summary}</CollectionPager>;
+  return typeof children === 'function' ? children(above, below) : <>{above}{children}{below}</>;
 }

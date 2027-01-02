@@ -4,7 +4,7 @@ import "./PromptPhraseButtons.css";
 import { useRefs } from "../useStore.jsx";
 import { createMessageId } from "../messageIds";
 import { copyPromptPhrase, loadPromptPhrases, savePromptPhrases } from "../promptPhrases";
-import CollectionPager from "./CollectionPager";
+import { PagedResults } from "./CollectionPager";
 import BulkActions, { SelectionCheckbox } from "./BulkActions";
 import { useSelection } from "../useSelection";
 
@@ -103,7 +103,6 @@ export default function PromptPhraseButtons() {
           <button type="button" className="prompt-phrases-manage" aria-pressed={managing}
             onClick={() => setManaging(!managing)}>{managing ? "Done editing" : "Edit buttons"}</button>
         </div>
-        <CollectionPager label="phrases" page={currentPage} pages={pages} onChange={setPage} />
         {managing && <BulkActions selection={selection} items={filtered} label="phrase buttons" disabled={!!draft}
           actions={[{label:"Remove selected buttons", danger:true, onClick:async items => {
             if (!await confirmAction(`Remove ${items.length} selected phrase button(s)? This cannot be undone.`)) return;
@@ -111,26 +110,28 @@ export default function PromptPhraseButtons() {
             if (persist(phrases.filter(item => !ids.has(item.id)))) { selection.forget(items); setFeedback(`Removed ${items.length} phrase buttons.`); }
           }}]} />}
       </div>}
-      <div className={`prompt-phrases-list ${managing ? "is-managing" : ""}`}>
-        {filtered.slice(currentPage * 12, (currentPage + 1) * 12).map((phrase) => (
-          <div className="prompt-phrase-row" key={phrase.id}>
-            {managing && <SelectionCheckbox selection={selection} item={phrase} label={`phrase ${phrase.name}`} disabled={!!draft} />}
-            <button type="button" className="prompt-phrase-copy" title={phrase.text}
-              onMouseDown={(event) => { if (event.button === 0) event.preventDefault(); }}
-              onClick={() => copy(phrase)}>{phrase.name}</button>
-            {managing && <>
-              <button type="button" aria-label={`Edit ${phrase.name}`} disabled={!!draft}
-                onClick={() => setDraft({ ...phrase })}>Edit</button>
-              <button type="button" aria-label={`Remove ${phrase.name}`} disabled={!!draft}
-                onClick={async () => {
-                  if (await confirmAction(`Remove phrase button "${phrase.name}"?`)) {
-                    persist(phrases.filter((item) => item.id !== phrase.id));
-                  }
-                }}>×</button>
-            </>}
-          </div>
-        ))}
-      </div>
+      <PagedResults label="phrases" page={currentPage} pages={pages} onChange={setPage}>
+        <div className={`prompt-phrases-list ${managing ? "is-managing" : ""}`}>
+          {filtered.slice(currentPage * 12, (currentPage + 1) * 12).map((phrase) => (
+            <div className="prompt-phrase-row" key={phrase.id}>
+              {managing && <SelectionCheckbox selection={selection} item={phrase} label={`phrase ${phrase.name}`} disabled={!!draft} />}
+              <button type="button" className="prompt-phrase-copy" title={phrase.text}
+                onMouseDown={(event) => { if (event.button === 0) event.preventDefault(); }}
+                onClick={() => copy(phrase)}>{phrase.name}</button>
+              {managing && <>
+                <button type="button" aria-label={`Edit ${phrase.name}`} disabled={!!draft}
+                  onClick={() => setDraft({ ...phrase })}>Edit</button>
+                <button type="button" aria-label={`Remove ${phrase.name}`} disabled={!!draft}
+                  onClick={async () => {
+                    if (await confirmAction(`Remove phrase button "${phrase.name}"?`)) {
+                      persist(phrases.filter((item) => item.id !== phrase.id));
+                    }
+                  }}>×</button>
+              </>}
+            </div>
+          ))}
+        </div>
+      </PagedResults>
       {phrases.length > 0 && !filtered.length && <p className="prompt-phrases-hint">No matching buttons. Try another word.</p>}
       {!phrases.length && !draft && !loaded.error && <p className="prompt-phrases-hint">Add your first button, for example 🚫💪 for a negative anatomy phrase.</p>}
       <p className="prompt-phrases-feedback" role="status">{feedback}</p>

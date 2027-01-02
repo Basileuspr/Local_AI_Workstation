@@ -1,4 +1,4 @@
-import CollectionPager from "./CollectionPager";
+import { PagedResults } from "./CollectionPager";
 import ScrollToolbar from './ScrollToolbar';
 import { useEffect, useRef, useState } from "react";
 import { apiUrl } from "../api";
@@ -53,9 +53,10 @@ export function MatchGroup({ group, mode, initiallyOpen = false }) {
     <div className="hash-match-content">
       {mode === "hash" ? <p>SHA-256 <code className="hash-digest">{values.sha256}</code></p> : <p className="hash-candidate">Metadata match only. Content may differ.{values.modified_ns && ` Exact modified time: ${values.modified_ns} ns.`}</p>}
       {group.physical_files < group.file_count && <p>Some paths are hard links to the same physical file. These are not independent copies.</p>}
-      <FilesTable files={files} hashes={mode !== "hash"} />
-      <CollectionPager label="matching paths" page={page} pages={Math.ceil(group.file_count / size)}
-        disabled={busy} onChange={load} />
+      <PagedResults label="matching paths" page={page} pages={Math.ceil(group.file_count / size)}
+        disabled={busy} onChange={load}>
+        <FilesTable files={files} hashes={mode !== "hash"} />
+      </PagedResults>
       {page * size + files.length < group.file_count && <button type="button" disabled={busy} onClick={() => load(page, true)}>{busy ? "Loading…" : `Show more paths (${page * size + files.length} of ${group.file_count})`}</button>}
       {error && <p role="alert">{error}</p>}
     </div>
@@ -74,14 +75,15 @@ function AuditIssues({ scan }) {
     <summary>Skipped items and errors · {scan.skipped + scan.errors}</summary>
     {error && <p role="alert">{error}</p>}
     {!page && open && !error && <p>Loading audit details…</p>}
-    {page && <><ul>{page.items.map((item, index) => <li key={index}><strong>{item.kind}</strong> <span>{item.path}</span><small>{item.message}</small></li>)}</ul>
-      <Pager offset={offset} limit={100} total={page.total} setOffset={setOffset} /></>}
+    {page && <AuditPages offset={offset} limit={100} total={page.total} setOffset={setOffset}>
+      <ul>{page.items.map((item, index) => <li key={index}><strong>{item.kind}</strong> <span>{item.path}</span><small>{item.message}</small></li>)}</ul>
+      </AuditPages>}
   </details>;
 }
 
-function Pager({ offset, limit, total, setOffset }) {
-  if (total <= limit) return null;
-  return <div className="hash-pagination"><CollectionPager label="audit results" page={Math.floor(offset / limit)} pages={Math.ceil(total / limit)} onChange={value => setOffset(value * limit)}>{offset + 1}–{Math.min(offset + limit, total)} of {total.toLocaleString()}</CollectionPager></div>;
+function AuditPages({ offset, limit, total, setOffset, children }) {
+  return <PagedResults label="audit results" page={Math.floor(offset / limit)} pages={Math.ceil(total / limit)} onChange={value => setOffset(value * limit)}
+    summary={<>{offset + 1}–{Math.min(offset + limit, total)} of {total.toLocaleString()}</>}>{children}</PagedResults>;
 }
 
 export default function HashAuditor({ active = true }) {
@@ -183,8 +185,9 @@ export default function HashAuditor({ active = true }) {
     {resultError && <p role="alert">{resultError}</p>}
     {!loading && result && <>
       {!result.total && <p className="hash-empty">{view === "matches" ? "No matching groups in the recorded inventory." : "No recorded files match this view."}{!latest && " Select folders and start an audit to build the inventory."}</p>}
-      {view === "matches" ? result.groups?.map((group, index) => <MatchGroup key={`${mode}:${group.key}`} group={group} mode={mode} initiallyOpen={index === 0} />) : <FilesTable files={result.items || []} hashes />}
-      <Pager offset={offset} limit={view === "matches" ? 20 : 100} total={result.total} setOffset={setOffset} />
+      <AuditPages offset={offset} limit={view === "matches" ? 20 : 100} total={result.total} setOffset={setOffset}>
+        {view === "matches" ? result.groups?.map((group, index) => <MatchGroup key={`${mode}:${group.key}`} group={group} mode={mode} initiallyOpen={index === 0} />) : <FilesTable files={result.items || []} hashes />}
+      </AuditPages>
     </>}
     {latest && <AuditIssues key={latest.id} scan={latest} />}
     {status?.scans?.length > 0 && <details className="hash-history"><summary>Audit history · {status.scans.length} recent audits</summary>

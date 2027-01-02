@@ -1,4 +1,4 @@
-import CollectionPager from "./CollectionPager";
+import { PagedResults } from "./CollectionPager";
 import { useModelRevision } from '../modelRevision';
 import { useEffect, useRef, useState } from 'react';
 import { loadModels } from '../api';
@@ -106,8 +106,11 @@ export default function CoordinatorHarness({ harness, active, requestedRun, onNa
         <label>Media source<select value={draft.source} onChange={event => { update({ source: event.target.value }); setOffset(0); }}><option value="">All registered media</option><option value="library">Image Library</option><option value="image-manager">Image Manager</option><option value="video-analyzer">Video Analyzer</option><option value="media-manager">Media Manager</option></select></label>
         <label>Filter metadata<input value={draft.query} maxLength={200} onChange={event => { update({ query: event.target.value }); setOffset(0); }}/></label>
         <button disabled={busy} onClick={() => act(() => browse(0))}>Browse registered media</button>
-        <p>{draft.mediaIds.length}/24 selected · {catalog.total} matching</p><div className="coordinator-media-list">{catalog.items.map(item => <label key={item.media_id}><input type="checkbox" checked={draft.mediaIds.includes(item.media_id)} disabled={!editable || (!draft.mediaIds.includes(item.media_id) && draft.mediaIds.length >= 24)} onChange={event => update({ mediaIds: event.target.checked ? [...draft.mediaIds, item.media_id] : draft.mediaIds.filter(id => id !== item.media_id) })}/><span>{item.name || item.media_id}<small>{item.file_state} · {item.category || 'No category'}</small></span></label>)}</div>
-        <div className="coordinator-actions"><CollectionPager label="coordinator media" page={Math.floor(offset / 24)} pages={Math.ceil(catalog.total / 24)} onChange={value => act(() => browse(value * 24))} disabled={busy} /><button disabled={!editable} onClick={() => update({ mediaIds: [] })}>Clear selection</button></div>
+        <p>{draft.mediaIds.length}/24 selected · {catalog.total} matching</p>
+        <PagedResults label="coordinator media" page={Math.floor(offset / 24)} pages={Math.ceil(catalog.total / 24)} onChange={value => act(() => browse(value * 24))} disabled={busy}>
+          <div className="coordinator-media-list">{catalog.items.map(item => <label key={item.media_id}><input type="checkbox" checked={draft.mediaIds.includes(item.media_id)} disabled={!editable || (!draft.mediaIds.includes(item.media_id) && draft.mediaIds.length >= 24)} onChange={event => update({ mediaIds: event.target.checked ? [...draft.mediaIds, item.media_id] : draft.mediaIds.filter(id => id !== item.media_id) })}/><span>{item.name || item.media_id}<small>{item.file_state} · {item.category || 'No category'}</small></span></label>)}</div>
+        </PagedResults>
+        <div className="coordinator-actions"><button disabled={!editable} onClick={() => update({ mediaIds: [] })}>Clear selection</button></div>
         <p className="coding-hint">Planning reads names, captions, tags and recorded hashes. It does not inspect pixels or delete files. Review each proposal before applying.</p></>}
       <button className="coordinator-primary" disabled={!editable || draft.goal.trim().length < 3 || !models.some(item => (typeof item === 'string' ? item : item.name) === draft.model) || (harness === 'media' && !draft.mediaIds.length)} onClick={() => act(start)}>{harness === 'research' ? 'Start research' : 'Plan media organization'}</button>
     </div><div ref={output} className="coordinator-card coordinator-output"><label>Saved task<select value={draft.selected} onChange={event => { update({ selected: event.target.value }); setRun(null); }}><option value="">Choose a task</option>{runs.map(item => <option key={item.id} value={item.id}>{item.goal.slice(0, 70)} · {item.status.replaceAll('_', ' ')}</option>)}</select></label>

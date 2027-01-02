@@ -6,7 +6,7 @@ import ProtectedImage from "../ImagePrivacy";
 import { useEffect, useRef, useState } from "react";
 import { useDismissiblePopup } from '../useDismissiblePopup';
 import { createPortal } from "react-dom";
-import CollectionPager from "./CollectionPager";
+import { PagedResults } from "./CollectionPager";
 import WorkflowImageLibrary from "./WorkflowImageLibrary";
 import ImageViewer from "./ImageViewer";
 import ImageItemActions from "./ImageItemActions";
@@ -135,9 +135,11 @@ export default function ImageGallery({ images, onOpen, onRemove, onDelete, onIma
     {folderEditor && <FolderEditor folder={folderEditor.id ? folderEditor : null} onClose={() => setFolderEditor(null)} onSaved={saved => { setFolderEditor(null); setFolder(`folder:${saved.id}`); }} />}
     {filing && <FileImagesDialog images={filing} folders={library.folders} onClose={() => setFiling(null)} />}
     <div hidden={!["general", "hidden"].includes(folder)}>
+    <PagedResults label="images" page={currentPage} pages={pages} onChange={setPage}>
+      {(above, below) => <>
     <ScrollToolbar as="div" label="Gallery selection controls" className="collection-toolbar image-library-results">
       <span className="image-library-result-count">{filtered.length} {query ? "matching " : ""}image{filtered.length === 1 ? "" : "s"}</span>
-      <CollectionPager label="images" page={currentPage} pages={pages} onChange={setPage} />
+      {above}
       <BulkActions selection={selection} items={filtered} label="images" batch={batch} actions={[
         { label: "Add selected to stitcher", onClick: () => stitcher.add(selectionInPickOrder(selection)) },
         ...(destinations ? [{ label: "Make GIF from selected", onClick: images => destinations.openGifMaker({ images }) }] : []),
@@ -167,6 +169,9 @@ export default function ImageGallery({ images, onOpen, onRemove, onDelete, onIma
         </div>
       ))}
     </div>
+      {below}
+      </>}
+    </PagedResults>
     </div>
     <ImageViewer images={filtered.map(image => ({...image, caption: image.session_title}))} selectedId={selectedImageId}
       onAnalyze={iterate?.image}
