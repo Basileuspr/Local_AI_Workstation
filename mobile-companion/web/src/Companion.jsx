@@ -1,4 +1,4 @@
-import { PagedResults } from "../../../src/components/CollectionPager";
+import { PagedResults, usePageSize } from "../../../src/components/CollectionPager";
 import React, { useEffect, useRef, useState } from "react";
 import useFreshResource from './useFreshResource';
 import { androidPairingLink, consumePairingLink } from './pairing';
@@ -63,7 +63,8 @@ export function Gallery({ online, refreshKey, sessions = [], filters, onFiltersC
   const heading = useRef(null);
   const { search, sort, source, session_id, days } = filters;
   const filtered = !!search.trim() || source !== "all" || !!session_id || days !== "0";
-  const params = new URLSearchParams({ offset: String(page * 24), limit: "24", search, sort, source, session_id, days });
+  const paging = usePageSize("Companion", 24, 48);
+  const params = new URLSearchParams({ offset: String(page * paging.size), limit: String(paging.size), search, sort, source, session_id, days });
   const result = useFreshResource(`/api/gallery?${params}`, { enabled: online, interval: 5000, delay: 200, refreshKey: `${refreshKey}:${reload}` });
   const items = result.value?.images || [], total = result.value?.total || 0;
   const error = result.error?.message || (!online ? 'Reconnect to load current images.' : '');
@@ -71,7 +72,7 @@ export function Gallery({ online, refreshKey, sessions = [], filters, onFiltersC
   function change(values) { setPage(0); setView(null); onFiltersChange({ ...filters, ...values }); }
   function refresh() { setPage(0); setReload(value => value + 1); heading.current?.scrollIntoView({ block: "start" }); }
   function turnPage(value) { setView(null); setPage(value); }
-  useEffect(() => { if (result.value && page > 0 && page * 24 >= total) setPage(0); }, [result.value, page, total]);
+  useEffect(() => { if (result.value && page > 0 && page * paging.size >= total) setPage(0); }, [result.value, page, total, paging.size]);
   useEffect(() => { setView(current => current ? items.find(item => item.id === current.id && item.url === current.url) || null : null); }, [result.value, online]);
   useEffect(() => { if (!view) return; const close = event => { if (event.key === "Escape") setView(null); }; window.addEventListener("keydown", close); return () => window.removeEventListener("keydown", close); }, [view]);
   return <section className="gallery-section" aria-busy={busy}>
@@ -88,7 +89,7 @@ export function Gallery({ online, refreshKey, sessions = [], filters, onFiltersC
       <div className="row"><span className="muted" aria-live="polite">{busy ? "Loading images…" : `${total} ${filtered ? "matching " : ""}image${total === 1 ? "" : "s"}`}</span>{(filtered || sort !== "newest") && <button onClick={() => change(defaultGalleryFilters)}>Clear filters</button>}</div>
     </div>
     {error && <p className="error" role="alert">{error}</p>}
-    <PagedResults label="Gallery" page={page} pages={Math.ceil(total / 24)} onChange={turnPage} disabled={busy} className="pagination">
+    <PagedResults sizing={paging} label="Gallery" page={page} pages={Math.ceil(total / paging.size)} onChange={turnPage} disabled={busy} className="pagination">
       <div className="gallery">{items.map(item => <button className="image-tile" key={item.id} onClick={() => setView(item)} aria-label={`View ${item.name}`}><img src={mediaUrl(item.url) + "?thumbnail=true"} loading="lazy" alt={item.name} /><span>{item.name}</span></button>)}</div>
       {!busy && !error && !items.length && <p className="empty">{filtered ? "No images match these filters. Try another source, conversation or date range." : "No visible images here yet. Images you create on the desktop or phone will appear here."}</p>}
     </PagedResults>

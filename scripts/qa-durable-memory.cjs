@@ -34,6 +34,19 @@ if (!process.versions.electron) {
     assert.equal(await js('window.memoryQA.writes.length'), 0);
     await click('Next'); await until("document.querySelectorAll('.memory-card').length===4");
     await click('Previous');
+    const resize = (index, size) => js(`(() => {
+      const field = document.querySelectorAll('.durable-memory .pager-size select')[${index}];
+      field.value = '${size}'; field.dispatchEvent(new Event('change', {bubbles:true}));
+    })()`);
+    await resize(1, 10);
+    await until("document.querySelectorAll('.memory-card').length===10 && document.querySelector('.durable-memory .pager-size select').value==='10'");
+    await click('Last'); await until("document.querySelectorAll('.memory-card').length===4");
+    await win.loadURL('app://local/tests/fixtures/durableMemory.html');
+    await until("!!document.querySelector('[data-sidebar-route=memory]')");
+    await route('memory'); await until("document.querySelectorAll('.memory-card').length===10");
+    await resize(0, 30);
+    await until("document.querySelectorAll('.memory-card').length===30");
+    checks.push('Both page sizes agree and survive reload');
     checks.push('Sidebar opens saved entries with pagination and no mutation');
     await field('Search memories', 'metric'); await until("document.querySelectorAll('.memory-card').length===1");
     await click('Edit'); await until("document.querySelector('.memory-editor textarea')?.value.includes('metric')");

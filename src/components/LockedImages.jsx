@@ -6,7 +6,7 @@ import * as api from "../imageLibraryApi";
 import ImageViewer from "./ImageViewer";
 import BulkActions, { SelectionCheckbox } from "./BulkActions";
 import { useSelection, useBatchAction } from "../useSelection";
-import { PagedResults } from "./CollectionPager";
+import { PagedResults, usePageSize } from "./CollectionPager";
 
 function VaultImage({ image, token, onExpired }) {
   const [url, setUrl] = useState("");
@@ -38,6 +38,7 @@ export default function LockedImages({ active, pending = [], onImported, searchQ
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState(null);
+  const paging = usePageSize("LockedImages", 12);
   const [page, setPage] = useState(0);
   const batch = useBatchAction();
   const expires = useRef(null);
@@ -99,8 +100,8 @@ export default function LockedImages({ active, pending = [], onImported, searchQ
   }
   const filtered = images.filter(image => image.name.toLowerCase().includes(searchQuery.trim().toLowerCase()));
   useEffect(() => { setPage(0); }, [searchQuery]);
-  const pages = Math.max(1, Math.ceil(filtered.length / 12)), current = Math.min(page, pages - 1);
-  const selection = useSelection(images, image => image.id, "", filtered.slice(current * 12, (current + 1) * 12));
+  const pages = Math.max(1, Math.ceil(filtered.length / paging.size)), current = Math.min(page, pages - 1);
+  const selection = useSelection(images, image => image.id, "", filtered.slice(current * paging.size, (current + 1) * paging.size));
   const content = <section className="locked-images" aria-label="Locked Images">
     {!pendingOnly && <h3>🔒 Locked Images</h3>}
 
@@ -121,8 +122,8 @@ export default function LockedImages({ active, pending = [], onImported, searchQ
       </form>}</>}
       {pending.length > 0 && <button type="button" disabled={batch.busy} onClick={addPending}>Lock {pending.length} selected image(s)</button>}
       {!pendingOnly && <><BulkActions selection={selection} items={filtered} label="locked images" batch={batch} actions={[{ label: "Restore selected images", onClick: items => batch.run({ items, selection, action: image => api.request(`/vault/images/${image.id}/restore`, "POST", null, token), verb: "Restored:", confirm: `Restore ${items.length} image(s) to their original collections and allow their originals to appear throughout the app again? Review uploads stay out of General Images.`, after: async () => { api.changed(); await refresh(token); } }) }]} />
-      <PagedResults label="locked images" page={current} pages={pages} onChange={setPage}>
-        <div className="image-gallery image-gallery-compact">{filtered.slice(current * 12, (current + 1) * 12).map(image => <div className="gallery-item-row" key={image.id}><SelectionCheckbox selection={selection} item={image} label={`locked image ${image.name}`} disabled={batch.busy} />
+      <PagedResults sizing={paging} label="locked images" page={current} pages={pages} onChange={setPage}>
+        <div className="image-gallery image-gallery-compact">{filtered.slice(current * paging.size, (current + 1) * paging.size).map(image => <div className="gallery-item-row" key={image.id}><SelectionCheckbox selection={selection} item={image} label={`locked image ${image.name}`} disabled={batch.busy} />
           <button className={`gallery-item ${selection.has(image) ? "is-selected" : ""}`} disabled={batch.busy} aria-pressed={selection.enabled ? selection.has(image) : undefined} onMouseDown={preventSelectionText} onClick={event => selection.activate(image,event,()=>setView(image.id))}><span className="gallery-thumbnail"><VaultImage image={image} token={token} onExpired={clear} /></span><span className="gallery-name">{image.name}</span></button>
         </div>)}</div>
       </PagedResults>

@@ -1,4 +1,4 @@
-import { PagedResults } from "./CollectionPager";
+import { PagedResults, usePageSize } from "./CollectionPager";
 import ScrollToolbar from './ScrollToolbar';
 import { useEffect, useRef, useState } from "react";
 import { apiUrl } from "../api";
@@ -28,12 +28,15 @@ function FilesTable({ files, hashes = false }) {
 export function MatchGroup({ group, mode, initiallyOpen = false }) {
   const [files, setFiles] = useState(group.files), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [page, setPage] = useState(0);
-  const size = group.files.length || 30;
+  const sizing = usePageSize("matching-paths", 30);
+  const { size } = sizing;
   const request = useRef(0);
   useEffect(() => {
     request.current++;
-    setPage(0); setFiles(group.files); setError(""); setBusy(false);
-  }, [group]);
+    setPage(0); setFiles(group.files.slice(0, size)); setError(""); setBusy(false);
+    if (size > group.files.length && group.file_count > group.files.length) load(0);
+    return () => { request.current++; };
+  }, [group, size]);
   async function load(target, append = false) {
     const ticket = ++request.current;
     setBusy(true); setError("");
@@ -53,7 +56,7 @@ export function MatchGroup({ group, mode, initiallyOpen = false }) {
     <div className="hash-match-content">
       {mode === "hash" ? <p>SHA-256 <code className="hash-digest">{values.sha256}</code></p> : <p className="hash-candidate">Metadata match only. Content may differ.{values.modified_ns && ` Exact modified time: ${values.modified_ns} ns.`}</p>}
       {group.physical_files < group.file_count && <p>Some paths are hard links to the same physical file. These are not independent copies.</p>}
-      <PagedResults label="matching paths" page={page} pages={Math.ceil(group.file_count / size)}
+      <PagedResults label="matching paths" sizing={sizing} onResize={() => setPage(0)} page={page} pages={Math.ceil(group.file_count / size)}
         disabled={busy} onChange={load}>
         <FilesTable files={files} hashes={mode !== "hash"} />
       </PagedResults>
@@ -64,25 +67,27 @@ export function MatchGroup({ group, mode, initiallyOpen = false }) {
 }
 
 function AuditIssues({ scan }) {
+  const sizing = usePageSize("audit-issues", 100);
   const [page, setPage] = useState(null), [offset, setOffset] = useState(0), [open, setOpen] = useState(false), [error, setError] = useState("");
   useEffect(() => {
     if (!open) return;
     let live = true;
-    auditIssues(scan.id, offset).then(value => { if (live) { setPage(value); setError(""); } }).catch(failure => { if (live) setError(failure.message); });
+    auditIssues(scan.id, offset, sizing.size).then(value => { if (live) { setPage(value); setError(""); } }).catch(failure => { if (live) setError(failure.message); });
     return () => { live = false; };
-  }, [open, scan.id, scan.status, offset]);
+  }, [open, scan.id, scan.status, offset, sizing.size]);
   return <details className="hash-issues" onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>Skipped items and errors · {scan.skipped + scan.errors}</summary>
     {error && <p role="alert">{error}</p>}
     {!page && open && !error && <p>Loading audit details…</p>}
-    {page && <AuditPages offset={offset} limit={100} total={page.total} setOffset={setOffset}>
+    {page && <AuditPages offset={offset} sizing={sizing} total={page.total} setOffset={setOffset}>
       <ul>{page.items.map((item, index) => <li key={index}><strong>{item.kind}</strong> <span>{item.path}</span><small>{item.message}</small></li>)}</ul>
       </AuditPages>}
   </details>;
 }
 
-function AuditPages({ offset, limit, total, setOffset, children }) {
-  return <PagedResults label="audit results" page={Math.floor(offset / limit)} pages={Math.ceil(total / limit)} onChange={value => setOffset(value * limit)}
+function AuditPages({ offset, sizing, total, setOffset, children }) {
+  const limit = sizing.size;
+  return <PagedResults label="audit results" sizing={sizing} page={Math.floor(offset / limit)} pages={Math.ceil(total / limit)} onChange={value => setOffset(value * limit)}
     summary={<>{offset + 1}–{Math.min(offset + limit, total)} of {total.toLocaleString()}</>}>{children}</PagedResults>;
 }
 
@@ -95,6 +100,9 @@ export default function HashAuditor({ active = true }) {
   const [view, setView] = useState("matches"), [mode, setMode] = useState("hash"), [offset, setOffset] = useState(0);
   const [search, setSearch] = useState(""), [searchDraft, setSearchDraft] = useState("");
   const [result, setResult] = useState(null), [resultError, setResultError] = useState(""), [loading, setLoading] = useState(false), [revision, setRevision] = useState(0);
+  const groups = usePageSize("audit-groups", 20, 50);
+  const inventory = usePageSize("audit-inventory", 100);
+  const sizing = view === "matches" ? groups : inventory;
   const running = status?.active, latest = running || status?.scans?.[0];
 
   useEffect(() => {
@@ -118,12 +126,12 @@ export default function HashAuditor({ active = true }) {
     if (!active || !status) return;
     const controller = new AbortController();
     setLoading(true); setResultError("");
-    const request = view === "matches" ? auditGroups(mode, offset, controller.signal) : auditInventory(search, offset, controller.signal);
+    const request = view === "matches" ? auditGroups(mode, offset, controller.signal, sizing.size) : auditInventory(search, offset, controller.signal, sizing.size);
     request.then(value => { if (!controller.signal.aborted) setResult(value); })
       .catch(failure => { if (!controller.signal.aborted) { setResult(null); setResultError(failure.message); } })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [active, Boolean(status), view, mode, offset, search, revision, latest?.id, latest?.status]);
+  }, [active, Boolean(status), view, mode, offset, sizing.size, search, revision, latest?.id, latest?.status]);
 
   async function browse() {
     setError("");
@@ -185,7 +193,7 @@ export default function HashAuditor({ active = true }) {
     {resultError && <p role="alert">{resultError}</p>}
     {!loading && result && <>
       {!result.total && <p className="hash-empty">{view === "matches" ? "No matching groups in the recorded inventory." : "No recorded files match this view."}{!latest && " Select folders and start an audit to build the inventory."}</p>}
-      <AuditPages offset={offset} limit={view === "matches" ? 20 : 100} total={result.total} setOffset={setOffset}>
+      <AuditPages offset={offset} sizing={sizing} total={result.total} setOffset={setOffset}>
         {view === "matches" ? result.groups?.map((group, index) => <MatchGroup key={`${mode}:${group.key}`} group={group} mode={mode} initiallyOpen={index === 0} />) : <FilesTable files={result.items || []} hashes />}
       </AuditPages>
     </>}

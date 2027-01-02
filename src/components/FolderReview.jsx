@@ -1,4 +1,4 @@
-import { PagedResults } from "./CollectionPager";
+import { PagedResults, usePageSize } from "./CollectionPager";
 import ScrollToolbar from './ScrollToolbar';
 import { useEffect, useRef, useState } from 'react';
 import { sharedPollingObserver } from '../polling';
@@ -29,6 +29,7 @@ export function FolderReviewProcessing({ processing }) {
 
 export default function FolderReview({ active = true, models = [], defaultModel = '' }) {
   const [root, setRoot] = useState(''), [model, setModel] = useState(''), [options, setOptions] = useState(folderReviewDefaults);
+  const paging = usePageSize("FolderReview", 50);
   const [status, setStatus] = useState(null), [reviewId, setReviewId] = useState(''), [offset, setOffset] = useState(0);
   const [files, setFiles] = useState(null), [report, setReport] = useState(''), [error, setError] = useState('');
   const [connectionError, setConnectionError] = useState(''), [working, setWorking] = useState(false);
@@ -56,11 +57,11 @@ export default function FolderReview({ active = true, models = [], defaultModel 
   useEffect(() => {
     if (!active || !reviewId) return;
     const controller = new AbortController();
-    folderReviewRequest(`/reviews/${reviewId}/files?offset=${offset}&limit=50`, { signal: controller.signal }).then(value => {
+    folderReviewRequest(`/reviews/${reviewId}/files?offset=${offset}&limit=${paging.size}`, { signal: controller.signal }).then(value => {
       if (!controller.signal.aborted) setFiles(value);
     }).catch(failure => { if (!controller.signal.aborted) setError(failure.message); });
     return () => controller.abort();
-  }, [active, reviewId, offset, review?.processed, review?.total, review?.status]);
+  }, [active, reviewId, offset, paging.size, review?.processed, review?.total, review?.status]);
   async function act(operation) {
     if (actionLock.current) return;
     actionLock.current = true; setWorking(true); setError('');
@@ -118,7 +119,7 @@ export default function FolderReview({ active = true, models = [], defaultModel 
     </div>}
     {report && <details open className="folder-review-report"><summary>Full report</summary><button type="button" onClick={() => act(() => navigator.clipboard.writeText(report))}>Copy report</button><pre>{report}</pre></details>}
     {files && <><h2>Per-file findings</h2>
-    <PagedResults label="folder entries" page={Math.floor(offset / 50)} pages={Math.ceil(files.total / 50)} onChange={value => setOffset(value * 50)} summary={<>{offset + 1}–{Math.min(offset + 50, files.total)} of {files.total} entries</>}>
+    <PagedResults sizing={paging} label="folder entries" page={Math.floor(offset / paging.size)} pages={Math.ceil(files.total / paging.size)} onChange={value => setOffset(value * paging.size)} summary={<>{offset + 1}–{Math.min(offset + paging.size, files.total)} of {files.total} entries</>}>
       <FolderReviewFiles items={files.items}/>
     </PagedResults>
     </>}

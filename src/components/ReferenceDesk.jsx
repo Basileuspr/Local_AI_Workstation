@@ -1,4 +1,4 @@
-import { PagedResults } from "./CollectionPager";
+import { PagedResults, usePageSize } from "./CollectionPager";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   createReferenceEntry, deleteReferenceEntry, getReferenceDesk,
@@ -49,7 +49,6 @@ const starters = [
   },
 ];
 const all = { search: '', kind: '', scope: '', status: '' };
-const pageSize = 20;
 const label = kind => kind[0].toUpperCase() + kind.slice(1);
 
 function requestFor(entry) {
@@ -234,6 +233,8 @@ export default function ReferenceDesk({ active = true }) {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [filters, setFilters] = useState(all);
+  const paging = usePageSize("ReferenceDesk", 20);
+  const pageSize = paging.size;
   const [page, setPage] = useState(0);
   const [original, setOriginal] = useState(null);
   const [draft, setDraft] = useState(blank);
@@ -392,7 +393,7 @@ export default function ReferenceDesk({ active = true }) {
             {Object.values(filters).some(Boolean) && <button type="button" onClick={() => filter(all)}>Clear filters</button>}
           </div>}
           {!!entries.length && !visible.length && <p>No entries match these filters.</p>}
-          <PagedResults label="Entry" page={current} pages={pages} onChange={setPage}>
+          <PagedResults sizing={paging} label="Entry" page={current} pages={pages} onChange={setPage}>
             {visible.slice(current * pageSize, (current + 1) * pageSize).map(entry =>
               <article key={entry.id} className={`rd-entry${entry.id === original?.id ? ' rd-current' : ''}`}>
                 <div className="rd-row"><span>{label(entry.kind)} · {entry.scope}</span>

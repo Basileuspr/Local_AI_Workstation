@@ -4,7 +4,7 @@ import "./PromptPhraseButtons.css";
 import { useRefs } from "../useStore.jsx";
 import { createMessageId } from "../messageIds";
 import { copyPromptPhrase, loadPromptPhrases, savePromptPhrases } from "../promptPhrases";
-import { PagedResults } from "./CollectionPager";
+import { PagedResults, usePageSize } from "./CollectionPager";
 import BulkActions, { SelectionCheckbox } from "./BulkActions";
 import { useSelection } from "../useSelection";
 
@@ -21,10 +21,11 @@ export default function PromptPhraseButtons() {
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState(loaded.error);
   const [query, setQuery] = useState("");
+  const paging = usePageSize("PromptPhraseButtons", 12);
   const [page, setPage] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
   const filtered = phrases.filter((phrase) => `${phrase.name}\n${phrase.text}`.toLowerCase().includes(query.trim().toLowerCase()));
-  const pages = Math.max(1, Math.ceil(filtered.length / 12));
+  const pages = Math.max(1, Math.ceil(filtered.length / paging.size));
   const currentPage = Math.min(page, pages - 1);
 
   function persist(next) {
@@ -51,7 +52,7 @@ export default function PromptPhraseButtons() {
       setDraft(null);
       setFeedback("");
       setQuery("");
-      setPage(Math.floor(saved.findIndex((item) => item.id === entry.id) / 12));
+      setPage(Math.floor(saved.findIndex((item) => item.id === entry.id) / paging.size));
     }
   }
 
@@ -110,9 +111,9 @@ export default function PromptPhraseButtons() {
             if (persist(phrases.filter(item => !ids.has(item.id)))) { selection.forget(items); setFeedback(`Removed ${items.length} phrase buttons.`); }
           }}]} />}
       </div>}
-      <PagedResults label="phrases" page={currentPage} pages={pages} onChange={setPage}>
+      <PagedResults sizing={paging} label="phrases" page={currentPage} pages={pages} onChange={setPage}>
         <div className={`prompt-phrases-list ${managing ? "is-managing" : ""}`}>
-          {filtered.slice(currentPage * 12, (currentPage + 1) * 12).map((phrase) => (
+          {filtered.slice(currentPage * paging.size, (currentPage + 1) * paging.size).map((phrase) => (
             <div className="prompt-phrase-row" key={phrase.id}>
               {managing && <SelectionCheckbox selection={selection} item={phrase} label={`phrase ${phrase.name}`} disabled={!!draft} />}
               <button type="button" className="prompt-phrase-copy" title={phrase.text}

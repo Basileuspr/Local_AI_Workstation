@@ -6,7 +6,7 @@ import ProtectedImage from "../ImagePrivacy";
 import ImageViewer from "./ImageViewer";
 import ImageItemActions from "./ImageItemActions";
 import { useAnalyzeIterate } from "../AnalyzeIterateContext";
-import { PagedResults } from "./CollectionPager";
+import { PagedResults, usePageSize } from "./CollectionPager";
 import BulkActions, { SelectionCheckbox } from "./BulkActions";
 import { useSelection, useBatchAction } from "../useSelection";
 import * as api from "../imageLibraryApi";
@@ -22,17 +22,18 @@ export default function CollectionImages({ images, folders = [], tags = [], titl
   const [localCompact, setCompact] = useState(true);
   const query = searchQuery ?? localQuery;
   const compact = compactView ?? localCompact;
+  const paging = usePageSize("CollectionImages", workspace ? (compact ? 36 : 18) : (compact ? 12 : 6), 100, [36, 18, 12, 6]);
   const [page, setPage] = useState(0);
   const [view, setView] = useState(null);
   const [filing, setFiling] = useState(null);
   const batch = useBatchAction();
   const filtered = images.filter(image => `${image.name} ${image.origin?.title || ""}`.toLowerCase().includes(query.toLowerCase()));
-  const size = workspace ? (compact ? 36 : 18) : (compact ? 12 : 6), pages = Math.max(1, Math.ceil(filtered.length / size)), current = Math.min(page, pages - 1);
+  const size = paging.size, pages = Math.max(1, Math.ceil(filtered.length / size)), current = Math.min(page, pages - 1);
   useEffect(() => { setPage(0); }, [query, compact]);
   const selection = useSelection(images, item => item.id, title, filtered.slice(current * size, (current + 1) * size));
   const apply = (items, action, verb, confirm) => batch.run({ items, action, verb, confirm, selection, after: api.changed });
   return <section aria-label={title}>
-    <PagedResults label="images" page={current} pages={pages} onChange={setPage}>
+    <PagedResults sizing={paging} label="images" page={current} pages={pages} onChange={setPage}>
       {(above, below) => <>
     <ScrollToolbar as="div" label="Collection controls" className={`collection-toolbar ${workspace ? "image-library-results" : ""}`}>
       {workspace ? <span className="image-library-result-count">{filtered.length} {query ? "matching " : ""}image{filtered.length === 1 ? "" : "s"}</span> : <><h3>{title} ({images.length})</h3><button type="button" onClick={() => setCompact(value => !value)}>{compact ? "Larger thumbnails" : "Compact view"}</button>

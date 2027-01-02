@@ -13,7 +13,7 @@ beforeAll(async()=>{
 });
 afterEach(()=>{ui?.remove();});
 afterAll(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
-function mount(){ui=document.createElement('media-organizer');ui.adapter={};document.body.append(ui);return ui.querySelector('[aria-label="Media library controls"]');}
+function mount(){ui=document.createElement('media-organizer');ui.adapter={operation:vi.fn().mockResolvedValue({ok:true})};document.body.append(ui);return ui.querySelector('[aria-label="Media library controls"]');}
 it('keeps exactly one connected control for every media action after grouping the toolbar',()=>{
   const controls=mount(),ids=[...ui.querySelectorAll('[id]')].map(node=>node.id);
   expect(new Set(ids).size).toBe(ids.length);
@@ -26,5 +26,6 @@ it('retains the search, view and batch-size handlers on the visible controls',()
   expect(ui.filters.query).toBe('fixture');
   controls.querySelector('[data-view="list"]').click();expect(ui.view).toBe('list');
   const size=controls.querySelector('#mo-page-size');size.value='100';size.dispatchEvent(new window.Event('change'));
+  expect(ui.adapter.operation).toHaveBeenCalledWith('page-size',{list:'library',value:'100'});
   expect(ui.pageSize).toBe(100);expect(ui.limit).toBe(100);expect(ui.renderLibrary).toHaveBeenCalled();
 });

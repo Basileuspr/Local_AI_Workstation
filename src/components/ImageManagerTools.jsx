@@ -1,4 +1,4 @@
-import { PagedResults } from "./CollectionPager";
+import { PagedResults, usePageSize } from "./CollectionPager";
 import {useEffect,useRef,useState} from 'react';
 import * as images from '../imageManagerApi';
 import ImageThumbnail from './ImageThumbnail';
@@ -12,7 +12,8 @@ export default function ImageManagerTools({Dialog,folders,selected,folderId,outp
   const [rows,setRows]=useState([]),[error,setError]=useState(''),[loading,setLoading]=useState(true);
   const [options,setOptions]=useState(defaults),[ratio,setRatio]=useState('1:1'),[destination,setDestination]=useState(folders.some(folder=>folder.id===outputId&&folder.purpose==='output')?outputId:'');
   const [page,setPage]=useState(0);
-  const [submitted,setSubmitted]=useState(''),[pending,setPending]=useState(false),[recursive,setRecursive]=useState(true),[revision,setRevision]=useState(0),[shown,setShown]=useState(100);
+  const paging = usePageSize("ImageManagerTools-shown", 100);
+  const [submitted,setSubmitted]=useState(''),[pending,setPending]=useState(false),[recursive,setRecursive]=useState(true),[revision,setRevision]=useState(0),[shown,setShown]=useState(paging.size);
   const lock=useRef(false),refreshedScan=useRef('');
   const result=submitted&&job?.id===submitted?job.result?.image_tools:null;
   const working=submitted&&job?.id===submitted&&job.status==='running';
@@ -22,7 +23,7 @@ export default function ImageManagerTools({Dialog,folders,selected,folderId,outp
   },[submitted,job?.id,job?.kind,job?.status]);
   useEffect(()=>{
     const controller=new AbortController();
-    setLoading(true);setError('');setRows([]);setPage(0);setShown(100);
+    setLoading(true);setError('');setRows([]);setPage(0);setShown(paging.size);
     const load=scope?images.request('/image-tools/sources','POST',scope==='selected'?{ids:selected}:{folder_id:scope,recursive},controller.signal):Promise.resolve({images:[]});
     load.then(page=>{if(!controller.signal.aborted)setRows(page.images);}).catch(error=>{if(!controller.signal.aborted)setError(error.message);}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     return ()=>controller.abort();
@@ -58,11 +59,11 @@ export default function ImageManagerTools({Dialog,folders,selected,folderId,outp
       <p role="status">{loading?'Reading catalog images…':`${rows.length} images · ${new Set(rows.map(row=>`${row.width}x${row.height}`)).size} source sizes`}</p>
       <details><summary>Source images & processing order ({rows.length})</summary>
         {options.order==='shuffle'&&<p className="im-note">Shuffled source order. Full fill also groups images by orientation.</p>}
-        <PagedResults label="source images" page={page} pages={Math.ceil(rows.length/100)}
-          onChange={value=>{setPage(value);setShown(100);}}>
-          <ol className="im-tools-sources" start={page*100+1}>{ordered.slice(page*100,page*100+shown).map(image=><li key={image.id}><ImageThumbnail src={images.imageUrl(image)} alt={image.relative}/><span>{image.relative}<small>{image.width} × {image.height} · {image.format}</small></span></li>)}</ol>
+        <PagedResults sizing={paging} onResize={value => { setPage(0); setShown(value); }} label="source images" page={page} pages={Math.ceil(rows.length/paging.size)}
+          onChange={value=>{setPage(value);setShown(paging.size);}}>
+          <ol className="im-tools-sources" start={page*paging.size+1}>{ordered.slice(page*paging.size,page*paging.size+shown).map(image=><li key={image.id}><ImageThumbnail src={images.imageUrl(image)} alt={image.relative}/><span>{image.relative}<small>{image.width} × {image.height} · {image.format}</small></span></li>)}</ol>
         </PagedResults>
-        {page*100+shown<rows.length&&<button onClick={()=>setShown(value=>value+100)}>Show next 100 sources</button>}
+        {page*paging.size+shown<rows.length&&<button onClick={()=>setShown(value=>value+paging.size)}>Show next {paging.size} sources</button>}
       </details>
       <fieldset disabled={running}><legend>Conversion and preparation</legend>
         <div className="im-controls"><label>Convert to<select aria-label="Image tools format" value={options.format} onChange={event=>change('format',event.target.value)}><option value="png">PNG · lossless</option><option value="jpg">JPEG · high quality</option><option value="webp">WebP · lossless</option></select></label>

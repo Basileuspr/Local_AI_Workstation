@@ -1,4 +1,4 @@
-import { PagedResults } from "./CollectionPager";
+import { PagedResults, usePageSize } from "./CollectionPager";
 import {dialogPane} from '../paneDialog';
 import PaneDialog from './PaneDialog';
 import {useEffect,useId,useRef,useState} from 'react';
@@ -52,6 +52,7 @@ function ReviewDialog({source,ids,onClose,onChanged,onPersonRenamed,people,label
 export default function VisualReview({source,ids=[],active=true,onChanged,embedded=false}) {
   const [open,setOpen]=useState(embedded),[caps,setCaps]=useState(null),[catalog,setCatalog]=useState({items:[],people:[],scenes:{},total:0});
   const [job,setJob]=useState(null),[faces,setFaces]=useState(true),[model,setModel]=useState('');
+  const paging = usePageSize("VisualReview", 48, 48);
   const [person,setPerson]=useState(''),[scene,setScene]=useState(''),[rating,setRating]=useState(''),[query,setQuery]=useState(''),[offset,setOffset]=useState(0);
   const [slides,setSlides]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false),[revision,setRevision]=useState(0);
   const [editing,setEditing]=useState(''),[name,setName]=useState(''),[mergeTarget,setMergeTarget]=useState('');
@@ -84,12 +85,13 @@ export default function VisualReview({source,ids=[],active=true,onChanged,embedd
     setLoading(true);
     request(`/catalog?${new URLSearchParams({source,person,scene,offset,rating,query})}`).then(value=>{
       if(live){
-        setCatalog(value);
-        if(offset&&offset>=value.total)setOffset(Math.max(0,Math.floor((value.total-1)/48)*48));
+        // The catalog endpoint returns a fixed window of 48 starting at offset.
+        setCatalog({...value, items: value.items.slice(0, paging.size)});
+        if(offset&&offset>=value.total)setOffset(Math.max(0,Math.floor((value.total-1)/paging.size)*paging.size));
       }
     }).catch(failure=>{if(live)setError(failure.message);}).finally(()=>{if(live)setLoading(false);});
     return()=>{live=false;};
-  },[active,open,source,person,scene,offset,rating,query,revision]);
+  },[active,open,source,person,scene,offset,rating,query,revision,paging.size]);
 
   useEffect(()=>{
     if(!active||!open)return;
@@ -170,7 +172,7 @@ export default function VisualReview({source,ids=[],active=true,onChanged,embedd
       </div>
       {loading&&<p role="status">Loading photos…</p>}
       {person&&<div className="vr-section-heading vr-folder-heading"><h3>Images grouped as {currentPerson?.name||'this person'}</h3><button disabled={busy||loading||!catalog.items.length} onClick={()=>setSlides(catalog.items.map(item=>item.id))}>Review folder page ({catalog.items.length})</button></div>}
-      <PagedResults label="review photos" page={Math.floor(offset / 48)} pages={Math.ceil(catalog.total / 48)} onChange={value => setOffset(value * 48)} disabled={loading} summary={<>{Math.min(offset+1,catalog.total)}–{Math.min(offset+48,catalog.total)} of {catalog.total} photos</>}>
+      <PagedResults sizing={paging} label="review photos" page={Math.floor(offset / paging.size)} pages={Math.ceil(catalog.total / paging.size)} onChange={value => setOffset(value * paging.size)} disabled={loading} summary={<>{Math.min(offset+1,catalog.total)}–{Math.min(offset+paging.size,catalog.total)} of {catalog.total} photos</>}>
         <div className="vr-results" aria-label={person?`Images in ${currentPerson?.name||'person'} folder`:'Reviewed images'} aria-busy={loading}>{catalog.items.map(item=><button key={item.id} disabled={busy||loading} aria-label={`Review ${item.name}`} onClick={()=>setSlides([item.id])}>
           {canReadReviewImage(item.media)?<img loading="lazy" src={reviewImageUrl(source,item.id)} alt=""/>:<small>{reviewFileMessage(item.media)}</small>}<span>{item.name}</span>
           <small>{[...new Set(item.classification.faces.map(face=>face.name))].join(' · ')||'No grouped faces'}</small>

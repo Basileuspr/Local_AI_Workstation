@@ -1,4 +1,4 @@
-import { PagedResults } from "./CollectionPager";
+import { PagedResults, usePageSize } from "./CollectionPager";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import useEmojiPosition from './useEmojiPosition';
@@ -24,7 +24,8 @@ export default function EmojiPicker() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [page, setPage] = useState(0);
-  const [limit, setLimit] = useState(120);
+  const paging = usePageSize("EmojiPicker-limit", 120, 120);
+  const [limit, setLimit] = useState(paging.size);
   const [error, setError] = useState("");
   const [collapsed,setCollapsed]=useState(()=>{try{return localStorage.getItem('law-emoji-collapsed-v1')==='true';}catch{return false;}});
   const selection = useRef({ start: 0, end: 0 });
@@ -80,12 +81,12 @@ export default function EmojiPicker() {
     <PaneDialog open={open} owner={selection.current.owner} ref={dialog} style={panel.style} className="emoji-dialog" aria-label="Emoji picker" onClose={() => {setOpen(false);restoreFocus();}}>
       <header><h2>Emoji</h2><button type="button" className="emoji-move" aria-label="Move emoji picker" title="Drag to move, or use arrow keys; Shift moves in smaller steps" {...panel.handlers}>↕ Move</button><button type="button" onClick={()=>{collapse(true);setOpen(false);}}>Collapse picker</button><button type="button" onClick={() => setOpen(false)}>Close emoji picker</button></header>
       {collapsed&&!chatSlot&&<button type="button" onClick={()=>collapse(false)}>Expand launcher</button>}
-      <input type="search" autoFocus aria-label="Search emoji" placeholder="Search faces, animals, hearts…" value={query} onChange={event => { setQuery(event.target.value); setPage(0); setLimit(120); }} />
-      <select aria-label="Emoji category" value={category} onChange={event => { setCategory(event.target.value); setPage(0); setLimit(120); }}><option value="">All categories</option>{[...new Set(data.map(item => item.group))].map(group => <option key={group}>{group}</option>)}</select>
+      <input type="search" autoFocus aria-label="Search emoji" placeholder="Search faces, animals, hearts…" value={query} onChange={event => { setQuery(event.target.value); setPage(0); setLimit(paging.size); }} />
+      <select aria-label="Emoji category" value={category} onChange={event => { setCategory(event.target.value); setPage(0); setLimit(paging.size); }}><option value="">All categories</option>{[...new Set(data.map(item => item.group))].map(group => <option key={group}>{group}</option>)}</select>
       {error && <p role="alert">{error}</p>}
-      <PagedResults label="emoji" page={page} pages={Math.ceil(matches.length / 120)}
-        onChange={value => { setPage(value); setLimit(120); }}>
-        <div className="emoji-grid">{matches.slice(page * 120, page * 120 + limit).map(item => <button type="button" key={item.emoji} title={item.name} aria-label={item.name} onClick={() => {
+      <PagedResults sizing={paging} onResize={value => { setPage(0); setLimit(value); }} label="emoji" page={page} pages={Math.ceil(matches.length / paging.size)}
+        onChange={value => { setPage(value); setLimit(paging.size); }}>
+        <div className="emoji-grid">{matches.slice(page * paging.size, page * paging.size + limit).map(item => <button type="button" key={item.emoji} title={item.name} aria-label={item.name} onClick={() => {
           if (!target?.isConnected || target.disabled || target.readOnly || target.value!==selection.current.value || (target.maxLength >= 0 && target.value.length - (selection.current.end - selection.current.start) + item.emoji.length > target.maxLength)) {
             setError("This field changed, is unavailable, or has reached its length limit. Reopen the picker from the intended field."); return;
           }
@@ -95,7 +96,7 @@ export default function EmojiPicker() {
         }}>{item.emoji}</button>)}</div>
         {!matches.length && <p>No matching emoji.</p>}
       </PagedResults>
-      {matches.length > page * 120 + limit && <button type="button" onClick={() => setLimit(value => value + 120)}>Show more emoji</button>}
+      {matches.length > page * paging.size + limit && <button type="button" onClick={() => setLimit(value => value + paging.size)}>Show more emoji</button>}
 
     </PaneDialog>
   </>;

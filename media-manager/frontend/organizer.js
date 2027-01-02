@@ -40,8 +40,11 @@ export class MediaOrganizer extends HTMLElement {
     this.view = 'grid';
     this.busy = false;
     this.tab = 'library';
+    this.duplicateSizes = [5,10,12,20,25,50,100];
+    this.duplicateSize = 12;
+    this.sizesLoaded = false;
     this.duplicateFilters = { query: '', year: '', order: 'newest' };
-    this.duplicateLimit = 12;
+    this.duplicateLimit = this.duplicateSize;
     this.selected = new Set();
     this.customFolders = [];
     this.grouping='month';
@@ -119,6 +122,7 @@ export class MediaOrganizer extends HTMLElement {
       this.pageSize = mediaBatchSize(event.target.value);
       this.limit = this.pageSize;
       try { localStorage.setItem('mo-page-size', event.target.value); } catch {}
+      this.savePageSize('library', event.target.value);
       this.renderLibrary();
     };
     this.bind();
@@ -248,8 +252,8 @@ export class MediaOrganizer extends HTMLElement {
         event.preventDefault(); tabs[target].click(); tabs[target].focus();
       });
     });
-    this.$('#mo-duplicate-search').addEventListener('input', event => { this.duplicateFilters.query = event.target.value; this.duplicateLimit = 12; this.renderDuplicates(); });
-    for (const key of ['year', 'order']) this.$(`#mo-duplicate-${key}`).addEventListener('change', event => { this.duplicateFilters[key] = event.target.value; this.duplicateLimit = 12; this.renderDuplicates(); });
+    this.$('#mo-duplicate-search').addEventListener('input', event => { this.duplicateFilters.query = event.target.value; this.duplicateLimit = this.duplicateSize; this.renderDuplicates(); });
+    for (const key of ['year', 'order']) this.$(`#mo-duplicate-${key}`).addEventListener('change', event => { this.duplicateFilters[key] = event.target.value; this.duplicateLimit = this.duplicateSize; this.renderDuplicates(); });
     this.$('#mo-duplicate-size').addEventListener('click', event => {
       const larger = this.$('#mo-duplicates-panel').classList.toggle('mo-duplicate-larger');
       event.currentTarget.setAttribute('aria-pressed', String(larger));
@@ -334,6 +338,17 @@ export class MediaOrganizer extends HTMLElement {
   async refresh() {
     clearTimeout(this.timer);
     const state = await this.adapter.state();
+    if (!this.sizesLoaded) {
+      this.sizesLoaded = true;
+      const sizes = state.pageSizes || {};
+      if (sizes.library) {
+        this.pageSize = this.limit = mediaBatchSize(sizes.library);
+        this.$('#mo-page-size').value = this.pageSize === Infinity ? 'ALL' : this.pageSize;
+      }
+      if (this.duplicateSizes.includes(Number(sizes.duplicates))) {
+        this.duplicateSize = this.duplicateLimit = Number(sizes.duplicates);
+      }
+    }
     if (!this.isConnected) return;
     const current = this.data?.uiRunId || '';
     this.managedRoot = state.managedRoot;
@@ -386,7 +401,7 @@ export class MediaOrganizer extends HTMLElement {
     this.filters = { query: '', year: '', category: '', review: false, order: 'newest', showDuplicates: false };
     this.limit = this.pageSize;
     this.duplicateFilters = { query: '', year: '', order: 'newest' };
-    this.duplicateLimit = 12;
+    this.duplicateLimit = this.duplicateSize;
     this.$('#mo-duplicate-search').value = '';
     this.$('#mo-duplicate-order').value = 'newest';
     this.$('#mo-source').value = this.data.run.source_root;
@@ -402,14 +417,22 @@ export class MediaOrganizer extends HTMLElement {
     this.renderLibrary();
   }
   // A jump replaces the current window. Show more still appends to it.
+  savePageSize(list, value) {
+    this.sizesLoaded = true;
+    this.adapter.operation('page-size', {list, value}).catch(() => {
+      this.notice('Could not save this page size for next time.', true);
+    });
+  }
   pageBar(result, duplicate, total) {
-    const size = duplicate ? 12 : this.pageSize;
-    const pages = Math.ceil(total / size);
-    if (pages < 2) return;
+    const size = duplicate ? this.duplicateSize : this.pageSize;
+    if (!total) return;
+    const pages = Math.max(1, Math.ceil(total / size));
+    const choices = duplicate ? this.duplicateSizes : mediaBatchSizes;
     const start = duplicate ? this.duplicateStart : this.libraryStart;
     const page = 1 + start / size;
     const button = (n, text) => `<button type="button" data-jump="${n}" ${n === page || n < 1 || n > pages ? 'disabled' : ''}>${text}</button>`;
     const markup = `<nav class="mo-more mo-pager" aria-label="${duplicate ? 'Duplicate' : 'Library'} pages">
+      <label>Items per page <select aria-label="Items per page">${choices.map(n => `<option ${(n === 'ALL' ? Infinity : n) === size ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       ${button(1,'First')}${button(page-1,'Previous')}
       <label>Page <input type="number" aria-label="Page number" min="1" max="${pages}" required inputmode="numeric" value="${page}"> of ${pages}</label>
       ${button('go','Go')}${button(page+1,'Next')}${button(pages,'Last')}</nav>`;
@@ -431,6 +454,19 @@ export class MediaOrganizer extends HTMLElement {
       result.querySelector('.mo-pager')?.scrollIntoView({block:'center'});
     };
     for (const bar of [result.firstElementChild, result.lastElementChild]) {
+      bar.querySelector('select').onchange = event => {
+        if (duplicate) {
+          this.duplicateStart = 0;
+          this.duplicateSize = this.duplicateLimit = Number(event.target.value);
+          this.savePageSize('duplicates', this.duplicateSize);
+          this.renderDuplicates();
+        } else {
+          const toolbar = this.$('#mo-page-size');
+          toolbar.value = event.target.value;
+          toolbar.dispatchEvent(new Event('change'));
+        }
+        result.querySelector('.mo-pager')?.scrollIntoView({block:'nearest'});
+      };
       const field = bar.querySelector('input');
       bar.onclick = event => { if (event.target.dataset.jump) jump(event.target.dataset.jump, field); };
       field.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); jump('go', field); } };
@@ -738,9 +774,9 @@ export class MediaOrganizer extends HTMLElement {
       return;
     }
     let lastDate;
-    if (this.duplicateLimit <= 12 || this.duplicateStart >= groups.length) {
+    if (this.duplicateLimit <= this.duplicateSize || this.duplicateStart >= groups.length) {
       this.duplicateStart = 0;
-      this.duplicateLimit = 12;
+      this.duplicateLimit = this.duplicateSize;
     }
     result.innerHTML = groups.slice(this.duplicateStart, this.duplicateLimit).map(group => {
       const date = dateLabel(group.representative);
@@ -752,7 +788,7 @@ export class MediaOrganizer extends HTMLElement {
     result.querySelectorAll('[data-enlarge]').forEach(button => { button.onclick = () => this.showDuplicate(button.dataset.enlarge); });
     result.querySelectorAll('[data-duplicate-reveal]').forEach(button => { button.onclick = () => this.attempt(() => this.adapter.reveal(this.data.uiRunId, button.dataset.duplicateReveal)); });
     this.pageBar(result, true, groups.length);
-    this.$('#mo-duplicate-more')?.addEventListener('click', () => { this.duplicateLimit += 12; this.renderDuplicates(); });
+    this.$('#mo-duplicate-more')?.addEventListener('click', () => { this.duplicateLimit += this.duplicateSize; this.renderDuplicates(); });
   }
   duplicateViewerGroup(recordId) {
     const row = this.data?.records.find(row => row.RecordId === recordId);

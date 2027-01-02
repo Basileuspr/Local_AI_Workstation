@@ -36,10 +36,10 @@ async function request(path, options = {}) {
 
 export const startAudit = (roots, excludes) => request("/scans", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ roots, excludes }) });
 export const cancelAudit = id => request(`/scans/${encodeURIComponent(id)}/cancel`, { method: "POST" });
-export const auditGroups = (mode, offset = 0, signal) => request(`/groups?${new URLSearchParams({ mode, offset, limit: 20 })}`, signal ? { signal } : {});
+export const auditGroups = (mode, offset = 0, signal, limit = 20) => request(`/groups?${new URLSearchParams({ mode, offset, limit })}`, signal ? { signal } : {});
 export const auditGroupFiles = (mode, key, offset, limit = 100) => request(`/group-files?${new URLSearchParams({ mode, key, offset, limit })}`);
-export const auditInventory = (search = "", offset = 0, signal) => request(`/files?${new URLSearchParams({ search, offset, limit: 100 })}`, signal ? { signal } : {});
-export const auditIssues = (id, offset = 0) => request(`/scans/${encodeURIComponent(id)}/issues?${new URLSearchParams({ offset, limit: 100 })}`);
+export const auditInventory = (search = "", offset = 0, signal, limit = 100) => request(`/files?${new URLSearchParams({ search, offset, limit })}`, signal ? { signal } : {});
+export const auditIssues = (id, offset = 0, limit = 100) => request(`/scans/${encodeURIComponent(id)}/issues?${new URLSearchParams({ offset, limit })}`);
 export const auditExportUrl = (scope, mode = "hash") => apiUrl(`/hash-auditor/export?${new URLSearchParams({ scope, mode })}`);
 
 export async function exportAudit(scope, mode = "hash") {

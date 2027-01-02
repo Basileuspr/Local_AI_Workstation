@@ -1,4 +1,4 @@
-import { PagedResults } from "../../../src/components/CollectionPager";
+import { PagedResults, usePageSize } from "../../../src/components/CollectionPager";
 import React, { useEffect, useState } from 'react';
 import useFreshResource from './useFreshResource';
 import { mediaUrl, request } from './api';
@@ -17,9 +17,11 @@ export default function CharacterIntake({ active, online, onDraftChange }) {
   const [epoch, setEpoch] = useState(0), [view, setView] = useState(null);
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline) || !!tag.trim();
   const enabled = active && online;
-  const list = useFreshResource(`/api/characters?search=${encodeURIComponent(search)}&offset=${page * 24}&limit=24`, { enabled, refreshKey: epoch, delay: 200 });
+  const paging = usePageSize("CharacterIntake", 24, 48);
+  const imageSizing = usePageSize("intake-images", 24, 48);
+  const list = useFreshResource(`/api/characters?search=${encodeURIComponent(search)}&offset=${page * paging.size}&limit=${paging.size}`, { enabled, refreshKey: epoch, delay: 200 });
   const profile = useFreshResource(`/api/characters/${selected}`, { enabled: enabled && !!selected, refreshKey: epoch });
-  const catalog = useFreshResource(`/api/characters/images?search=${encodeURIComponent(imageSearch)}&offset=${imagePage * 24}&limit=24`,
+  const catalog = useFreshResource(`/api/characters/images?search=${encodeURIComponent(imageSearch)}&offset=${imagePage * imageSizing.size}&limit=${imageSizing.size}`,
     { enabled: enabled && !!selected && !dirty, refreshKey: epoch, delay: 200 });
   const profiles = list.value?.characters || [], images = profile.value?.images || [];
   useEffect(() => { onDraftChange(dirty); }, [dirty, onDraftChange]);
@@ -70,7 +72,7 @@ export default function CharacterIntake({ active, online, onDraftChange }) {
     <p className="muted">Save biographies, notes, tags and image references to the same profiles used on your desktop. Saving a profile does not generate or train anything.</p>
     <div className="panel character-picker">
       <label>Find characters<input aria-label="Find characters" type="search" maxLength={200} value={search} disabled={busy || dirty} onChange={event => { setSearch(event.target.value); setPage(0); }} /></label>
-      <PagedResults label="characters" page={page} pages={Math.ceil((list.value?.total || 0) / 24)} onChange={setPage} disabled={!online || busy || dirty || !list.value}>
+      <PagedResults label="characters" sizing={paging} page={page} pages={Math.ceil((list.value?.total || 0) / paging.size)} onChange={setPage} disabled={!online || busy || dirty || !list.value}>
         <label>Saved character<select aria-label="Saved character" value={selected} disabled={!online || busy || dirty} onChange={event => select(event.target.value)}>
           <option value="">Choose a character</option>{profiles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           {selected && !profiles.some(item => item.id === selected) && profile.value && <option value={selected}>{profile.value.name}</option>}
@@ -104,7 +106,7 @@ export default function CharacterIntake({ active, online, onDraftChange }) {
       <details><summary>Link an existing image</summary>
         <p className="muted">Choose from visible Saved Images in the desktop library. Linking and unlinking preserve the original file.</p>
         <label>Find reference images<input aria-label="Find reference images" type="search" maxLength={200} value={imageSearch} disabled={busy || dirty} onChange={event => { setImageSearch(event.target.value); setImagePage(0); }} /></label>
-        <PagedResults label="reference images" page={imagePage} pages={Math.ceil((catalog.value?.total || 0) / 24)} onChange={setImagePage} disabled={!online || busy || dirty || !catalog.value}>
+        <PagedResults label="reference images" sizing={imageSizing} page={imagePage} pages={Math.ceil((catalog.value?.total || 0) / imageSizing.size)} onChange={setImagePage} disabled={!online || busy || dirty || !catalog.value}>
           <div className="character-image-choices">{(catalog.value?.images || []).map(image => <div key={image.id}><button type="button" disabled={busy || dirty || images.some(link => link.image_id === image.id)} onClick={() => reference(image)} aria-label={`Link ${image.name}`}>
             <img src={mediaUrl(image.url) + '?thumbnail=true'} alt="" loading="lazy" /><span>{image.name}</span></button></div>)}</div>
           {catalog.value && !catalog.value.images.length && <p className="muted">No matching visible Saved Images. Add a reference to the desktop image library first.</p>}

@@ -6,7 +6,7 @@ import ProtectedImage from "../ImagePrivacy";
 import { useEffect, useState } from "react";
 import { imageSourceUrl as apiUrl } from "../imageSources";
 import * as api from "../imageWorkflowApi";
-import { PagedResults } from "./CollectionPager";
+import { PagedResults, usePageSize } from "./CollectionPager";
 import WorkflowExportControls from "./WorkflowExportControls";
 import ImageViewer from "./ImageViewer";
 import ImageItemActions from "./ImageItemActions";
@@ -51,6 +51,7 @@ export default function WorkflowImageLibrary({ active, onFile, onLock, searchQue
   const query = searchQuery ?? localQuery;
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const paging = usePageSize("WorkflowImageLibrary", 4, 20);
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState(null);
   const [selectedImageId, setSelectedImageId] = useState(null);
@@ -86,11 +87,11 @@ export default function WorkflowImageLibrary({ active, onFile, onLock, searchQue
   }, []);
 
   const filtered = visibleRuns.filter(run => `${run.workflow_name} ${run.id}`.toLowerCase().includes(query.trim().toLowerCase()));
-  const pages = Math.max(1, Math.ceil(filtered.length / 4));
+  const pages = Math.max(1, Math.ceil(filtered.length / paging.size));
   const currentPage = Math.min(page, pages - 1);
-  const selection = useSelection(allImages, image => image.id, "", workflowViewerImages(filtered.slice(currentPage * 4, currentPage * 4 + 4)));
+  const selection = useSelection(allImages, image => image.id, "", workflowViewerImages(filtered.slice(currentPage * paging.size, currentPage * paging.size + paging.size)));
   return <section className="workflow-image-library" aria-label="Workflow Images folder">
-    <PagedResults label="workflow runs" page={currentPage} pages={pages} onChange={setPage}>
+    <PagedResults sizing={paging} label="workflow runs" page={currentPage} pages={pages} onChange={setPage}>
       {(above, below) => <>
     <ScrollToolbar as="div" label="Collection controls" className={`collection-toolbar ${workspace ? "image-library-results" : ""}`}>
       <div className="collection-heading"><span>Workflow Images ({runs.reduce((count, run) => count + run.outputs.length + run.composites.length, 0)})</span>
@@ -112,7 +113,7 @@ export default function WorkflowImageLibrary({ active, onFile, onLock, searchQue
     {warnings.map(warning => <p className="workflow-error" key={warning}>{warning}</p>)}
     {!loaded && !error && <p role="status">Loading workflow images…</p>}
     {loaded && !filtered.length && <p className="gallery-empty">{query ? "No matching workflows." : "Completed workflow images will appear here automatically."}</p>}
-    <WorkflowImageCards stitcher={stitcher} runs={filtered.slice(currentPage * 4, currentPage * 4 + 4)} selection={selection} onRemove={removeImages} onOpen={(picked,event) => {
+    <WorkflowImageCards stitcher={stitcher} runs={filtered.slice(currentPage * paging.size, currentPage * paging.size + paging.size)} selection={selection} onRemove={removeImages} onOpen={(picked,event) => {
       if (picked.image) {
         const id = `${picked.run.workflow_id}:${picked.run.id}:${picked.image.id}`;
         selection.activate(allImages.find(image => image.id === id),event,()=>setSelectedImageId(id));

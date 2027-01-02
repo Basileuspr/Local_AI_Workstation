@@ -262,6 +262,23 @@ class UIState:
             return self.job_snapshot()
 
 
+# The standalone browser opens on a new loopback port on each launch.
+PAGE_CHOICES = {"library": ("5","10","20","40","50","80","100","200","ALL"),
+                "duplicates": ("5","10","12","20","25","50","100")}
+
+
+def page_sizes(reports):
+    values = {}
+    for name, choices in PAGE_CHOICES.items():
+        try:
+            value = (reports / (name + "-page-size.txt")).read_text(encoding="ascii")
+            if value in choices:
+                values[name] = value
+        except (OSError, UnicodeError):
+            pass
+    return values
+
+
 class UIHandler(BaseHTTPRequestHandler):
     server_version = "MediaOrganizer/1"
 
@@ -310,7 +327,7 @@ class UIHandler(BaseHTTPRequestHandler):
             query = parse_qs(route.query)
             if route.path == "/api/state":
                 job = self.state.job_snapshot()
-                return self.json({"job": job, "runs": self.state.runs(), 'customFolders': custom_folders.folders(self.state.reports), 'tags': media_actions.metadata(self.state.reports)['tags'], 'managedRoot': str(folder_browser.media_root(self.state.reports))})
+                return self.json({"pageSizes": page_sizes(self.state.reports), "job": job, "runs": self.state.runs(), 'customFolders': custom_folders.folders(self.state.reports), 'tags': media_actions.metadata(self.state.reports)['tags'], 'managedRoot': str(folder_browser.media_root(self.state.reports))})
             if route.path == '/api/capture-media':
                 path = captures.media_path(self.state, query.get('id', [''])[0])
                 if path.suffix == '.mp4': return self.stream_media(path)
@@ -416,6 +433,14 @@ class UIHandler(BaseHTTPRequestHandler):
             route = urlsplit(self.path).path
             if route == '/api/review':
                 return self.json(review.action(self.state,data))
+            if route == '/api/page-size':
+                name, value = data.get('list'), str(data.get('value'))
+                if value not in PAGE_CHOICES.get(name, ()):
+                    raise ValueError('Choose a supported page size.')
+                with self.state.lock:
+                    self.state.reports.mkdir(parents=True, exist_ok=True)
+                    (self.state.reports / (name + "-page-size.txt")).write_text(value, encoding="ascii")
+                return self.json({"ok": True})
             if route == '/api/rotate':
                 return self.json(self.state.rotate(data.get('runId'), data.get('recordId'), data.get('direction')))
             if route == '/api/tags':

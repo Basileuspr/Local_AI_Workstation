@@ -1,4 +1,4 @@
-import { PagedResults } from "./CollectionPager";
+import { PagedResults, usePageSize } from "./CollectionPager";
 import PaneDialog from './PaneDialog';
 import ScrollToolbar from './ScrollToolbar';
 import ImageThumbnail from "./ImageThumbnail";
@@ -98,10 +98,11 @@ export default function ImageManager({ active = true }) {
   const [fileReview, setFileReview] = useState(null);
   const [trash, setTrash] = useState([]), [trashSelected, setTrashSelected] = useState([]);
   const [trashIndex, setTrashIndex] = useState(0);
-  const [trashLimit, setTrashLimit] = useState(48);
-  const trashPages = Math.ceil(trash.length / 48);
+  const paging = usePageSize("ImageManager-trashLimit", 48);
+  const [trashLimit, setTrashLimit] = useState(paging.size);
+  const trashPages = Math.ceil(trash.length / paging.size);
   const trashPage = Math.max(0, Math.min(trashIndex, trashPages - 1));
-  const shownTrash = trash.slice(trashPage * 48, trashPage * 48 + trashLimit);
+  const shownTrash = trash.slice(trashPage * paging.size, trashPage * paging.size + trashLimit);
   const imageRange = useRangeSelection(page.images.map(image => image.id), selected, setSelected, {array:true, limit:1000, scope:JSON.stringify([view,filters,offset,pageSize])});
   const trashRange = useRangeSelection(shownTrash.map(entry => entry.id), trashSelected, setTrashSelected, {array:true, limit:1000, scope:view});
   const running = state.job?.status === 'running', lastResult = useRef('');
@@ -322,7 +323,7 @@ export default function ImageManager({ active = true }) {
     <ImageStitcher stitcher={stitcher} active={active} />
     {['library', 'duplicates', 'hidden'].includes(view) && <>
       {view === 'duplicates' && <div className="im-duplicates"><div className="im-controls"><button disabled={disabled || !sourceIds.length} onClick={() => perform(() => start('duplicates', scope))}>Find exact duplicates</button><button onClick={() => { setFilters({ ...emptyFilters, folder_id: '', duplicates: true }); setOffset(0); setSelected([]); }}>Show all checked duplicates</button><button disabled={disabled || !state.duplicates.length || !state.folders.some(folder => folder.purpose === 'source')} onClick={() => setDuplicateFolder({ sourceId: state.folders.find(folder => folder.id === filters.folder_id && folder.purpose === 'source')?.id || sourceIds[0] || state.folders.find(folder => folder.purpose === 'source')?.id || '', mode: 'move', members: 'extra' })}>Send duplicates to folder</button></div>{state.duplicates.map(group => <button className={filters.digest === group.sha256 ? 'selected' : ''} key={group.sha256} onClick={() => { setFilters({ ...emptyFilters, folder_id: '', digest: group.sha256 }); setOffset(0); setSelected([]); }}>{group.count} files · {images.bytesLabel(group.bytes)} each · {group.sha256.slice(0, 12)}…</button>)}</div>}
-      <PagedResults className="im-pagination" label="image manager" page={Math.floor(offset / pageSize)} pages={Math.ceil(page.total / pageSize)} onChange={value => setOffset(value * pageSize)} summary={<>{(page.offset || 0) + 1}–{(page.offset || 0) + page.images.length} of {page.total}</>}>
+      <PagedResults sizing={{ size: pageSize, options: images.IMAGE_PAGE_SIZES, change: changePageSize }} className="im-pagination" label="image manager" page={Math.floor(offset / pageSize)} pages={Math.ceil(page.total / pageSize)} onChange={value => setOffset(value * pageSize)} summary={<>{(page.offset || 0) + 1}–{(page.offset || 0) + page.images.length} of {page.total}</>}>
         <div className="im-grid">{page.images.map(image => <article key={image.id} className={selected.includes(image.id) ? 'selected' : ''}>
           <div className="im-card-controls">
           <label className="im-select"><input type="checkbox" aria-label={`Select ${image.relative}`} checked={selected.includes(image.id)} onMouseDown={preventSelectionText} onClick={event => toggleImage(image.id,event)} onChange={() => {}} /></label>
@@ -355,8 +356,8 @@ export default function ImageManager({ active = true }) {
     {view === 'trash' && <section className="im-trash" aria-label="Deleted images">
       <h3>Recoverable Trash · {trash.length} files</h3>
       <div className="im-controls"><button disabled={disabled || !trash.length} onClick={() => setTrashSelected(shownTrash.slice(0, 1000).map(entry => entry.id))}>Select shown files</button><button disabled={disabled || !trashSelected.length} onClick={() => perform(() => reviewFiles('restore', trashSelected))}>Restore selected ({trashSelected.length})</button><button className="im-delete" disabled={disabled || !trashSelected.length} onClick={() => perform(() => reviewFiles('purge', trashSelected))}>Delete selected permanently</button><button disabled={!trashSelected.length} onClick={() => setTrashSelected([])}>Clear selection</button></div>
-      <PagedResults label="deleted files" page={trashPage} pages={trashPages}
-        onChange={value => { setTrashIndex(value); setTrashLimit(48); }}>
+      <PagedResults label="deleted files" sizing={paging} onResize={value => { setTrashIndex(0); setTrashLimit(value); }} page={trashPage} pages={trashPages}
+        onChange={value => { setTrashIndex(value); setTrashLimit(paging.size); }}>
         <div className="im-table-wrap"><table><thead><tr><th>Select</th><th>File / original location</th><th>Size</th><th>Action</th></tr></thead><tbody>{shownTrash.map(entry => <tr key={entry.id}>
           <td><input type="checkbox" aria-label={`Select deleted ${entry.image.relative}`} checked={trashSelected.includes(entry.id)} onMouseDown={preventSelectionText} onClick={event => trashRange.toggle(entry.id,event)} onChange={() => {}} /></td>
           <td>{entry.image.relative}<small>{entry.original_path}</small>{entry.phase === 'copy-kept' && <small>Original retained after an incomplete move. Restore will check for collisions.</small>}</td>
@@ -364,7 +365,7 @@ export default function ImageManager({ active = true }) {
         </tr>)}</tbody></table></div>
         {!trash.length && <p className="im-empty">Trash is empty.</p>}
       </PagedResults>
-      {trashPage * 48 + trashLimit < trash.length && <button onClick={() => setTrashLimit(value => value + 48)}>Show more deleted files</button>}
+      {trashPage * paging.size + trashLimit < trash.length && <button onClick={() => setTrashLimit(value => value + paging.size)}>Show more deleted files</button>}
     </section>}
     {fileReview && <Dialog title={fileReview.action === 'delete' ? 'Delete images to recoverable Trash' : fileReview.action === 'purge' ? 'Permanently delete images from Trash' : 'Restore deleted images'} onClose={() => { if (!busy) setFileReview(null); }}>
       <p>{fileReview.entries.length} files · {images.bytesLabel(fileReview.bytes)}. {fileReview.action === 'delete' ? 'Only these copies will move into Image Manager’s Trash. Other copies remain in place. You can restore them from the Trash tab.' : fileReview.action === 'purge' ? 'These Trash files will be permanently removed. This cannot be undone. Copies outside Trash stay in place.' : 'Files return to their original folders. Existing files will not be overwritten.'}</p>

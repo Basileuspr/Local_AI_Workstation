@@ -1,4 +1,4 @@
-import { PagedResults } from "./CollectionPager";
+import { PagedResults, usePageSize } from "./CollectionPager";
 import { useModelRevision } from '../modelRevision';
 import { useEffect, useRef, useState } from 'react';
 import { loadModels } from '../api';
@@ -39,6 +39,7 @@ export default function CoordinatorHarness({ harness, active, requestedRun, onNa
   const [storageError, setStorageError] = useState(''), [error, setError] = useState('');
   const [models, setModels] = useState([]), [runs, setRuns] = useState([]), [run, setRun] = useState(null);
   const [busy, setBusy] = useState(false), [refresh, setRefresh] = useState(0), lock = useRef(false);
+  const paging = usePageSize("CoordinatorHarness", 24);
   const [catalog, setCatalog] = useState({ items: [], total: 0 }), [offset, setOffset] = useState(0), [presets, setPresets] = useState([]);
   const [chosen, setChosen] = useState([]), [transferIds, setTransferIds] = useState([]), [mode, setMode] = useState('copy'), [preset, setPreset] = useState('');
   const [listError, setListError] = useState('');
@@ -84,8 +85,8 @@ export default function CoordinatorHarness({ harness, active, requestedRun, onNa
     catch (failure) { setError(failure.message); }
     finally { lock.current = false; setBusy(false); }
   }
-  async function browse(page = offset) {
-    const params = new URLSearchParams({ source: draft.source, query: draft.query, offset: String(page), limit: '24' });
+  async function browse(page = offset, limit = paging.size) {
+    const params = new URLSearchParams({ source: draft.source, query: draft.query, offset: String(page), limit: String(limit) });
     const [listing, destinations] = await Promise.all([request(`/visual-review/workflow/list?${params}`), request('/visual-review/workflow/presets')]);
     setCatalog(listing); setPresets(destinations); setOffset(page);
   }
@@ -107,7 +108,7 @@ export default function CoordinatorHarness({ harness, active, requestedRun, onNa
         <label>Filter metadata<input value={draft.query} maxLength={200} onChange={event => { update({ query: event.target.value }); setOffset(0); }}/></label>
         <button disabled={busy} onClick={() => act(() => browse(0))}>Browse registered media</button>
         <p>{draft.mediaIds.length}/24 selected · {catalog.total} matching</p>
-        <PagedResults label="coordinator media" page={Math.floor(offset / 24)} pages={Math.ceil(catalog.total / 24)} onChange={value => act(() => browse(value * 24))} disabled={busy}>
+        <PagedResults sizing={paging} onResize={value => act(() => browse(0, value))} label="coordinator media" page={Math.floor(offset / paging.size)} pages={Math.ceil(catalog.total / paging.size)} onChange={value => act(() => browse(value * paging.size))} disabled={busy}>
           <div className="coordinator-media-list">{catalog.items.map(item => <label key={item.media_id}><input type="checkbox" checked={draft.mediaIds.includes(item.media_id)} disabled={!editable || (!draft.mediaIds.includes(item.media_id) && draft.mediaIds.length >= 24)} onChange={event => update({ mediaIds: event.target.checked ? [...draft.mediaIds, item.media_id] : draft.mediaIds.filter(id => id !== item.media_id) })}/><span>{item.name || item.media_id}<small>{item.file_state} · {item.category || 'No category'}</small></span></label>)}</div>
         </PagedResults>
         <div className="coordinator-actions"><button disabled={!editable} onClick={() => update({ mediaIds: [] })}>Clear selection</button></div>

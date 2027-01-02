@@ -1,4 +1,4 @@
-import { PagedResults } from "./CollectionPager";
+import { PagedResults, usePageSize } from "./CollectionPager";
 import ScrollToolbar from './ScrollToolbar';
 import { useMemo, useRef, useState } from "react";
 import { useStore, useDispatch } from "../useStore";
@@ -10,6 +10,7 @@ export default function SpreadsheetViewer() {
   const state = useStore(), dispatch = useDispatch(), input = useRef(null);
   const [source, setSource] = useState(""), [name, setName] = useState(""), [delimiter, setDelimiter] = useState(",");
   const [data, setData] = useState({ headers: [], rows: [] }), [error, setError] = useState("");
+  const paging = usePageSize("SpreadsheetViewer", 100);
   const [query, setQuery] = useState(""), [sort, setSort] = useState(null), [page, setPage] = useState(0);
   const [selected, setSelected] = useState([]), [columns, setColumns] = useState([]), [busy, setBusy] = useState(false);
   function parse(text, separator) {
@@ -45,8 +46,8 @@ export default function SpreadsheetViewer() {
     {!!data.headers.length && <><details><summary>Columns to include in chat ({columns.length})</summary><div className="csv-columns">{data.headers.map((header, i) => <label key={i}><input type="checkbox" checked={columns.includes(i)} onChange={e => setColumns(e.target.checked ? [...columns,i].sort((a,b)=>a-b) : columns.filter(v=>v!==i))} />{header}</label>)}</div></details>
 
 
-      <PagedResults label="CSV rows" page={page} pages={Math.ceil(visible.length / 100)} onChange={setPage}>
-        <div className="csv-table"><table><thead><tr><th>Select</th><th>Row</th>{data.headers.map((header,i)=><th key={i}><button onClick={()=>setSort({column:i,direction:sort?.column===i ? -sort.direction : 1})}>{header}{sort?.column===i ? sort.direction===1 ? " ↑" : " ↓" : ""}</button></th>)}</tr></thead><tbody>{visible.slice(page*100,page*100+100).map(row=><tr key={row.id}><td><input aria-label={`Select row ${row.id+1}`} type="checkbox" checked={selected.includes(row.id)} onChange={e=>setSelected(e.target.checked?[...selected,row.id]:selected.filter(id=>id!==row.id))} /></td><td>{row.id+1}</td>{row.values.map((value,i)=><td key={i}>{value}</td>)}</tr>)}</tbody></table></div>
+      <PagedResults sizing={paging} label="CSV rows" page={page} pages={Math.ceil(visible.length / paging.size)} onChange={setPage}>
+        <div className="csv-table"><table><thead><tr><th>Select</th><th>Row</th>{data.headers.map((header,i)=><th key={i}><button onClick={()=>setSort({column:i,direction:sort?.column===i ? -sort.direction : 1})}>{header}{sort?.column===i ? sort.direction===1 ? " ↑" : " ↓" : ""}</button></th>)}</tr></thead><tbody>{visible.slice(page*paging.size,page*paging.size+paging.size).map(row=><tr key={row.id}><td><input aria-label={`Select row ${row.id+1}`} type="checkbox" checked={selected.includes(row.id)} onChange={e=>setSelected(e.target.checked?[...selected,row.id]:selected.filter(id=>id!==row.id))} /></td><td>{row.id+1}</td>{row.values.map((value,i)=><td key={i}>{value}</td>)}</tr>)}</tbody></table></div>
       </PagedResults>
     </>}
   </section>;

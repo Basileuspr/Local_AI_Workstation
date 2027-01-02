@@ -6,7 +6,7 @@ import ProtectedImage from "../ImagePrivacy";
 import { useEffect, useRef, useState } from "react";
 import { useDismissiblePopup } from '../useDismissiblePopup';
 import { createPortal } from "react-dom";
-import { PagedResults } from "./CollectionPager";
+import { PagedResults, usePageSize } from "./CollectionPager";
 import WorkflowImageLibrary from "./WorkflowImageLibrary";
 import ImageViewer from "./ImageViewer";
 import ImageItemActions from "./ImageItemActions";
@@ -35,6 +35,7 @@ export default function ImageGallery({ images, onOpen, onRemove, onDelete, onIma
   const [selectedImageId, setSelectedImageId] = useState(null);
   const [query, setQuery] = useState("");
   const [compact, setCompact] = useState(true);
+  const paging = usePageSize("ImageGallery", compact ? 36 : 18, 100, [36, 18]);
   const [page, setPage] = useState(0);
   const library = useImageLibrary(active, {watchMedia: true});
   const [hiddenImages, setHiddenImages] = useState([]);
@@ -73,7 +74,7 @@ export default function ImageGallery({ images, onOpen, onRemove, onDelete, onIma
   }
   const filtered = shown.filter((image) => [image.name, image.session_title, image.source]
     .some((value) => value?.toLowerCase().includes(query.trim().toLowerCase())));
-  const pageSize = compact ? 36 : 18;
+  const pageSize = paging.size;
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pages - 1);
   const selection = useSelection(shown, item => item.id, folder, filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize));
@@ -135,7 +136,7 @@ export default function ImageGallery({ images, onOpen, onRemove, onDelete, onIma
     {folderEditor && <FolderEditor folder={folderEditor.id ? folderEditor : null} onClose={() => setFolderEditor(null)} onSaved={saved => { setFolderEditor(null); setFolder(`folder:${saved.id}`); }} />}
     {filing && <FileImagesDialog images={filing} folders={library.folders} onClose={() => setFiling(null)} />}
     <div hidden={!["general", "hidden"].includes(folder)}>
-    <PagedResults label="images" page={currentPage} pages={pages} onChange={setPage}>
+    <PagedResults sizing={paging} label="images" page={currentPage} pages={pages} onChange={setPage}>
       {(above, below) => <>
     <ScrollToolbar as="div" label="Gallery selection controls" className="collection-toolbar image-library-results">
       <span className="image-library-result-count">{filtered.length} {query ? "matching " : ""}image{filtered.length === 1 ? "" : "s"}</span>

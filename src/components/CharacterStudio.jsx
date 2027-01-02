@@ -1,4 +1,4 @@
-import { PagedResults } from "./CollectionPager";
+import { PagedResults, usePageSize } from "./CollectionPager";
 import PaneDialog from './PaneDialog';
 import ScrollToolbar from './ScrollToolbar';
 import {useRangeSelection} from '../useRangeSelection';
@@ -22,7 +22,6 @@ import CharacterFocus from "./CharacterFocus";
 import CharacterLinks from "./CharacterLinks";
 import "./CharacterStudio.css";
 
-const PAGE_SIZE = 36;
 const LAST_DATASET = "law-character-parts-dataset";
 function CaptionEditor({ source, onSave, busy }) {
   const [caption, setCaption] = useState(source.caption), [dirty, setDirty] = useState(false);
@@ -34,15 +33,16 @@ function CaptionEditor({ source, onSave, busy }) {
 }
 
 export function LibraryPicker({ images, onImport, onClose, busy }) {
+  const paging = usePageSize("character-images", 36);
   const [chosen, setChosen] = useState(new Set()), [query, setQuery] = useState(""), [page, setPage] = useState(0);
   const visible = images.filter(item => `${item.name} ${item.session_title || ""}`.toLowerCase().includes(query.toLowerCase()));
-  const sourceRange = useRangeSelection(visible.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(item => item.key),chosen,setChosen,{limit:100});
+  const sourceRange = useRangeSelection(visible.slice(page * paging.size, (page + 1) * paging.size).map(item => item.key),chosen,setChosen,{limit:100});
   return <PaneDialog className="character-dialog" aria-label="Choose training source images" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <header><div><h2>Choose source images</h2></div><button disabled={busy} onClick={onClose}>Close</button></header>
     <label>Search images<input value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} /></label>
     <ThumbnailRetryButton />
-    <PagedResults label="character images" page={page} pages={Math.ceil(visible.length / PAGE_SIZE)} onChange={setPage}>
-      <div className="character-source-grid">{visible.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((item, index) => {
+    <PagedResults label="character images" sizing={paging} page={page} pages={Math.ceil(visible.length / paging.size)} onChange={setPage}>
+      <div className="character-source-grid">{visible.slice(page * paging.size, (page + 1) * paging.size).map((item, index) => {
         const key = item.key;
         return <button key={key} type="button" aria-pressed={chosen.has(key)} aria-label={`Select ${item.name}`} disabled={busy || (!chosen.has(key) && chosen.size >= 100)} onMouseDown={preventSelectionText} onClick={event => sourceRange.toggle(key,event)}>
           <ImageThumbnail src={item.url} alt="" loading="lazy" /><span>{item.name || `Image ${index + 1}`}</span>
@@ -64,6 +64,8 @@ export default function CharacterStudio({ active, openDataset }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
   const [filters, setFilters] = useState({ part: "buttocks", side: "", view: "", state: "", detail: "" }), [onlySource, setOnlySource] = useState(false);
   const [selected, setSelected] = useState(new Set()), [editor, setEditor] = useState(null), [library, setLibrary] = useState(null);
+  const sourceSizing = usePageSize("character-sources", 36);
+  const paging = usePageSize("character-selections", 36);
   const [sourcePage, setSourcePage] = useState(0), [page, setPage] = useState(0), [importing, setImporting] = useState(false);
   const current = useRef(null), currentId = useRef(datasetId), lock = useRef(false), importRef = useRef(null);
   const running = runActive(run), disabled = busy || importing;
@@ -76,7 +78,7 @@ export default function CharacterStudio({ active, openDataset }) {
     if(items.some(item=>item.id===sourceId))setSourceId('');
     if(items.some(item=>item.id===focus?.source_id))clearFocus();
     setSelected(new Set());
-  },{label:'character source images',scope:datasetId,disabled:disabled||running,rangeItems:workingSources.slice(sourcePage * PAGE_SIZE, (sourcePage + 1) * PAGE_SIZE)});
+  },{label:'character source images',scope:datasetId,disabled:disabled||running,rangeItems:workingSources.slice(sourcePage * sourceSizing.size, (sourcePage + 1) * sourceSizing.size)});
   function removeSelections(ids){
     setRemovedSelections(current=>[...current,...ids.map(id=>`${datasetId}:${id}`)]);
     setSelected(current=>new Set([...current].filter(id=>!ids.includes(id))));
@@ -129,7 +131,7 @@ export default function CharacterStudio({ active, openDataset }) {
   const source = workingSources.find(item => item.id === sourceId);
   const focus = dataset?.selections.find(item => item.id === focusId);
   const visible = filterSelections(dataset?.selections || [], { ...filters, sourceId: onlySource ? sourceId : "" }).filter(item=>!removedSelections.includes(`${datasetId}:${item.id}`) && !removedSources.includes(`${datasetId}:${item.source_id}`));
-  const regionRange = useRangeSelection(visible.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(item => item.id),selected,setSelected,{scope:datasetId});
+  const regionRange = useRangeSelection(visible.slice(page * paging.size, (page + 1) * paging.size).map(item => item.id),selected,setSelected,{scope:datasetId});
   const counts = useMemo(() => coverage(dataset?.selections || []), [dataset]);
   const acceptedCount = dataset?.selections.filter(item => item.state === "accepted").length || 0;
   const rejectedCount = dataset?.selections.filter(item => item.state === "rejected").length || 0;
@@ -205,8 +207,8 @@ export default function CharacterStudio({ active, openDataset }) {
         <main className="character-content">
           {catalog && <CharacterFocus dataset={dataset} reference={focus} catalog={catalog} description={focusNotes} onDescription={setFocusNotes} onEdit={() => setEditor(focus)} onClear={clearFocus} onDraw={drawFocus} disabled={disabled || !source || running} />}
           <section className="character-source-section"><h2>Source images</h2>{sourceRemoval.toolbar}{!!(removedSources.length || removedSelections.length) && <button onClick={()=>{setRemovedSources([]);setRemovedSelections([]);}}>Restore removed images</button>}
-            <PagedResults label="sources" page={sourcePage} pages={Math.ceil(workingSources.length / PAGE_SIZE)} onChange={setSourcePage}>
-              <div className="character-source-strip">{workingSources.slice(sourcePage * PAGE_SIZE, (sourcePage + 1) * PAGE_SIZE).map(item => <div key={item.id}><button type="button" aria-pressed={sourceId === item.id} aria-label={`Use source ${item.name}`} onClick={() => setSourceId(item.id)}><ImageThumbnail src={api.sourceUrl(datasetId, item.id, true)} alt="" loading="lazy" /><span>{item.name}</span><small>{item.analysis ? "Analyzed" : "Not analyzed"}</small></button>{sourceRemoval.controls(item,item.name)}</div>)}</div>
+            <PagedResults label="sources" sizing={sourceSizing} page={sourcePage} pages={Math.ceil(workingSources.length / sourceSizing.size)} onChange={setSourcePage}>
+              <div className="character-source-strip">{workingSources.slice(sourcePage * sourceSizing.size, (sourcePage + 1) * sourceSizing.size).map(item => <div key={item.id}><button type="button" aria-pressed={sourceId === item.id} aria-label={`Use source ${item.name}`} onClick={() => setSourceId(item.id)}><ImageThumbnail src={api.sourceUrl(datasetId, item.id, true)} alt="" loading="lazy" /><span>{item.name}</span><small>{item.analysis ? "Analyzed" : "Not analyzed"}</small></button>{sourceRemoval.controls(item,item.name)}</div>)}</div>
               {!dataset.sources.length && <p className="character-help">Import images to begin. Originals are kept for later adjustments.</p>}
             </PagedResults>
             {source && <><div className="character-actions"><strong>{source.name}</strong><button disabled={disabled || !catalog} onClick={drawFocus}>Draw a selection</button><button disabled={disabled || !catalog} onClick={() => setEditor(newSelection(source.id, "custom"))}>Select any area</button></div><CaptionEditor key={source.id} source={source} busy={disabled} onSave={caption => guard(async () => accept(await api.saveCaption(current.current, source.id, caption)))} />{source.analysis?.warnings?.length > 0 && <p className="character-flags">{source.analysis.warnings.join(" · ")}</p>}</>}
@@ -227,10 +229,10 @@ export default function CharacterStudio({ active, openDataset }) {
             <label>View<select value={filters.view} onChange={event => setFilters(value => ({ ...value, view: event.target.value }))}><option value="">All viewing angles</option>{Object.entries(catalog.views).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
             <label>Review state<select value={filters.state} onChange={event => setFilters(value => ({ ...value, state: event.target.value }))}><option value="">All selections</option><option value="pending">Not yet reviewed</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option></select></label>
           </div><label className="character-inline-check"><input type="checkbox" checked={onlySource} onChange={event => setOnlySource(event.target.checked)} />Current source image only</label>
-            <div className="character-actions"><button disabled={!visible.length} onClick={() => setSelected(new Set(visible.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(item => item.id)))}>Select this page</button><button disabled={!selected.size} onClick={() => setSelected(new Set())}>Clear selection</button><button disabled={disabled || running || !selected.size} onClick={()=>removeSelections([...selected])}>Remove selected from view</button><span>{selected.size} selected · {visible.length} matching</span>{["accepted", "rejected", "pending"].map(state => <button key={state} disabled={disabled || !selected.size} onClick={() => decide(state)}>{state === "accepted" ? "Accept" : state === "rejected" ? "Reject" : "Review later"}</button>)}</div>
+            <div className="character-actions"><button disabled={!visible.length} onClick={() => setSelected(new Set(visible.slice(page * paging.size, (page + 1) * paging.size).map(item => item.id)))}>Select this page</button><button disabled={!selected.size} onClick={() => setSelected(new Set())}>Clear selection</button><button disabled={disabled || running || !selected.size} onClick={()=>removeSelections([...selected])}>Remove selected from view</button><span>{selected.size} selected · {visible.length} matching</span>{["accepted", "rejected", "pending"].map(state => <button key={state} disabled={disabled || !selected.size} onClick={() => decide(state)}>{state === "accepted" ? "Accept" : state === "rejected" ? "Reject" : "Review later"}</button>)}</div>
             </ScrollToolbar>
-            <PagedResults label="selections" page={page} pages={Math.ceil(visible.length / PAGE_SIZE)} onChange={setPage}>
-              <div className="character-selection-grid">{visible.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(item => <article key={item.id} className={`character-tile ${item.state} ${item.id === focusId ? "focus-reference" : ""}`}>
+            <PagedResults label="selections" sizing={paging} page={page} pages={Math.ceil(visible.length / paging.size)} onChange={setPage}>
+              <div className="character-selection-grid">{visible.slice(page * paging.size, (page + 1) * paging.size).map(item => <article key={item.id} className={`character-tile ${item.state} ${item.id === focusId ? "focus-reference" : ""}`}>
                 <label className="character-tile-select"><input type="checkbox" aria-label={`Select ${catalog.parts[item.part]} ${item.detail}`} checked={selected.has(item.id)} onMouseDown={preventSelectionText} onClick={event => regionRange.toggle(item.id,event)} onChange={() => {}} /><span>{item.state === "pending" ? "Unreviewed" : item.state}</span></label>
                 <button className="character-tile-image" type="button" onMouseDown={preventSelectionText} onClick={event => hasSelectionModifier(event) ? regionRange.toggle(item.id,event) : setEditor(item)} aria-label={`Review ${catalog.parts[item.part]} ${item.detail}`}><ImageThumbnail src={api.cropUrl(datasetId, item.id, dataset.revision)} alt={`${catalog.parts[item.part]} crop`} loading="lazy" /></button>
                 {selected.has(item.id) && <MediaCardActions image={{ id: item.id, name: `${catalog.parts[item.part]} ${item.detail} crop`, url: api.cropUrl(datasetId, item.id, dataset.revision) }} />}

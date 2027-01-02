@@ -1,4 +1,4 @@
-import { PagedResults } from "./CollectionPager";
+import { PagedResults, usePageSize } from "./CollectionPager";
 import {preventSelectionText} from '../fileSelection';
 import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
@@ -31,6 +31,7 @@ export default function KnowledgeVault({ active }) {
     try { return localStorage.getItem("knowledge-vault-selected-v1") || ""; } catch { return ""; }
   });
   const [query, setQuery] = useState(""), [target, setTarget] = useState("");
+  const paging = usePageSize("KnowledgeVault", 30);
   const [detail, setDetail] = useState(null), [page, setPage] = useState(0);
   const [error, setError] = useState(""), [detailError, setDetailError] = useState("");
   const [loading, setLoading] = useState(false), [busy, setBusy] = useState(false);
@@ -61,10 +62,10 @@ export default function KnowledgeVault({ active }) {
   useEffect(() => { setPage(0); setTarget(""); setNodePreview(null); setNodeContentPreview(null); }, [selectedId]);
   useEffect(() => {
     let cancelled = false; setDetail(null); setDetailError("");
-    if (active && selectedId) api.knowledgeGraphRequest(`/documents/${encodeURIComponent(selectedId)}?offset=${page * 30}`, undefined, undefined, false)
+    if (active && selectedId) api.knowledgeGraphRequest(`/documents/${encodeURIComponent(selectedId)}?offset=${page * paging.size}&limit=${paging.size}`, undefined, undefined, false)
       .then(data => { if (!cancelled) setDetail(data); }).catch(failure => { if (!cancelled) setDetailError(failure.message); });
     return () => { cancelled = true; };
-  }, [active, selectedId, page, graph]);
+  }, [active, selectedId, page, graph, paging.size]);
   async function mutate(action) {
     setBusy(true); setError("");
     try { await action(); await refresh(); } catch (failure) { setError(failure.message); }
@@ -189,7 +190,7 @@ export default function KnowledgeVault({ active }) {
           {!!selected.unresolved_links?.length && <p className="vault-unresolved">Unresolved or ambiguous links: {selected.unresolved_links.join(", ")}</p>}
           <h3>Indexed text</h3>
           {detailError ? <p role="alert">{detailError}</p> : !detail ? <p role="status">Loading document…</p> : <>
-            <PagedResults label="document chunks" page={page} pages={Math.ceil(detail.total / 30)} onChange={setPage}>
+            <PagedResults sizing={paging} label="document chunks" page={page} pages={Math.ceil(detail.total / paging.size)} onChange={setPage}>
               {detail.chunks.map(chunk => <article className="vault-chunk" key={chunk.index}><small>Chunk {chunk.index + 1}</small><p>{chunk.text}</p></article>)}
             </PagedResults>
           </>}

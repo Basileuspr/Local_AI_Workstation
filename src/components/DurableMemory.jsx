@@ -1,4 +1,4 @@
-import { PagedResults } from "./CollectionPager";
+import { PagedResults, usePageSize } from "./CollectionPager";
 import {canRestorePaneFocus} from '../paneDialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { memoryCategories, memoryDate, memoryDraft, memoryRequest, filterMemories } from '../durableMemory';
@@ -7,12 +7,13 @@ import { downloadBlob } from '../downloadBlob';
 import ScrollToolbar from './ScrollToolbar';
 import './DurableMemory.css';
 
-const pageSize = 30;
 export default function DurableMemory({ active = true }) {
   const [data, setData] = useState({ memories: [], candidate_ids: [] });
   const [loaded, setLoaded] = useState(false), [loading, setLoading] = useState(false);
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false);
   const [query, setQuery] = useState(''), [category, setCategory] = useState(''), [status, setStatus] = useState('all'), [sort, setSort] = useState('priority');
+  const paging = usePageSize("DurableMemory", 30);
+  const pageSize = paging.size;
   const [page, setPage] = useState(0), [editor, setEditor] = useState(null), [draft, setDraft] = useState(memoryDraft());
   const sequence = useRef(0), actionLock = useRef(false), textField = useRef(null);
   const editorReturnFocus = useRef(null), addButton = useRef(null);
@@ -129,7 +130,7 @@ export default function DurableMemory({ active = true }) {
     <div className="memory-layout">
       <div className="memory-library" role="region" aria-label="Saved memories" aria-busy={loading}>
         {!rows.length && loaded && <div className="memory-empty"><h2>{data.memories.length ? 'No matching memories' : 'A clear place for lasting context'}</h2><p>{data.memories.length ? 'Change the filters or clear your search.' : 'Add a preference, project fact or constraint you want the assistant to keep using.'}</p></div>}
-        <PagedResults label="Memory" page={currentPage} pages={Math.ceil(visible.length / pageSize)} onChange={setPage} className="memory-pagination">
+        <PagedResults sizing={paging} label="Memory" page={currentPage} pages={Math.ceil(visible.length / pageSize)} onChange={setPage} className="memory-pagination">
           {rows.map(memory => <article key={memory.id} className={`memory-card${editor?.id === memory.id ? ' selected' : ''}${!memory.is_active ? ' paused' : ''}`}>
             <div className="memory-card-meta"><span>{memory.memory_type}</span><span>Priority {memory.importance}/5</span><span>{memory.is_active ? 'Active' : 'Paused'}</span>{data.candidate_ids?.includes(memory.id) && <span className="memory-candidate">Next candidate</span>}</div>
             <p className="memory-text" tabIndex={0}>{memory.memory_text}</p>

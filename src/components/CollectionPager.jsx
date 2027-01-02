@@ -1,12 +1,29 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import "./CollectionPager.css";
+
+// A compact view can have a different default from the full gallery.
+export function usePageSize(list, fallback, maximum = 100, extra = []) {
+  const key = `items-per-page:${list}`;
+  const options = [...new Set([5, 10, 20, 25, 50, 100, fallback, maximum, ...extra])]
+    .filter(value => value <= maximum).sort((a, b) => a - b);
+  const [choice, setChoice] = useState(() => {
+    try { return Number(localStorage.getItem(key)); } catch { return null; }
+  });
+  function change(value) {
+    if (!options.includes(value)) return;
+    setChoice(value);
+    try { localStorage.setItem(key, String(value)); } catch { /* Session only. */ }
+  }
+  return { size: options.includes(choice) ? choice : fallback, options, change };
+}
 
 // Callers use zero-based indexes. The page field and spoken labels start at one.
 // A read-only query can defer its expensive count until Last is requested.
 export default function CollectionPager({ page, pages, onChange, label, disabled = false,
-  className = "", children, onLast, maxPage, hasNext, position, navRef }) {
+  className = "", children, onLast, maxPage, hasNext, position, navRef, sizing }) {
   const input = useRef(null);
-  if (pages != null && pages <= 1 && !page) return null;
+  const single = pages != null && pages <= 1 && !page;
+  if (single && (!sizing || pages === 0)) return null;
   const last = pages == null ? !hasNext : page + 1 >= pages;
   const limit = pages ?? maxPage;
   function jump() {
@@ -17,8 +34,15 @@ export default function CollectionPager({ page, pages, onChange, label, disabled
     return <button type="button" aria-label={`${text} ${label} page`}
       disabled={disabled || unavailable} onClick={action ?? (() => onChange(target))}>{text}</button>;
   }
-  return <nav ref={navRef} className={`collection-pager ${className}`}
+  return <nav ref={navRef} className={`collection-pager ${single ? 'single-page' : className}`}
     aria-label={`${label} pages${position ? ' · ' + position : ''}`}>
+    {sizing && <label className="pager-size">Items per page
+      <select aria-label="Items per page" value={sizing.size} disabled={disabled}
+        onChange={event => sizing.change(Number(event.target.value))}>
+        {sizing.options.map(value => <option key={value} value={value}>{value}</option>)}
+      </select>
+    </label>}
+    {!single && <>
     {children && <span aria-live="polite">{children}</span>}
     <span className="pager-pair">
       {step("First", 0, !page)}
@@ -39,11 +63,12 @@ export default function CollectionPager({ page, pages, onChange, label, disabled
       {step("Next", page + 1, last || page + 1 >= limit)}
       {step("Last", pages - 1, last, onLast)}
     </span>
+    </>}
   </nav>;
 }
 // Both bars share the parent's page state. A render function lets existing
 // sticky toolbars keep the upper controls alongside selection actions.
-export function PagedResults({ children, summary, onChange, onLast, ...props }) {
+export function PagedResults({ children, summary, onChange, onLast, sizing, onResize, ...props }) {
   const top = useRef(null);
   function navigate(change) {
     const bar = top.current;
@@ -58,6 +83,11 @@ export function PagedResults({ children, summary, onChange, onLast, ...props }) 
   }
   const shared = {
     ...props,
+    sizing: sizing && { ...sizing, change: value => navigate(() => {
+      sizing.change(value);
+      if (onResize) onResize(value);
+      else onChange(0);
+    }) },
     onChange: value => navigate(() => onChange(value)),
     onLast: onLast && (() => navigate(onLast)),
   };

@@ -17,7 +17,7 @@ import ProtectedImage from "../ImagePrivacy";
 import ImageItemActions from "./ImageItemActions";
 import BulkActions, { SelectionCheckbox } from "./BulkActions";
 import { useSelection, useBatchAction } from "../useSelection";
-import { PagedResults } from "./CollectionPager";
+import { PagedResults, usePageSize } from "./CollectionPager";
 import ImageTagButtons from "./ImageTagButtons";
 import ImageReviewMetadata from "./ImageReviewMetadata";
 import FileImagesDialog from "./ImageFolderTools";
@@ -37,13 +37,14 @@ export default function ImageReview({ active }) {
   const [filters, setFilters] = useState([]);
   const [page, setPage] = useState(0);
   const [compact, setCompact] = useState(true);
+  const paging = usePageSize("ImageReview", compact ? 12 : 6, 100, [12, 6]);
   const [filing, setFiling] = useState(null);
   const upload = useRef(null), action = useRef(false), editor = useRef(null);
   const filtered = reviewImages(library.images, folder, filters, query, favoritesOnly);
   // Filtered-out images cannot remain selected for Start slideshow.
   const batch = useBatchAction();
   const current = slides[position];
-  const size = compact ? 12 : 6, pages = Math.max(1, Math.ceil(filtered.length / size)), currentPage = Math.min(page, pages - 1);
+  const size = paging.size, pages = Math.max(1, Math.ceil(filtered.length / size)), currentPage = Math.min(page, pages - 1);
   const selection = useSelection(filtered, image => image.id, folder, filtered.slice(currentPage * size, (currentPage + 1) * size));
   useEffect(() => {
     const known = new Set(library.tags.map(tag => tag.id));
@@ -110,7 +111,7 @@ export default function ImageReview({ active }) {
   });}
   return <section className="image-review" aria-label="Image Review">
     <header className="review-page-heading"><div><h1>Image Review</h1><p>Review images, add notes, and keep your favorites.</p></div></header>
-    <PagedResults label="review images" page={currentPage} pages={pages} onChange={setPage}>
+    <PagedResults sizing={paging} label="review images" page={currentPage} pages={pages} onChange={setPage}>
       {(above, below) => <>
     <ScrollToolbar label="Image Review controls">
     <nav className="review-view-switcher" aria-label="Review tools">
