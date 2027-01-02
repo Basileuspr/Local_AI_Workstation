@@ -1,3 +1,4 @@
+import CollectionPager from "./CollectionPager";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   createReferenceEntry, deleteReferenceEntry, getReferenceDesk,
@@ -404,11 +405,7 @@ export default function ReferenceDesk({ active = true }) {
                 {entry.approved && <button type="button" disabled={blocked} onClick={() => open(entry, 'preview')}>Use in preview</button>}
               </div>
             </article>)}
-          {pages > 1 && <nav className="rd-row" aria-label="Entry pages">
-            <button type="button" disabled={!current} onClick={() => setPage(current - 1)}>Previous</button>
-            <span>{current + 1} / {pages}</span>
-            <button type="button" disabled={current + 1 >= pages} onClick={() => setPage(current + 1)}>Next</button>
-          </nav>}
+          {pages > 1 && <CollectionPager label="Entry" page={current} pages={pages} onChange={setPage} />}
           {desk && <details className="rd-starters">
             <summary>Starter references</summary>
             <p>Choose a topic to open a private draft. Review the text before saving.</p>

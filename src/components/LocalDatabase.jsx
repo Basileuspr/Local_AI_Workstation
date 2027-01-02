@@ -1,3 +1,4 @@
+import CollectionPager from "./CollectionPager";
 import ScrollToolbar from './ScrollToolbar';
 import {useState} from 'react';
 import {localRequest, downloadResult} from '../localFiles';
@@ -7,11 +8,19 @@ export default function LocalDatabase({file, run, busy}) {
   const [sql, setSql] = useState('SELECT 1 AS example'), [result, setResult] = useState(null), [last, setLast] = useState(null), [total, setTotal] = useState(null);
   const [selected, setSelected] = useState(new Set());
   const schema = file.data.schema.find(item => item.name === table);
-  async function query(options, offset=0, count=false) {
+  async function query(options, offset=0, count=false, end=false) {
     await run(async () => {
+      let known = options === last ? total : null;
+      if (end) {
+        const summary = await localRequest(`/${file.id}/query`, {...options, offset:0, limit:100, count:true});
+        known = summary.row_count;
+        offset = Math.max(0, Math.ceil(known / 100) - 1) * 100;
+      }
+      if (offset > 10000000) throw new Error('This query exceeds the preview limit. Narrow the filter to reach the end.');
       const response = await localRequest(`/${file.id}/query`, {...options, offset, limit:100, count});
       if (count) {setTotal(response.row_count); return;}
-      setLast(options); setResult(response); setTotal(null); setSelected(new Set());
+      if (offset && !response.rows.length) throw new Error('No rows on that page. Choose a lower number.');
+      setLast(options); setResult(response); setTotal(response.has_more ? known : offset + response.rows.length); setSelected(new Set());
     });
   }
   return <div className="local-database">
@@ -19,8 +28,10 @@ export default function LocalDatabase({file, run, busy}) {
       {file.data.schema.map(item => <option key={item.name} value={item.name}>{item.name} ({item.type})</option>)}</select></label>
       <label>Filter text <input value={search} onChange={e => setSearch(e.target.value)} maxLength={1000}/></label>
       <button disabled={busy || !table} onClick={() => query({table,search})}>Preview rows</button>{result && <div className="local-toolbar"><span>{result.rows.length ? `${result.offset + 1}–${result.offset + result.rows.length}` : '0'} shown{total != null ? ` of ${total.toLocaleString()}` : ' · total not counted'}</span>
-      <button disabled={busy || !result.offset} onClick={() => query(last,Math.max(0,result.offset-100))}>Previous</button>
-      <button disabled={busy || !result.has_more} onClick={() => query(last,result.offset+100)}>Next</button>
+      <CollectionPager label="query results" disabled={busy} page={result.offset / 100}
+        pages={total == null ? null : Math.ceil(total / 100)} maxPage={100001} hasNext={result.has_more}
+        onLast={total == null ? () => query(last, 0, false, true) : undefined}
+        onChange={value => query(last, value * 100)} />
       <button disabled={busy} onClick={() => query(last,0,true)}>Count results (5-second limit)</button>
       {['csv','json'].map(format => <button key={format} onClick={() => downloadResult({...result, rows:selected.size ? result.rows.filter((_,i) => selected.has(i)) : result.rows},format)}>Export {selected.size ? 'selected rows' : 'this page'} {format.toUpperCase()}</button>)}</div>}</ScrollToolbar>
     {schema && <details open><summary>Schema · {schema.name}</summary><table><thead><tr><th>Column</th><th>Type</th><th>Primary key</th></tr></thead><tbody>

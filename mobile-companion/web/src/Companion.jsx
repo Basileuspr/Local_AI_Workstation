@@ -1,3 +1,4 @@
+import CollectionPager from "../../../src/components/CollectionPager";
 import React, { useEffect, useRef, useState } from "react";
 import useFreshResource from './useFreshResource';
 import { androidPairingLink, consumePairingLink } from './pairing';
@@ -89,7 +90,7 @@ export function Gallery({ online, refreshKey, sessions = [], filters, onFiltersC
     {error && <p className="error" role="alert">{error}</p>}
     <div className="gallery">{items.map(item => <button className="image-tile" key={item.id} onClick={() => setView(item)} aria-label={`View ${item.name}`}><img src={mediaUrl(item.url) + "?thumbnail=true"} loading="lazy" alt={item.name} /><span>{item.name}</span></button>)}</div>
     {!busy && !error && !items.length && <p className="empty">{filtered ? "No images match these filters. Try another source, conversation or date range." : "No visible images here yet. Images you create on the desktop or phone will appear here."}</p>}
-    <div className="row pagination"><button disabled={page === 0 || busy} onClick={() => turnPage(page - 1)}>Previous</button><span>Page {page + 1} of {Math.max(1, Math.ceil(total / 24))}</span><button disabled={(page + 1) * 24 >= total || busy} onClick={() => turnPage(page + 1)}>Next</button></div>
+    <CollectionPager label="Gallery" page={page} pages={Math.ceil(total / 24)} onChange={turnPage} disabled={busy} className="pagination" />
     {view && <FullImage item={view} onClose={() => setView(null)} />}
   </section>;
 }

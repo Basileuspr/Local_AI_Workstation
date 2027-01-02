@@ -1,3 +1,4 @@
+import CollectionPager from "./CollectionPager";
 import PaneDialog from './PaneDialog';
 import ScrollToolbar from './ScrollToolbar';
 import {useRangeSelection} from '../useRangeSelection';
@@ -47,7 +48,7 @@ export function LibraryPicker({ images, onImport, onClose, busy }) {
       </button>;
     })}</div>
     {!visible.length && <p>No matching library images. You can also import files or a folder.</p>}
-    <footer><button disabled={page === 0} onClick={() => setPage(value => value - 1)}>Previous images</button><span>{chosen.size} selected</span><button disabled={(page + 1) * PAGE_SIZE >= visible.length} onClick={() => setPage(value => value + 1)}>Next images</button>
+    <footer><CollectionPager label="character images" page={page} pages={Math.ceil(visible.length / PAGE_SIZE)} onChange={setPage} /><span>{chosen.size} selected</span>
       <button className="character-primary" disabled={busy || !chosen.size} onClick={() => onImport(images.filter(item => chosen.has(item.key)).map(item => item.source))}>{busy ? "Importing…" : "Import selected"}</button></footer>
   </PaneDialog>;
 }
@@ -204,7 +205,7 @@ export default function CharacterStudio({ active, openDataset }) {
           <section className="character-source-section"><h2>Source images</h2>{sourceRemoval.toolbar}{!!(removedSources.length || removedSelections.length) && <button onClick={()=>{setRemovedSources([]);setRemovedSelections([]);}}>Restore removed images</button>}
             <div className="character-source-strip">{workingSources.slice(sourcePage * PAGE_SIZE, (sourcePage + 1) * PAGE_SIZE).map(item => <div key={item.id}><button type="button" aria-pressed={sourceId === item.id} aria-label={`Use source ${item.name}`} onClick={() => setSourceId(item.id)}><ImageThumbnail src={api.sourceUrl(datasetId, item.id, true)} alt="" loading="lazy" /><span>{item.name}</span><small>{item.analysis ? "Analyzed" : "Not analyzed"}</small></button>{sourceRemoval.controls(item,item.name)}</div>)}</div>
             {!dataset.sources.length && <p className="character-help">Import images to begin. Originals are kept for later adjustments.</p>}
-            {workingSources.length > PAGE_SIZE && <div className="character-actions"><button disabled={!sourcePage} onClick={() => setSourcePage(value => value - 1)}>Previous sources</button><span>{sourcePage + 1} / {Math.ceil(workingSources.length / PAGE_SIZE)}</span><button disabled={(sourcePage + 1) * PAGE_SIZE >= workingSources.length} onClick={() => setSourcePage(value => value + 1)}>Next sources</button></div>}
+            {workingSources.length > PAGE_SIZE && <div className="character-actions"><CollectionPager label="sources" page={sourcePage} pages={Math.ceil(workingSources.length / PAGE_SIZE)} onChange={setSourcePage} /></div>}
             {source && <><div className="character-actions"><strong>{source.name}</strong><button disabled={disabled || !catalog} onClick={drawFocus}>Draw a selection</button><button disabled={disabled || !catalog} onClick={() => setEditor(newSelection(source.id, "custom"))}>Select any area</button></div><CaptionEditor key={source.id} source={source} busy={disabled} onSave={caption => guard(async () => accept(await api.saveCaption(current.current, source.id, caption)))} />{source.analysis?.warnings?.length > 0 && <p className="character-flags">{source.analysis.warnings.join(" · ")}</p>}</>}
           </section>
           <details className="character-analysis" open><summary>Suggest regions and viewing angles</summary>
@@ -231,7 +232,7 @@ export default function CharacterStudio({ active, openDataset }) {
               <button disabled={disabled || running} onClick={()=>removeSelections([item.id])}>Remove from view</button><div className="character-tile-info"><strong>{catalog.parts[item.part]}{item.detail ? ` · ${item.detail}` : ""}</strong><span>{catalog.sides[item.side]} · {catalog.views[item.view]}</span><small>{dataset.sources.find(source => source.id === item.source_id)?.name}</small><small>{item.export_mode === "both" ? "Full image + crop" : item.export_mode === "full" ? "Full image only" : "Crop only"}</small>{item.flags.length > 0 && <small className="character-flags">{item.flags.join(" · ")}</small>}{item.notes && <details><summary>{item.focus ? "Reference comparison" : "Review notes"}</summary>{earlierFocus(item, focus) && <small>Analysis used an earlier reference.</small>}<p>{item.notes}</p></details>}<button type="button" disabled={disabled || running || item.id === focusId} onClick={() => useFocus(item)}>{item.id === focusId ? "Current focus" : "Use as focus"}</button></div>
             </article>)}</div>
             {!visible.length && <p className="character-help">No selections match. Analyze an image, draw a region, or change the filters.</p>}
-            {visible.length > PAGE_SIZE && <div className="character-actions"><button disabled={!page} onClick={() => setPage(value => value - 1)}>Previous selections</button><span>{page + 1} / {Math.ceil(visible.length / PAGE_SIZE)}</span><button disabled={(page + 1) * PAGE_SIZE >= visible.length} onClick={() => setPage(value => value + 1)}>Next selections</button></div>}
+            {visible.length > PAGE_SIZE && <div className="character-actions"><CollectionPager label="selections" page={page} pages={Math.ceil(visible.length / PAGE_SIZE)} onChange={setPage} /></div>}
           </section>}
           {catalog && <details className="character-coverage"><summary>Training coverage · accepted source images by region and view</summary><div className="character-table-scroll"><table><thead><tr><th>Region</th>{Object.entries(catalog.views).map(([id, name]) => <th key={id}>{name}</th>)}</tr></thead><tbody>{Object.entries(catalog.parts).map(([id, name]) => <tr key={id}><th>{name}</th>{Object.keys(catalog.views).map(view => <td key={view}>{counts[`${id}:${view}`] || "—"}</td>)}</tr>)}</tbody></table></div></details>}
         </main>

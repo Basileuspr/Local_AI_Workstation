@@ -78,3 +78,14 @@ it('refreshes desktop changes automatically and removes a deleted thumbnail', as
   expect(document.querySelector('.image-tile')).toBeNull();
   expect(document.body.textContent).toContain('0 images');
 });
+it("jumps to a partial last page and directly back to the first", async () => {
+  const fetch = vi.fn(async () => response("Sample.png", 481));
+  await mount(fetch);
+  const offset = () => new URL(fetch.mock.calls.at(-1)[0], "https://fixture.test").searchParams.get("offset");
+  await click("Last"); await settle();
+  expect(offset()).toBe("480");
+  expect(document.querySelector('[aria-label="Last Gallery page"]').disabled).toBe(true);
+  await click("First"); await settle();
+  expect(offset()).toBe("0");
+  expect(document.querySelector('[aria-label="First Gallery page"]').disabled).toBe(true);
+});

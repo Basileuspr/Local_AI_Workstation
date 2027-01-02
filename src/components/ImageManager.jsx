@@ -1,3 +1,4 @@
+import CollectionPager from "./CollectionPager";
 import PaneDialog from './PaneDialog';
 import ScrollToolbar from './ScrollToolbar';
 import ImageThumbnail from "./ImageThumbnail";
@@ -96,9 +97,13 @@ export default function ImageManager({ active = true }) {
   const [toolsOpen, setToolsOpen] = useState(false);
   const [fileReview, setFileReview] = useState(null);
   const [trash, setTrash] = useState([]), [trashSelected, setTrashSelected] = useState([]);
+  const [trashIndex, setTrashIndex] = useState(0);
   const [trashLimit, setTrashLimit] = useState(48);
+  const trashPages = Math.ceil(trash.length / 48);
+  const trashPage = Math.max(0, Math.min(trashIndex, trashPages - 1));
+  const shownTrash = trash.slice(trashPage * 48, trashPage * 48 + trashLimit);
   const imageRange = useRangeSelection(page.images.map(image => image.id), selected, setSelected, {array:true, limit:1000, scope:JSON.stringify([view,filters,offset,pageSize])});
-  const trashRange = useRangeSelection(trash.slice(0,trashLimit).map(entry => entry.id), trashSelected, setTrashSelected, {array:true, limit:1000, scope:view});
+  const trashRange = useRangeSelection(shownTrash.map(entry => entry.id), trashSelected, setTrashSelected, {array:true, limit:1000, scope:view});
   const running = state.job?.status === 'running', lastResult = useRef('');
   const scanning = running && state.job.phase === 'scan';
   const stateRequest = useRef(0);
@@ -329,7 +334,7 @@ export default function ImageManager({ active = true }) {
         <button className="im-preview-button" onClick={() => setPreview({ image, editOnOpen: true })} aria-label={`Edit ${image.relative}`}>Edit</button>
       </article>)}</div>
       {!page.total && <p className="im-empty">{!browsing ? 'No folder selected. Choose a Browse folder or All catalog folders to view saved images.' : state.summary.images ? 'No images match these filters.' : 'Add a source folder and scan it to browse your still images here.'}</p>}
-      {page.total > pageSize && <div className="im-pagination"><button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - pageSize))}>Previous</button><span>{(page.offset || 0) + 1}–{(page.offset || 0) + page.images.length} of {page.total}</span><button disabled={offset + pageSize >= page.total} onClick={() => setOffset(offset + pageSize)}>Next</button></div>}
+      {page.total > pageSize && <div className="im-pagination"><CollectionPager label="image manager" page={Math.floor(offset / pageSize)} pages={Math.ceil(page.total / pageSize)} onChange={value => setOffset(value * pageSize)}>{(page.offset || 0) + 1}–{(page.offset || 0) + page.images.length} of {page.total}</CollectionPager></div>}
     </>}
     {view === 'organize' && <div className="im-organize"><h3>Prepare an organization plan</h3><p>{selected.length} selected images. Choose an output folder outside their source folder trees.</p><div className="im-controls"><label>Layout<select value={layout} onChange={event => setLayout(event.target.value)}>{Object.entries(layouts).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label><label>Action<select value={mode} onChange={event => setMode(event.target.value)}><option value="copy">Copy</option><option value="move">Move</option></select></label><button disabled={disabled || !selected.length || !outputId} onClick={() => perform(async () => { setPlan(null);  await start('plan', { ...scope, ids: selected }); })}>Prepare plan</button></div>
 
@@ -348,13 +353,16 @@ export default function ImageManager({ active = true }) {
     {deleteRecipe && <Dialog title="Delete image function" onClose={() => setDeleteRecipe(null)}><p>Delete “{deleteRecipe.name}”?</p><footer><button onClick={() => setDeleteRecipe(null)}>Cancel</button><button disabled={busy} onClick={() => perform(async () => { await images.request(`/functions/${deleteRecipe.id}`, 'DELETE'); setDeleteRecipe(null); await refresh(); })}>Delete function</button></footer></Dialog>}
     {view === 'trash' && <section className="im-trash" aria-label="Deleted images">
       <h3>Recoverable Trash · {trash.length} files</h3>
-      <div className="im-controls"><button disabled={disabled || !trash.length} onClick={() => setTrashSelected(trash.slice(0, Math.min(trashLimit, 1000)).map(entry => entry.id))}>Select shown files</button><button disabled={disabled || !trashSelected.length} onClick={() => perform(() => reviewFiles('restore', trashSelected))}>Restore selected ({trashSelected.length})</button><button className="im-delete" disabled={disabled || !trashSelected.length} onClick={() => perform(() => reviewFiles('purge', trashSelected))}>Delete selected permanently</button><button disabled={!trashSelected.length} onClick={() => setTrashSelected([])}>Clear selection</button></div>
-      <div className="im-table-wrap"><table><thead><tr><th>Select</th><th>File / original location</th><th>Size</th><th>Action</th></tr></thead><tbody>{trash.slice(0, trashLimit).map(entry => <tr key={entry.id}>
+      <div className="im-controls"><button disabled={disabled || !trash.length} onClick={() => setTrashSelected(shownTrash.slice(0, 1000).map(entry => entry.id))}>Select shown files</button><button disabled={disabled || !trashSelected.length} onClick={() => perform(() => reviewFiles('restore', trashSelected))}>Restore selected ({trashSelected.length})</button><button className="im-delete" disabled={disabled || !trashSelected.length} onClick={() => perform(() => reviewFiles('purge', trashSelected))}>Delete selected permanently</button><button disabled={!trashSelected.length} onClick={() => setTrashSelected([])}>Clear selection</button></div>
+      <div className="im-table-wrap"><table><thead><tr><th>Select</th><th>File / original location</th><th>Size</th><th>Action</th></tr></thead><tbody>{shownTrash.map(entry => <tr key={entry.id}>
         <td><input type="checkbox" aria-label={`Select deleted ${entry.image.relative}`} checked={trashSelected.includes(entry.id)} onMouseDown={preventSelectionText} onClick={event => trashRange.toggle(entry.id,event)} onChange={() => {}} /></td>
         <td>{entry.image.relative}<small>{entry.original_path}</small>{entry.phase === 'copy-kept' && <small>Original retained after an incomplete move. Restore will check for collisions.</small>}</td>
         <td>{images.bytesLabel(entry.image.bytes)}</td><td><button disabled={disabled} onClick={() => perform(() => reviewFiles('restore', [entry.id]))}>Restore</button><button className="im-delete" disabled={disabled} onClick={() => perform(() => reviewFiles('purge', [entry.id]))}>Delete permanently</button></td>
       </tr>)}</tbody></table></div>
-      {!trash.length && <p className="im-empty">Trash is empty.</p>}{trash.length > trashLimit && <button onClick={() => setTrashLimit(value => value + 48)}>Show more deleted files</button>}
+      {!trash.length && <p className="im-empty">Trash is empty.</p>}
+      <CollectionPager label="deleted files" page={trashPage} pages={trashPages}
+        onChange={value => { setTrashIndex(value); setTrashLimit(48); }} />
+      {trashPage * 48 + trashLimit < trash.length && <button onClick={() => setTrashLimit(value => value + 48)}>Show more deleted files</button>}
     </section>}
     {fileReview && <Dialog title={fileReview.action === 'delete' ? 'Delete images to recoverable Trash' : fileReview.action === 'purge' ? 'Permanently delete images from Trash' : 'Restore deleted images'} onClose={() => { if (!busy) setFileReview(null); }}>
       <p>{fileReview.entries.length} files · {images.bytesLabel(fileReview.bytes)}. {fileReview.action === 'delete' ? 'Only these copies will move into Image Manager’s Trash. Other copies remain in place. You can restore them from the Trash tab.' : fileReview.action === 'purge' ? 'These Trash files will be permanently removed. This cannot be undone. Copies outside Trash stay in place.' : 'Files return to their original folders. Existing files will not be overwritten.'}</p>

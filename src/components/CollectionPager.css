@@ -1,0 +1,30 @@
+
+nav.collection-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  max-width: 100%;
+  gap: 6px;
+}
+.collection-pager .pager-pair {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  white-space: nowrap;
+}
+.collection-pager .pager-pair input[type=number] {
+  box-sizing: border-box;
+  width: 5.5em;
+  flex: none;
+  min-width: 0;
+  padding: 5px;
+  text-align: center;
+  font: inherit;
+}
+.collection-pager .pager-pair button { width: auto; min-width: 0; padding-inline: 8px; }
+@media (max-width: 460px) {
+  .collection-pager .pager-pair:nth-last-child(2) { order: -1; flex-basis: 100%; justify-content: center; }
+}

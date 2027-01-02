@@ -1,3 +1,4 @@
+import CollectionPager from "./CollectionPager";
 import {dialogPane} from '../paneDialog';
 import PaneDialog from './PaneDialog';
 import {useEffect,useId,useRef,useState} from 'react';
@@ -177,7 +178,7 @@ export default function VisualReview({source,ids=[],active=true,onChanged,embedd
       </button>)}</div>
       {!loading&&!catalog.total&&<p>{person||scene||rating||query?'No photos match these filters. You can choose another person or clear the filters.':'Reviewed and classified photos will appear here.'}</p>}
       {(scene||rating||query)&&<button onClick={()=>{setScene('');setRating('');setQuery('');setOffset(0);}}>Clear photo filters</button>}
-      {catalog.total>0&&<div className="vr-actions"><button disabled={!offset||loading} onClick={()=>setOffset(number=>Math.max(0,number-48))}>Previous results</button><span>{Math.min(offset+1,catalog.total)}–{Math.min(offset+48,catalog.total)} of {catalog.total} photos</span><button disabled={offset+48>=catalog.total||loading} onClick={()=>setOffset(number=>number+48)}>Next results</button></div>}
+      {catalog.total>0&&<div className="vr-actions"><CollectionPager label="review photos" page={Math.floor(offset / 48)} pages={Math.ceil(catalog.total / 48)} onChange={value => setOffset(value * 48)} disabled={loading}>{Math.min(offset+1,catalog.total)}–{Math.min(offset+48,catalog.total)} of {catalog.total} photos</CollectionPager></div>}
       {error&&<p role="alert">{error}</p>}
       {slides&&<ReviewDialog source={source} ids={slides} active={active} focusPerson={person} people={catalog.people} labels={caps?.scene_labels||[]} onChanged={changed} onPersonRenamed={personRenamed} onClose={()=>setSlides(null)}/>}
     </>}

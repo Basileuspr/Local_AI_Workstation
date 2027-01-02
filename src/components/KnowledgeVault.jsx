@@ -1,3 +1,4 @@
+import CollectionPager from "./CollectionPager";
 import {preventSelectionText} from '../fileSelection';
 import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
@@ -189,7 +190,7 @@ export default function KnowledgeVault({ active }) {
           <h3>Indexed text</h3>
           {detailError ? <p role="alert">{detailError}</p> : !detail ? <p role="status">Loading document…</p> : <>
             {detail.chunks.map(chunk => <article className="vault-chunk" key={chunk.index}><small>Chunk {chunk.index + 1}</small><p>{chunk.text}</p></article>)}
-            <div className="vault-pages"><button disabled={page === 0} onClick={() => setPage(value => value - 1)}>Previous</button><span>{page + 1} / {Math.max(1, Math.ceil(detail.total / 30))}</span><button disabled={(page + 1) * 30 >= detail.total} onClick={() => setPage(value => value + 1)}>Next</button></div>
+            <div className="vault-pages"><CollectionPager label="document chunks" page={page} pages={Math.ceil(detail.total / 30)} onChange={setPage} /></div>
           </>}
         </>}
       </aside>

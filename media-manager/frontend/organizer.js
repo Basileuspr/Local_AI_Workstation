@@ -401,6 +401,38 @@ export class MediaOrganizer extends HTMLElement {
     this.updatePlan();
     this.renderLibrary();
   }
+  // A jump replaces the current window. Show more still appends to it.
+  pageBar(result, duplicate, total) {
+    const size = duplicate ? 12 : this.pageSize;
+    const pages = Math.ceil(total / size);
+    if (pages < 2) return;
+    const start = duplicate ? this.duplicateStart : this.libraryStart;
+    const page = 1 + start / size;
+    const button = (n, text) => `<button type="button" data-jump="${n}" ${n === page || n < 1 || n > pages ? 'disabled' : ''}>${text}</button>`;
+    result.insertAdjacentHTML('afterbegin', `<nav class="mo-more mo-pager" aria-label="${duplicate ? 'Duplicate' : 'Library'} pages">
+      ${button(1,'First')}${button(page-1,'Previous')}
+      <label>Page <input type="number" aria-label="Page number" min="1" max="${pages}" required inputmode="numeric" value="${page}"> of ${pages}</label>
+      ${button('go','Go')}${button(page+1,'Next')}${button(pages,'Last')}</nav>`);
+    const bar = result.firstElementChild, field = bar.querySelector('input');
+    const jump = target => {
+      if (target === 'go' && !field.reportValidity()) return;
+      const index = (target === 'go' ? field.valueAsNumber : Number(target)) - 1;
+      if (duplicate) {
+        this.duplicateStart = index * size;
+        this.duplicateLimit = this.duplicateStart + size;
+        this.renderDuplicates();
+      } else {
+        this.libraryStart = index * size;
+        this.limit = this.libraryStart + size;
+        this.renderLibrary();
+      }
+      result.querySelector('.mo-pager input')?.focus({preventScroll:true});
+      result.querySelector(duplicate ? '[data-enlarge]' : '[data-detail]')?.scrollIntoView({block:'nearest'});
+    };
+    bar.onclick = event => { if (event.target.dataset.jump) jump(event.target.dataset.jump); };
+    field.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); jump('go'); } };
+    field.onfocus = () => field.select();
+  }
   renderLibrary() {
     this.renderDuplicates();
     this.syncDuplicateViewer();
@@ -423,7 +455,11 @@ export class MediaOrganizer extends HTMLElement {
     this.$('#mo-review-count').textContent = records.filter(needsReview).length;
     this.querySelectorAll('[data-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === this.view)));
     const filtered = filterRecords(records, this.filters);
-    this.$('#mo-visible-count').textContent = `Showing ${Math.min(this.limit, filtered.length)} of ${filtered.length}`;
+    if (this.limit <= this.pageSize || this.libraryStart >= filtered.length) {
+      this.libraryStart = 0;
+      this.limit = this.pageSize;
+    }
+    this.$('#mo-visible-count').textContent = `Showing ${this.libraryStart ? (this.libraryStart+1)+'–' : ''}${Math.min(this.limit, filtered.length)} of ${filtered.length}`;
     this.updateSelection();
     this.$('#mo-count').textContent = filtered.length;
     const result = this.$('#mo-results');
@@ -439,8 +475,9 @@ export class MediaOrganizer extends HTMLElement {
       return;
     }
     const groups = timelineGroups(filtered, this.grouping, this.filters.order);
-    let remaining=this.limit;
-    result.innerHTML=groups.map(group=>{if(remaining<=0)return '';const rows=group.rows.slice(0,remaining);remaining-=rows.length;return `<section class="mo-date-group"><h3>${icon('clock')} <strong>${escape(group.label)}</strong><span>${group.rows.length} video${group.rows.length===1?'':'s'}</span></h3><div class="mo-media-${this.view}">${rows.map(r=>this.card(r)).join('')}</div></section>`;}).join('')+(filtered.length>this.limit?`<div class="mo-more"><button id="mo-more">Show next ${Math.min(this.pageSize,filtered.length-this.limit)} videos</button><span>Showing ${this.limit} of ${filtered.length}</span></div>`:'');
+    let remaining=this.limit-this.libraryStart, skip=this.libraryStart;
+    result.innerHTML=groups.map(group=>{if(remaining<=0)return '';if(skip>=group.rows.length){skip-=group.rows.length;return '';}
+      const rows=group.rows.slice(skip,skip+remaining);skip=0;remaining-=rows.length;return `<section class="mo-date-group"><h3>${icon('clock')} <strong>${escape(group.label)}</strong><span>${group.rows.length} video${group.rows.length===1?'':'s'}</span></h3><div class="mo-media-${this.view}">${rows.map(r=>this.card(r)).join('')}</div></section>`;}).join('')+(filtered.length>this.limit?`<div class="mo-more"><button id="mo-more">Show next ${Math.min(this.pageSize,filtered.length-this.limit)} videos</button><span>Showing ${this.libraryStart+1}–${this.limit} of ${filtered.length}</span></div>`:'');
     const selectionOrder = [...result.querySelectorAll('[data-select-media]')].map(input => input.dataset.selectMedia);
     const selectionScope = JSON.stringify([this.data?.uiRunId,this.filters,this.grouping,selectionOrder]);
     if (selectionScope !== this.selectionScope) this.selectionAnchor = null;
@@ -459,6 +496,7 @@ export class MediaOrganizer extends HTMLElement {
     this.updateSelection();
     this.bindThumbnails(this.$('#mo-results')); this.bindItemActions(this.$('#mo-results'));
     this.querySelectorAll('[data-reveal]').forEach(button => button.addEventListener('click', () => this.attempt(() => this.adapter.reveal(this.data.uiRunId, button.dataset.reveal))));
+    this.pageBar(result, false, filtered.length);
     this.$('#mo-more')?.addEventListener('click', () => { this.limit += this.pageSize; this.renderLibrary(); });
   }
   renderCategoryTags(records) {
@@ -696,15 +734,20 @@ export class MediaOrganizer extends HTMLElement {
       return;
     }
     let lastDate;
-    result.innerHTML = groups.slice(0, this.duplicateLimit).map(group => {
+    if (this.duplicateLimit <= 12 || this.duplicateStart >= groups.length) {
+      this.duplicateStart = 0;
+      this.duplicateLimit = 12;
+    }
+    result.innerHTML = groups.slice(this.duplicateStart, this.duplicateLimit).map(group => {
       const date = dateLabel(group.representative);
       const heading = lastDate !== date ? `<h2 class="mo-duplicate-date">${icon('clock')} ${escape(date)}</h2>` : '';
       lastDate = date;
       return `${heading}<section class="mo-duplicate-group" aria-label="${escape(group.id)} · ${group.copies.length} copies"><div class="mo-duplicate-group-heading"><span>${escape(group.id)}</span><span>${group.copies.length} identical copies</span></div><div class="mo-duplicate-grid">${group.copies.map(row => `<article class="mo-duplicate-card ${row.DuplicatePrimary==='yes'?'mo-primary-card':''}"><button class="mo-duplicate-open" data-enlarge="${escape(row.RecordId)}" aria-label="Enlarge ${escape(row.OriginalFilename)}">${this.duplicateThumbnail(row)}<div class="mo-duplicate-caption">${this.identity(row)}<strong>${escape(row.OriginalFilename)}</strong><span>${row.DuplicatePrimary === 'yes' ? 'Primary copy' : 'Additional copy'} · ${bytes(row.FileSize)}</span></div></button>${this.itemActions(row)}<div class="mo-duplicate-location"><code title="${escape(row.CurrentPath)}">${escape(row.CurrentPath)}</code><button data-duplicate-reveal="${escape(row.RecordId)}" ${row.Available ? '' : 'disabled'} aria-label="Show ${escape(row.OriginalFilename)} in folder">${icon('external')} Show in folder</button></div></article>`).join('')}</div></section>`;
-    }).join('') + (groups.length > this.duplicateLimit ? `<div class="mo-more"><button id="mo-duplicate-more">Show more duplicate groups</button><span>${this.duplicateLimit} of ${groups.length} groups</span></div>` : '');
+    }).join('') + (groups.length > this.duplicateLimit ? `<div class="mo-more"><button id="mo-duplicate-more">Show more duplicate groups</button><span>${this.duplicateStart+1}–${this.duplicateLimit} of ${groups.length} groups</span></div>` : '');
     this.bindThumbnails(result); this.bindItemActions(result);
     result.querySelectorAll('[data-enlarge]').forEach(button => { button.onclick = () => this.showDuplicate(button.dataset.enlarge); });
     result.querySelectorAll('[data-duplicate-reveal]').forEach(button => { button.onclick = () => this.attempt(() => this.adapter.reveal(this.data.uiRunId, button.dataset.duplicateReveal)); });
+    this.pageBar(result, true, groups.length);
     this.$('#mo-duplicate-more')?.addEventListener('click', () => { this.duplicateLimit += 12; this.renderDuplicates(); });
   }
   duplicateViewerGroup(recordId) {

@@ -1,3 +1,4 @@
+import CollectionPager from "./CollectionPager";
 import ScrollToolbar from './ScrollToolbar';
 import { useEffect, useRef, useState } from "react";
 import { apiUrl } from "../api";
@@ -26,12 +27,24 @@ function FilesTable({ files, hashes = false }) {
 
 export function MatchGroup({ group, mode, initiallyOpen = false }) {
   const [files, setFiles] = useState(group.files), [busy, setBusy] = useState(false), [error, setError] = useState("");
-  useEffect(() => { setFiles(group.files); setError(""); }, [group]);
-  async function more() {
+  const [page, setPage] = useState(0);
+  const size = group.files.length || 30;
+  const request = useRef(0);
+  useEffect(() => {
+    request.current++;
+    setPage(0); setFiles(group.files); setError(""); setBusy(false);
+  }, [group]);
+  async function load(target, append = false) {
+    const ticket = ++request.current;
     setBusy(true); setError("");
-    try { const result = await auditGroupFiles(mode, group.key, files.length); setFiles(current => [...current, ...result.items]); }
-    catch (failure) { setError(failure.message); }
-    finally { setBusy(false); }
+    try {
+      const offset = target * size + (append ? files.length : 0);
+      const result = await auditGroupFiles(mode, group.key, offset, append ? 100 : size);
+      if (ticket !== request.current) return;
+      setPage(target);
+      setFiles(current => append ? [...current, ...result.items] : result.items);
+    } catch (failure) { if (ticket === request.current) setError(failure.message); }
+    finally { if (ticket === request.current) setBusy(false); }
   }
   const values = group.values;
   return <details className="hash-match" open={initiallyOpen}>
@@ -41,7 +54,9 @@ export function MatchGroup({ group, mode, initiallyOpen = false }) {
       {mode === "hash" ? <p>SHA-256 <code className="hash-digest">{values.sha256}</code></p> : <p className="hash-candidate">Metadata match only. Content may differ.{values.modified_ns && ` Exact modified time: ${values.modified_ns} ns.`}</p>}
       {group.physical_files < group.file_count && <p>Some paths are hard links to the same physical file. These are not independent copies.</p>}
       <FilesTable files={files} hashes={mode !== "hash"} />
-      {files.length < group.file_count && <button type="button" disabled={busy} onClick={more}>{busy ? "Loading…" : `Show more paths (${files.length} of ${group.file_count})`}</button>}
+      <CollectionPager label="matching paths" page={page} pages={Math.ceil(group.file_count / size)}
+        disabled={busy} onChange={load} />
+      {page * size + files.length < group.file_count && <button type="button" disabled={busy} onClick={() => load(page, true)}>{busy ? "Loading…" : `Show more paths (${page * size + files.length} of ${group.file_count})`}</button>}
       {error && <p role="alert">{error}</p>}
     </div>
   </details>;
@@ -66,9 +81,7 @@ function AuditIssues({ scan }) {
 
 function Pager({ offset, limit, total, setOffset }) {
   if (total <= limit) return null;
-  return <div className="hash-pagination"><button type="button" disabled={!offset} onClick={() => setOffset(Math.max(0, offset - limit))}>Previous</button>
-    <span>{offset + 1}–{Math.min(offset + limit, total)} of {total.toLocaleString()}</span>
-    <button type="button" disabled={offset + limit >= total} onClick={() => setOffset(offset + limit)}>Next</button></div>;
+  return <div className="hash-pagination"><CollectionPager label="audit results" page={Math.floor(offset / limit)} pages={Math.ceil(total / limit)} onChange={value => setOffset(value * limit)}>{offset + 1}–{Math.min(offset + limit, total)} of {total.toLocaleString()}</CollectionPager></div>;
 }
 
 export default function HashAuditor({ active = true }) {

@@ -1,3 +1,4 @@
+import CollectionPager from "./CollectionPager";
 import {canRestorePaneFocus} from '../paneDialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { memoryCategories, memoryDate, memoryDraft, memoryRequest, filterMemories } from '../durableMemory';
@@ -137,7 +138,7 @@ export default function DurableMemory({ active = true }) {
             <button type="button" disabled={busy || (dirty && editor?.id === memory.id)} aria-label={`${memory.is_active ? 'Pause' : 'Resume'} memory: ${memory.memory_text.slice(0, 60)}`} onClick={() => toggle(memory)}>{memory.is_active ? 'Pause' : 'Resume'}</button>
           </div></div>
         </article>)}
-        {visible.length > pageSize && <nav className="memory-pagination" aria-label="Memory pages"><button disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>Previous</button><span>Page {currentPage + 1} of {Math.ceil(visible.length / pageSize)}</span><button disabled={(currentPage + 1) * pageSize >= visible.length} onClick={() => setPage(currentPage + 1)}>Next</button></nav>}
+        {visible.length > pageSize && <CollectionPager label="Memory" page={currentPage} pages={Math.ceil(visible.length / pageSize)} onChange={setPage} className="memory-pagination" />}
         <button type="button" disabled={!visible.length || busy || loading} onClick={exportVisible}>Export filtered memories · JSON</button>
       </div>
       <aside className="memory-editor" aria-label="Memory editor">

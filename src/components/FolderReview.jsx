@@ -1,3 +1,4 @@
+import CollectionPager from "./CollectionPager";
 import ScrollToolbar from './ScrollToolbar';
 import { useEffect, useRef, useState } from 'react';
 import { sharedPollingObserver } from '../polling';
@@ -117,7 +118,7 @@ export default function FolderReview({ active = true, models = [], defaultModel 
     </div>}
     {report && <details open className="folder-review-report"><summary>Full report</summary><button type="button" onClick={() => act(() => navigator.clipboard.writeText(report))}>Copy report</button><pre>{report}</pre></details>}
     {files && <><h2>Per-file findings</h2><FolderReviewFiles items={files.items}/>
-      {files.total > 50 && <div className="folder-review-actions"><button type="button" disabled={!offset} onClick={() => setOffset(Math.max(0, offset - 50))}>Previous</button><span>{offset + 1}–{Math.min(offset + 50, files.total)} of {files.total} entries</span><button type="button" disabled={offset + 50 >= files.total} onClick={() => setOffset(offset + 50)}>Next</button></div>}
+      {files.total > 50 && <div className="folder-review-actions"><CollectionPager label="folder entries" page={Math.floor(offset / 50)} pages={Math.ceil(files.total / 50)} onChange={value => setOffset(value * 50)}>{offset + 1}–{Math.min(offset + 50, files.total)} of {files.total} entries</CollectionPager></div>}
     </>}
 
   </section>;

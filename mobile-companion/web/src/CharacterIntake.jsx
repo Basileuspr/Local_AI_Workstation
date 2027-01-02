@@ -1,3 +1,4 @@
+import CollectionPager from "../../../src/components/CollectionPager";
 import React, { useEffect, useState } from 'react';
 import useFreshResource from './useFreshResource';
 import { mediaUrl, request } from './api';
@@ -74,9 +75,7 @@ export default function CharacterIntake({ active, online, onDraftChange }) {
         {selected && !profiles.some(item => item.id === selected) && profile.value && <option value={selected}>{profile.value.name}</option>}
       </select></label>
       <div className="row"><button type="button" disabled={!online || busy || dirty} onClick={start}>New character</button>
-        {(page > 0 || list.value?.total > 24) && <>
-        <button type="button" aria-label="Previous characters" disabled={!online || busy || dirty || page === 0} onClick={() => setPage(value => value - 1)}>Previous</button>
-        <button type="button" aria-label="Next characters" disabled={!online || busy || dirty || (page + 1) * 24 >= (list.value?.total || 0)} onClick={() => setPage(value => value + 1)}>Next</button></>}</div>
+        <CollectionPager label="characters" page={page} pages={Math.ceil((list.value?.total || 0) / 24)} onChange={setPage} disabled={!online || busy || dirty || !list.value} /></div>
       {dirty && <p className="muted">Save or discard edits before choosing another profile or changing references.</p>}
     </div>
     {!online && <p role="status" className="muted">Reconnect to load and save profiles. Unsaved edits stay in this page until it closes.</p>}
@@ -107,8 +106,7 @@ export default function CharacterIntake({ active, online, onDraftChange }) {
         <div className="character-image-choices">{(catalog.value?.images || []).map(image => <div key={image.id}><button type="button" disabled={busy || dirty || images.some(link => link.image_id === image.id)} onClick={() => reference(image)} aria-label={`Link ${image.name}`}>
           <img src={mediaUrl(image.url) + '?thumbnail=true'} alt="" loading="lazy" /><span>{image.name}</span></button></div>)}</div>
         {catalog.value && !catalog.value.images.length && <p className="muted">No matching visible Saved Images. Add a reference to the desktop image library first.</p>}
-        {(imagePage > 0 || catalog.value?.total > 24) && <div className="row"><button type="button" disabled={busy || dirty || imagePage === 0} onClick={() => setImagePage(value => value - 1)}>Previous images</button>
-          <button type="button" disabled={busy || dirty || (imagePage + 1) * 24 >= (catalog.value?.total || 0)} onClick={() => setImagePage(value => value + 1)}>Next images</button></div>}
+        <CollectionPager label="reference images" page={imagePage} pages={Math.ceil((catalog.value?.total || 0) / 24)} onChange={setImagePage} disabled={!online || busy || dirty || !catalog.value} />
       </details>
     </div>}
     {view && <FullImage item={view} onClose={() => setView(null)} />}
